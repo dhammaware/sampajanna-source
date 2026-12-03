@@ -36,7 +36,10 @@ jobs:
       - name: Số phiên bản
         id: ver
         shell: bash
-        run: echo "v=$(sed -nE 's/^project\(Sampajanna VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)" >> "$GITHUB_OUTPUT"
+        run: |
+          # Số phiên bản lấy từ CMakeLists.txt; kèm mã commit ngắn để phân biệt các bản thử cùng số.
+          echo "v=$(sed -nE 's/^project\(Sampajanna VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)" >> "$GITHUB_OUTPUT"
+          echo "c=$(echo "${{ github.event.pull_request.head.sha || github.sha }}" | cut -c1-7)" >> "$GITHUB_OUTPUT"
       - name: Dựng
         run: |
           cmake -S . -B build -DSJ_QT5=ON
@@ -93,11 +96,39 @@ jobs:
             -d PawnIODir=../../dist/pawnio \
             -d PawnIOSetup=../../dist/PawnIO_setup.exe \
             -d Manifest=../../dist/sampajanna.json \
-            Sampajanna.wxs SjUI.wxs -o ../../dist/Sampajanna-${{ steps.ver.outputs.v }}-windows.msi
+            Sampajanna.wxs SjUI.wxs -o ../../dist/Sampajanna-${{ steps.ver.outputs.v }}-windows-x64-${{ steps.ver.outputs.c }}.msi
           sha256sum ../../dist/*.msi
+      - name: Thử cài và mở ứng dụng (Windows)
+        shell: pwsh
+        run: |
+          $msi = Get-ChildItem dist\*.msi | Select-Object -First 1
+          $p = Start-Process msiexec -ArgumentList "/i `"$($msi.FullName)`" /qn /l*v `"$PWD\dist\cai-dat.log`"" -Wait -PassThru
+          "msiexec: $($p.ExitCode)"
+          $dir = "C:\Program Files\DhammaWare\Sampajanna"
+          Get-ChildItem -Recurse $dir | ForEach-Object { $_.FullName.Substring($dir.Length) }
+          if (-not (Test-Path "$dir\platforms\qwindows.dll")) { "THIẾU platforms\qwindows.dll"; exit 1 }
+          $app = Start-Process "$dir\Sampajanna.exe" -PassThru
+          Start-Sleep 10
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("$PWD\dist\chup-windows.png")
+          "ANH-BAT-DAU"; [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\dist\chup-windows.png")); "ANH-KET-THUC"
+          if ($app.HasExited) { "Ứng dụng đã thoát, mã $($app.ExitCode)"; exit 1 }
+          "Ứng dụng đang chạy"; Stop-Process $app
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: Sampajanna-windows-msi
+          name: Sampajanna-windows-thu
+          path: |
+            dist/chup-windows.png
+            dist/cai-dat.log
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Sampajanna-${{ steps.ver.outputs.v }}-windows-x64
           path: dist/*.msi
           retention-days: 14
 
@@ -113,7 +144,10 @@ jobs:
           cache: true
       - name: Số phiên bản
         id: ver
-        run: echo "v=$(sed -nE 's/^project\(Sampajanna VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)" >> "$GITHUB_OUTPUT"
+        run: |
+          # Số phiên bản lấy từ CMakeLists.txt; kèm mã commit ngắn để phân biệt các bản thử cùng số.
+          echo "v=$(sed -nE 's/^project\(Sampajanna VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)" >> "$GITHUB_OUTPUT"
+          echo "c=$(echo "${{ github.event.pull_request.head.sha || github.sha }}" | cut -c1-7)" >> "$GITHUB_OUTPUT"
       - name: Dựng
         run: |
           cmake -S . -B build -DSJ_QT5=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=10.13
@@ -126,10 +160,34 @@ jobs:
       - name: Dựng .pkg
         run: |
           mkdir -p dist
-          installer/macos/lam-pkg.sh build/Sampajanna.app "${{ steps.ver.outputs.v }}" "dist/Sampajanna-${{ steps.ver.outputs.v }}-macos.pkg"
+          installer/macos/lam-pkg.sh build/Sampajanna.app "${{ steps.ver.outputs.v }}" "dist/Sampajanna-${{ steps.ver.outputs.v }}-macos-intel-${{ steps.ver.outputs.c }}.pkg"
           shasum -a 256 dist/*.pkg
+      - name: Thử cài và mở ứng dụng (macOS)
+        run: |
+          sudo installer -pkg dist/*.pkg -target /
+          find /Applications/Sampajanna.app/Contents -maxdepth 3 | head -60
+          test -e /Applications/Sampajanna.app/Contents/PlugIns/platforms/libqcocoa.dylib || { echo "THIẾU libqcocoa"; exit 1; }
+          open /Applications/Sampajanna.app
+          sleep 10
+          screencapture -x dist/chup-macos.png || true
+          if [ -f dist/chup-macos.png ]; then sips -Z 1400 dist/chup-macos.png >/dev/null; echo ANH-BAT-DAU; base64 -i dist/chup-macos.png; echo ANH-KET-THUC; fi
+          pgrep -fl Sampajanna || { echo "Ứng dụng không chạy"; log show --last 2m --predicate 'process == "Sampajanna"' | tail -40; exit 1; }
+          pkill Sampajanna || true
+          sleep 2
+          # Mở như Finder: macOS có thể kèm tham số -psn_…; ứng dụng phải bỏ qua, không tắt.
+          open /Applications/Sampajanna.app --args -psn_0_12345
+          sleep 6
+          pgrep -fl Sampajanna || { echo "Ứng dụng tắt khi có tham số -psn"; exit 1; }
+          pkill Sampajanna || true
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: Sampajanna-macos-pkg
+          name: Sampajanna-macos-thu
+          path: dist/chup-macos.png
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Sampajanna-${{ steps.ver.outputs.v }}-macos-intel
           path: dist/*.pkg
           retention-days: 14
