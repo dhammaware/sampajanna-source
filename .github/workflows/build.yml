@@ -1,0 +1,41 @@
+# SPDX-FileCopyrightText: 2026 Ujudhammo
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Sampajañña - dựng và kiểm thử lõi trên ba hệ. CI không giữ khoá, không ký, không phát hành.
+name: build
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dựng
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --config Release -j4
+      - name: Kiểm thử lõi và đọc thử máy của CI
+        shell: bash
+        run: |
+          if [ -f build/Release/sj_tests.exe ]; then build/Release/sj_tests.exe; else build/sj_tests; fi
+      - name: In số liệu đọc được (sj_probe)
+        shell: bash
+        run: |
+          if [ -f build/Release/sj_probe.exe ]; then build/Release/sj_probe.exe --json; else build/sj_probe --json; fi

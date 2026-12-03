@@ -1,0 +1,168 @@
+// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Copyright (C) 2026 Ujudhammo. See LICENSE.
+//
+// macOS: không cần quyền đặc biệt.
+//   Pin: IORegistry AppleSmartBattery (DesignCapacity, AppleRawMaxCapacity, CycleCount, Temperature, Voltage).
+//   Nhiệt: mức áp lực nhiệt của hệ (notify "com.apple.system.thermalpressurelevel").
+//          Nhiệt độ CPU qua SMC/HID: làm ở bước sau, xem platform/macos/README.md.
+//   Tải: host_statistics, host_statistics64, statfs.
+//   Tiến trình: proc_listpids, proc_pid_rusage, proc_name.
+#include "sampajanna/reader.h"
+#include <CoreFoundation/CoreFoundation.h>
+#include <IOKit/IOKitLib.h>
+#include <libproc.h>
+#include <mach/mach.h>
+#include <mach/mach_time.h>
+#include <notify.h>
+#include <sys/mount.h>
+#include <sys/sysctl.h>
+#include <ctime>
+#include <map>
+#include <vector>
+
+namespace sj {
+namespace {
+
+std::optional<long long> cfInt(CFDictionaryRef d, const char* key) {
+    CFStringRef k = CFStringCreateWithCString(nullptr, key, kCFStringEncodingUTF8);
+    CFTypeRef v = CFDictionaryGetValue(d, k);
+    CFRelease(k);
+    long long out = 0;
+    if (v && CFGetTypeID(v) == CFNumberGetTypeID() && CFNumberGetValue((CFNumberRef)v, kCFNumberLongLongType, &out)) return out;
+    return std::nullopt;
+}
+std::optional<bool> cfBool(CFDictionaryRef d, const char* key) {
+    CFStringRef k = CFStringCreateWithCString(nullptr, key, kCFStringEncodingUTF8);
+    CFTypeRef v = CFDictionaryGetValue(d, k);
+    CFRelease(k);
+    if (v && CFGetTypeID(v) == CFBooleanGetTypeID()) return CFBooleanGetValue((CFBooleanRef)v);
+    return std::nullopt;
+}
+
+void readBattery(Battery& b) {
+    io_service_t svc = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"));
+    if (!svc) return;
+    CFMutableDictionaryRef props = nullptr;
+    if (IORegistryEntryCreateCFProperties(svc, &props, kCFAllocatorDefault, 0) == KERN_SUCCESS && props) {
+        b.present = cfBool(props, "BatteryInstalled").value_or(true);
+        b.source = Source::BatteryGauge;
+        const double v = cfInt(props, "Voltage").value_or(0) / 1000.0;   // mV -> V
+        auto mAh = [&](const char* k) -> std::optional<double> {
+            auto x = cfInt(props, k);
+            if (!x || v <= 0) return std::nullopt;
+            return double(*x) / 1000.0 * v;   // mAh × V = Wh (xấp xỉ theo điện áp hiện tại)
+        };
+        b.designWh = mAh("DesignCapacity");
+        b.fullWh = mAh("AppleRawMaxCapacity");
+        if (!b.fullWh) b.fullWh = mAh("NominalChargeCapacity");
+        b.nowWh = mAh("AppleRawCurrentCapacity");
+        if (b.fullWh && b.nowWh && *b.fullWh > 0) b.percent = *b.nowWh / *b.fullWh * 100.0;
+        if (auto c = cfInt(props, "CycleCount")) b.cycles = int(*c);
+        if (auto t = cfInt(props, "Temperature")) b.tempC = double(*t) / 100.0;
+        if (auto a = cfInt(props, "Amperage"); a && v > 0) b.rateW = double(*a) / 1000.0 * v;
+        b.onAc = cfBool(props, "ExternalConnected");
+        b.charging = cfBool(props, "IsCharging");
+        CFRelease(props);
+    }
+    IOObjectRelease(svc);
+}
+
+class MacReader : public Reader {
+public:
+    MacReader() { notify_register_check("com.apple.system.thermalpressurelevel", &thermTok_); }
+    ~MacReader() override { if (thermTok_) notify_cancel(thermTok_); }
+
+    Snapshot read() override {
+        Snapshot s;
+        s.unixTime = time(nullptr);
+        readBattery(s.battery);
+        uint64_t lvl = 0;
+        if (thermTok_ && notify_get_state(thermTok_, &lvl) == NOTIFY_STATUS_OK) {
+            // 0 nominal, 1 moderate, 2 heavy, 3 trapping, 4 sleeping -> 0..3
+            s.thermal.osLevel = int(lvl > 3 ? 3 : lvl);
+        }
+        readLoad(s.load);
+        readProcs(s);
+        return s;
+    }
+    std::string osName() override { return "macOS"; }
+    std::string machineModel() override {
+        char buf[128] = {0}; size_t n = sizeof buf;
+        if (sysctlbyname("hw.model", buf, &n, nullptr, 0) == 0) return buf;
+        return {};
+    }
+
+private:
+    void readLoad(Load& l) {
+        host_cpu_load_info_data_t c{};
+        mach_msg_type_number_t cnt = HOST_CPU_LOAD_INFO_COUNT;
+        if (host_statistics(mach_host_self(), HOST_CPU_LOAD_INFO, (host_info_t)&c, &cnt) == KERN_SUCCESS) {
+            const uint64_t idle = c.cpu_ticks[CPU_STATE_IDLE];
+            const uint64_t total = idle + c.cpu_ticks[CPU_STATE_USER] + c.cpu_ticks[CPU_STATE_SYSTEM] + c.cpu_ticks[CPU_STATE_NICE];
+            if (prevTotal_ && total > prevTotal_) l.cpuPercent = 100.0 * (1.0 - double(idle - prevIdle_) / double(total - prevTotal_));
+            prevIdle_ = idle; prevTotal_ = total;
+        }
+        uint64_t mem = 0; size_t n = sizeof mem;
+        sysctlbyname("hw.memsize", &mem, &n, nullptr, 0);
+        vm_statistics64_data_t vm{};
+        cnt = HOST_VM_INFO64_COUNT;
+        vm_size_t page = 0;
+        host_page_size(mach_host_self(), &page);
+        if (mem && host_statistics64(mach_host_self(), HOST_VM_INFO64, (host_info64_t)&vm, &cnt) == KERN_SUCCESS) {
+            // "đã dùng" theo cách Activity Monitor: app + wired + nén
+            const uint64_t used = (uint64_t(vm.internal_page_count) - vm.purgeable_count + vm.wire_count + vm.compressor_page_count) * page;
+            l.ramTotal = mem; l.ramUsed = used < mem ? used : mem;
+        }
+        struct statfs fs{};
+        if (statfs("/", &fs) == 0) { l.diskTotal = uint64_t(fs.f_blocks) * fs.f_bsize; l.diskFree = uint64_t(fs.f_bavail) * fs.f_bsize; }
+    }
+    void readProcs(Snapshot& s) {
+        int n = proc_listpids(PROC_ALL_PIDS, 0, nullptr, 0);
+        if (n <= 0) return;
+        std::vector<pid_t> pids(size_t(n) / sizeof(pid_t) + 16);
+        n = proc_listpids(PROC_ALL_PIDS, 0, pids.data(), int(pids.size() * sizeof(pid_t)));
+        const int count = n / int(sizeof(pid_t));
+        mach_timebase_info_data_t tb{};
+        mach_timebase_info(&tb);
+        const uint64_t wall = mach_absolute_time();
+        const double wallNs = prevWall_ ? double(wall - prevWall_) * tb.numer / tb.denom : 0;
+        int ncpu = 1; size_t sz = sizeof ncpu;
+        sysctlbyname("hw.logicalcpu", &ncpu, &sz, nullptr, 0);
+        std::map<pid_t, Prev> now;
+        for (int i = 0; i < count; ++i) {
+            const pid_t pid = pids[size_t(i)];
+            if (pid <= 0) continue;
+            rusage_info_v4 ru{};
+            if (proc_pid_rusage(pid, RUSAGE_INFO_V4, (rusage_info_t*)&ru) != 0) continue;
+            ProcSample p;
+            p.pid = uint32_t(pid);
+            char name[2 * MAXCOMLEN + 1] = {0};
+            proc_name(pid, name, sizeof name);
+            p.app = name;
+            // ri_user_time/ri_system_time tính theo mach time units
+            const uint64_t cpu = (ru.ri_user_time + ru.ri_system_time) * tb.numer / tb.denom;
+            const uint64_t io = ru.ri_diskio_bytesread + ru.ri_diskio_byteswritten;
+            p.ramBytes = ru.ri_phys_footprint;
+            if (auto it = prev_.find(pid); it != prev_.end() && wallNs > 0) {
+                p.cpuPercent = 100.0 * double(cpu - it->second.cpu) / (wallNs * ncpu);
+                p.ioBytesPerSec = double(io - it->second.io) / (wallNs / 1e9);
+            }
+            now[pid] = {cpu, io};
+            s.procs.push_back(std::move(p));
+        }
+        prev_.swap(now);
+        prevWall_ = wall;
+    }
+
+    struct Prev { uint64_t cpu = 0, io = 0; };
+    int thermTok_ = 0;
+    uint64_t prevIdle_ = 0, prevTotal_ = 0, prevWall_ = 0;
+    std::map<pid_t, Prev> prev_;
+};
+
+} // namespace
+
+std::unique_ptr<Reader> makeReader() { return std::make_unique<MacReader>(); }
+
+} // namespace sj

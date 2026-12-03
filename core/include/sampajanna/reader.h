@@ -1,0 +1,23 @@
+// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Copyright (C) 2026 Ujudhammo. See LICENSE.
+//
+// Giao diện đọc số liệu của từng hệ. Mỗi hệ một tệp trong platform/<hệ>/.
+// Chỉ dùng quyền người dùng thường; riêng nhiệt độ CPU trên Windows cần PawnIO (tuỳ chọn khi cài).
+#pragma once
+#include "sampajanna/types.h"
+#include <memory>
+
+namespace sj {
+
+class Reader {
+public:
+    virtual ~Reader() = default;
+    virtual Snapshot read() = 0;   // gọi định kỳ: 2 giây khi cửa sổ mở, 30 giây khi chạy nền
+    virtual std::string machineModel() { return {}; }
+    virtual std::string osName() { return {}; }
+};
+
+std::unique_ptr<Reader> makeReader(); // dựng theo hệ đang chạy
+
+} // namespace sj
