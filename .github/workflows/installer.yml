@@ -36,7 +36,10 @@ jobs:
       - name: Số phiên bản
         id: ver
         shell: bash
-        run: echo "v=$(sed -nE 's/^project\(Sampajanna VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)" >> "$GITHUB_OUTPUT"
+        run: |
+          # Số phiên bản lấy từ CMakeLists.txt; kèm mã commit ngắn để phân biệt các bản thử cùng số.
+          echo "v=$(sed -nE 's/^project\(Sampajanna VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)" >> "$GITHUB_OUTPUT"
+          echo "c=$(echo "${{ github.event.pull_request.head.sha || github.sha }}" | cut -c1-7)" >> "$GITHUB_OUTPUT"
       - name: Dựng
         run: |
           cmake -S . -B build -DSJ_QT5=ON
@@ -93,7 +96,7 @@ jobs:
             -d PawnIODir=../../dist/pawnio \
             -d PawnIOSetup=../../dist/PawnIO_setup.exe \
             -d Manifest=../../dist/sampajanna.json \
-            Sampajanna.wxs SjUI.wxs -o ../../dist/Sampajanna-${{ steps.ver.outputs.v }}-windows.msi
+            Sampajanna.wxs SjUI.wxs -o ../../dist/Sampajanna-${{ steps.ver.outputs.v }}-windows-x64-${{ steps.ver.outputs.c }}.msi
           sha256sum ../../dist/*.msi
       - name: Thử cài và mở ứng dụng (Windows)
         shell: pwsh
@@ -125,7 +128,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Sampajanna-windows-msi
+          name: Sampajanna-${{ steps.ver.outputs.v }}-windows-x64
           path: dist/*.msi
           retention-days: 14
 
@@ -141,7 +144,10 @@ jobs:
           cache: true
       - name: Số phiên bản
         id: ver
-        run: echo "v=$(sed -nE 's/^project\(Sampajanna VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)" >> "$GITHUB_OUTPUT"
+        run: |
+          # Số phiên bản lấy từ CMakeLists.txt; kèm mã commit ngắn để phân biệt các bản thử cùng số.
+          echo "v=$(sed -nE 's/^project\(Sampajanna VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)" >> "$GITHUB_OUTPUT"
+          echo "c=$(echo "${{ github.event.pull_request.head.sha || github.sha }}" | cut -c1-7)" >> "$GITHUB_OUTPUT"
       - name: Dựng
         run: |
           cmake -S . -B build -DSJ_QT5=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=10.13
@@ -154,7 +160,7 @@ jobs:
       - name: Dựng .pkg
         run: |
           mkdir -p dist
-          installer/macos/lam-pkg.sh build/Sampajanna.app "${{ steps.ver.outputs.v }}" "dist/Sampajanna-${{ steps.ver.outputs.v }}-macos.pkg"
+          installer/macos/lam-pkg.sh build/Sampajanna.app "${{ steps.ver.outputs.v }}" "dist/Sampajanna-${{ steps.ver.outputs.v }}-macos-intel-${{ steps.ver.outputs.c }}.pkg"
           shasum -a 256 dist/*.pkg
       - name: Thử cài và mở ứng dụng (macOS)
         run: |
@@ -182,6 +188,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Sampajanna-macos-pkg
+          name: Sampajanna-${{ steps.ver.outputs.v }}-macos-intel
           path: dist/*.pkg
           retention-days: 14
