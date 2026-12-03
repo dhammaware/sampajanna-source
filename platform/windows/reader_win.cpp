@@ -13,12 +13,15 @@
 #endif
 #include "sampajanna/reader.h"
 #include <windows.h>
+#include <winioctl.h>
 #include <batclass.h>
 #include <devguid.h>
 #include <setupapi.h>
 #include <pdh.h>
 #include <psapi.h>
 #include <tlhelp32.h>
+#include <algorithm>
+#include <ctime>
 #include <map>
 
 namespace sj {

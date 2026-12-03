@@ -13,6 +13,7 @@
 #include <IOKit/IOKitLib.h>
 #include <libproc.h>
 #include <mach/mach.h>
+#include <mach/mach_time.h>
 #include <notify.h>
 #include <sys/mount.h>
 #include <sys/sysctl.h>
