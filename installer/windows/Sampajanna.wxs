@@ -13,7 +13,7 @@
     SensorExe   sj_sensor.exe
     PawnIODir   thư mục mô-đun PawnIO đã ký (IntelMSR.bin, AMDFamily17.bin)
     PawnIOSetup PawnIO_setup.exe
-    Manifest    tờ khai members/sampajanna.json (sj_probe --to-khai)
+    Manifest    tờ khai members/sampajanna.json (sj_probe, tuỳ chọn to-khai)
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
      xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui"
