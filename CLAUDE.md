@@ -8,3 +8,6 @@ Kho CÔNG KHAI. Không ghi tên người hay thông tin cá nhân ở bất cứ
 - Làm Windows và macOS cùng lúc. Giao diện sáng và tối theo phong cách giao diện DhammaWare 1.0; mọi thay đổi giao diện vẽ mẫu, Sư duyệt rồi mới sửa mã.
 - Không tự đặt số bản dựng, số phát hành.
 - Riêng tư: không thêm kết nối mạng nào ngoài kiểm bản mới; đổi cách xử lý thông tin thì sửa trang Chính sách trên dhammaware.org trước.
+
+## Dựng tự động (Tổng Biên tập dặn 03/12/2026, nhắc lần hai)
+CI chỉ dựng hệ có tệp liên quan đổi, và không dựng lại mã nguồn đã dựng xong (`tools/ci/pham_vi.py`, job `pham-vi` trong `build.yml`, `installer.yml`). Không chọn hệ bằng tay; dựng thừa hay thiếu thì sửa bảng đường dẫn trong `pham_vi.py`. Ô `tat_ca` chỉ dùng khi Sư bảo. Quy tắc chung: docs `luat/dung-ban-tu-dong.md`.

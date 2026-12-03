@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Ujudhammo
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 # Sampajañña - dựng lõi, ứng dụng Qt và kiểm thử trên ba hệ. CI không giữ khoá, không ký, không phát hành.
+# Chỉ dựng hệ có thay đổi, cùng mã nguồn đã dựng thì không dựng lại (Tổng Biên tập dặn 03/12/2026; docs luat/dung-ban-tu-dong.md).
 name: build
 
 on:
@@ -9,32 +10,74 @@ on:
     paths-ignore: ['**.md']
   pull_request:
   workflow_dispatch:
+    inputs:
+      tat_ca:
+        description: 'Ép dựng mọi hệ, kể cả hệ đã dựng cùng mã nguồn (chỉ khi Tổng Biên tập bảo)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+  actions: read   # tra lượt dựng trước có cùng mã nguồn
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  pham-vi:
+    # Hệ nào có thay đổi thì dựng; cùng mã nguồn đã dựng xong ở lượt trước thì không dựng lại (tools/ci/pham_vi.py).
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.pv.outputs.matrix }}
+      co: ${{ steps.pv.outputs.co }}
+      dung_windows: ${{ steps.pv.outputs.dung_windows }}
+      dung_macos: ${{ steps.pv.outputs.dung_macos }}
+      windows_key: ${{ steps.pv.outputs.windows_key }}
+      macos_key: ${{ steps.pv.outputs.macos_key }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: pv
+        shell: bash
+        env:
+          EV: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          BEFORE: ${{ github.event.before }}
+          TAT_CA: ${{ github.event_name == 'workflow_dispatch' && inputs.tat_ca }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ "$EV" = "pull_request" ]; then
+            python3 tools/ci/pham_vi.py build check "$(git merge-base "$PR_BASE" "$PR_HEAD")" "$PR_HEAD" | tee -a "$GITHUB_OUTPUT"
+          elif [ "$EV" = "push" ]; then
+            base="$BEFORE"
+            if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then base="$(git rev-parse HEAD~1)"; fi
+            python3 tools/ci/pham_vi.py build check "$base" HEAD | tee -a "$GITHUB_OUTPUT"
+          else
+            python3 tools/ci/pham_vi.py build all | tee -a "$GITHUB_OUTPUT"
+          fi
+      - name: Tóm tắt
+        shell: bash
+        env:
+          REUSE: ${{ steps.pv.outputs.dung_lai }}
+          MATRIX: ${{ steps.pv.outputs.matrix }}
+        run: |
+          {
+            echo "### Phạm vi dựng (build)"
+            echo "Dựng: \`$(echo "$MATRIX" | python3 -c 'import json,sys; print(", ".join(m["unit"] for m in json.load(sys.stdin)["include"]) or "không hệ nào")')\`"
+            for p in $REUSE; do echo "- ${p%%:*}: đã dựng cùng mã nguồn ở [lượt chạy ${p#*:}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${p#*:}), không dựng lại"; done
+          } >> "$GITHUB_STEP_SUMMARY"
+
   core:
+    needs: pham-vi
+    if: needs.pham-vi.outputs.co == 'true'
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          # Bản phát hành: Qt 5.15.2 để chạy được trên Windows 7 và macOS 10.13 (như DhammaKey).
-          - os: windows-2022
-            qt: '5.15.2'
-            arch: win64_msvc2019_64
-            cmake: -DSJ_QT5=ON
-          - os: macos-15-intel
-            qt: '5.15.2'
-            arch: clang_64
-            cmake: -DSJ_QT5=ON -DCMAKE_OSX_DEPLOYMENT_TARGET=10.13
-          # Linux: chỉ để kiểm lõi và mã Qt 6 vẫn dựng được.
-          - os: ubuntu-latest
-            cmake: ''
+      matrix: ${{ fromJSON(needs.pham-vi.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -72,3 +115,13 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           otool -l build/Sampajanna.app/Contents/MacOS/Sampajanna | grep -A3 -E 'LC_VERSION_MIN_MACOSX|LC_BUILD_VERSION' | tee /dev/stderr | grep -qE '(version|minos) 10\.13'
+      - name: Đánh dấu đã dựng xong (lượt sau cùng mã nguồn không dựng lại)
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.tat_ca) }}
+        shell: bash
+        run: echo "${{ matrix.key }}" > sj-xong.txt
+      - uses: actions/upload-artifact@v4
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.tat_ca) }}
+        with:
+          name: sj-xong-build-${{ matrix.unit }}-${{ matrix.key }}
+          path: sj-xong.txt
+          retention-days: 29
