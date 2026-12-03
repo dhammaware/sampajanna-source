@@ -19,6 +19,11 @@
 #include <QSystemTrayIcon>
 
 int main(int argc, char** argv) {
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+    // Qt 5 (bản dựng cho Windows 7, macOS 10.13): bật thu phóng theo màn hình độ phân giải cao.
+    QCoreApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
+    QCoreApplication::setAttribute(Qt::AA_UseHighDpiPixmaps);
+#endif
     QApplication app(argc, argv);
     QApplication::setOrganizationName("DhammaWare");
     QApplication::setOrganizationDomain("dhammaware.org");

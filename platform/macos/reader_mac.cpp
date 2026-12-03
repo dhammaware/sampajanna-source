@@ -5,10 +5,12 @@
 // macOS: không cần quyền đặc biệt.
 //   Pin: IORegistry AppleSmartBattery (DesignCapacity, AppleRawMaxCapacity, CycleCount, Temperature, Voltage).
 //   Nhiệt: mức áp lực nhiệt của hệ (notify "com.apple.system.thermalpressurelevel").
-//          Nhiệt độ CPU qua SMC/HID: làm ở bước sau, xem platform/macos/README.md.
+//          Nhiệt độ CPU: cảm biến HID (chip Apple) hoặc SMC (chip Intel), xem cpu_temp_mac.cpp.
 //   Tải: host_statistics, host_statistics64, statfs.
 //   Tiến trình: proc_listpids, proc_pid_rusage, proc_name.
 #include "sampajanna/reader.h"
+#include "cpu_temp_mac.h"
+#include <algorithm>
 #include <CoreFoundation/CoreFoundation.h>
 #include <IOKit/IOKitLib.h>
 #include <libproc.h>
@@ -41,7 +43,7 @@ std::optional<bool> cfBool(CFDictionaryRef d, const char* key) {
 }
 
 void readBattery(Battery& b) {
-    io_service_t svc = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"));
+    io_service_t svc = IOServiceGetMatchingService(MACH_PORT_NULL, IOServiceMatching("AppleSmartBattery"));
     if (!svc) return;
     CFMutableDictionaryRef props = nullptr;
     if (IORegistryEntryCreateCFProperties(svc, &props, kCFAllocatorDefault, 0) == KERN_SUCCESS && props) {
@@ -82,6 +84,7 @@ public:
             // 0 nominal, 1 moderate, 2 heavy, 3 trapping, 4 sleeping -> 0..3
             s.thermal.osLevel = int(lvl > 3 ? 3 : lvl);
         }
+        if (auto c = macCpuTemp()) { s.thermal.cpuC = c; s.thermal.cpuSource = Source::CpuSensor; }
         readLoad(s.load);
         readProcs(s);
         return s;

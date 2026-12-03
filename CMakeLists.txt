@@ -1,13 +1,19 @@
 # SPDX-FileCopyrightText: 2026 Ujudhammo
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 cmake_minimum_required(VERSION 3.16)
+set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "Sàn macOS")
 project(Sampajanna VERSION 0.1.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# Sàn hệ điều hành như DhammaKey: Windows 7, macOS 10.13 (Sư dặn 03/12/2026: phải chạy trên máy đời cũ).
+if(WIN32)
+  add_compile_definitions(_WIN32_WINNT=0x0601 WINVER=0x0601)
+endif()
+
 # Lõi: không phụ thuộc Qt, dùng chung cho ba hệ.
 add_library(sj_core STATIC
-  core/src/health.cpp core/src/top.cpp core/src/calibration.cpp core/src/hub.cpp core/src/history.cpp)
+  core/src/health.cpp core/src/top.cpp core/src/calibration.cpp core/src/hub.cpp core/src/history.cpp core/src/fsutil.cpp)
 target_include_directories(sj_core PUBLIC core/include)
 
 if(WIN32)
@@ -15,7 +21,7 @@ if(WIN32)
   target_compile_definitions(sj_reader PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN)
   target_link_libraries(sj_reader PUBLIC sj_core setupapi pdh psapi)
 elseif(APPLE)
-  add_library(sj_reader STATIC platform/macos/reader_mac.cpp)
+  add_library(sj_reader STATIC platform/macos/reader_mac.cpp platform/macos/cpu_temp_mac.cpp)
   target_link_libraries(sj_reader PUBLIC sj_core "-framework CoreFoundation" "-framework IOKit")
 else()
   add_library(sj_reader STATIC platform/linux/reader_linux.cpp)
@@ -46,13 +52,21 @@ if(MSVC)
   target_compile_options(sj_probe PRIVATE /utf-8)
 endif()
 
-# Ứng dụng có giao diện (Qt 6 Widgets). Máy không có Qt thì chỉ dựng lõi và công cụ thử.
-find_package(Qt6 6.4 QUIET COMPONENTS Widgets Network)
-if(Qt6_FOUND)
+# Ứng dụng có giao diện. Bản phát hành dùng Qt 5.15 để chạy được trên Windows 7 và macOS 10.13
+# (như DhammaKey); mã cũng dựng được với Qt 6. Máy không có Qt thì chỉ dựng lõi và công cụ thử.
+option(SJ_QT5 "Dùng Qt 5.15 (bản phát hành)" OFF)
+if(SJ_QT5)
+  find_package(Qt5 5.15 QUIET COMPONENTS Widgets Network)
+  set(SJ_HAVE_QT ${Qt5_FOUND})
+else()
+  find_package(Qt6 6.2 QUIET COMPONENTS Widgets Network)
+  set(SJ_HAVE_QT ${Qt6_FOUND})
+endif()
+if(SJ_HAVE_QT)
   set(CMAKE_AUTOMOC ON)
-  qt_add_executable(sampajanna WIN32 MACOSX_BUNDLE
+  add_executable(sampajanna WIN32 MACOSX_BUNDLE
     app/main.cpp app/mainwindow.cpp app/mainwindow.h app/i18n.cpp app/theme.cpp)
-  target_link_libraries(sampajanna PRIVATE sj_reader Qt6::Widgets Qt6::Network)
+  target_link_libraries(sampajanna PRIVATE sj_reader Qt::Widgets Qt::Network)
   target_compile_definitions(sampajanna PRIVATE SJ_VERSION="${PROJECT_VERSION}")
   set_target_properties(sampajanna PROPERTIES
     OUTPUT_NAME Sampajanna
@@ -62,5 +76,15 @@ if(Qt6_FOUND)
     target_compile_options(sampajanna PRIVATE /utf-8)
   endif()
 else()
-  message(STATUS "Không thấy Qt 6: bỏ qua ứng dụng có giao diện")
+  message(STATUS "Không thấy Qt: bỏ qua ứng dụng có giao diện")
+endif()
+
+# Windows: dịch vụ đọc nhiệt độ CPU qua PawnIO (chỉ cài khi người dùng chọn PawnIO).
+if(WIN32)
+  add_executable(sj_sensor platform/windows/sensor_service.cpp)
+  target_compile_definitions(sj_sensor PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN)
+  target_link_libraries(sj_sensor PRIVATE advapi32)
+  if(MSVC)
+    target_compile_options(sj_sensor PRIVATE /W4 /utf-8)
+  endif()
 endif()

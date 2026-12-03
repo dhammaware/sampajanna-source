@@ -5,13 +5,14 @@
 // Windows: chỉ quyền người dùng thường.
 //   Pin: SetupDi + IOCTL_BATTERY_QUERY_INFORMATION / IOCTL_BATTERY_QUERY_STATUS (Wh, chu kỳ, công suất).
 //   Nhiệt: PDH "Thermal Zone Information" (ACPI) và "% Processor Performance" (giảm xung).
-//          Nhiệt độ CPU qua PawnIO (tuỳ chọn khi cài): làm ở bước sau, xem platform/windows/README.md.
+//          Nhiệt độ CPU: đọc vùng nhớ chung do dịch vụ sj_sensor ghi (chỉ có khi cài kèm PawnIO).
 //   Tải: GetSystemTimes, GlobalMemoryStatusEx, GetDiskFreeSpaceExW.
 //   Tiến trình: Toolhelp32 + GetProcessTimes, K32GetProcessMemoryInfo, GetProcessIoCounters.
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include "sampajanna/reader.h"
+#include "sensor_shm.h"
 #include <windows.h>
 #include <winioctl.h>
 #include <batclass.h>
@@ -101,7 +102,10 @@ public:
             PdhCollectQueryData(q_);
         }
     }
-    ~WinReader() override { if (q_) PdhCloseQuery(q_); }
+    ~WinReader() override {
+        if (q_) PdhCloseQuery(q_);
+        if (shm_) UnmapViewOfFile(const_cast<SensorShm*>(shm_));
+    }
 
     Snapshot read() override {
         Snapshot s;
@@ -115,7 +119,30 @@ public:
     std::string osName() override { return "Windows"; }
 
 private:
+    // Số do dịch vụ sj_sensor đặt vào vùng nhớ chung (chỉ đọc). Không có dịch vụ hay số cũ hơn 10 giây: bỏ qua.
+    void readSensor(Thermal& t) {
+        if (!shm_) {
+            HANDLE m = OpenFileMappingW(FILE_MAP_READ, FALSE, kSensorShmName);
+            if (!m) return;
+            shm_ = static_cast<const volatile SensorShm*>(MapViewOfFile(m, FILE_MAP_READ, 0, 0, sizeof(SensorShm)));
+            CloseHandle(m);   // ánh xạ vẫn giữ vùng nhớ
+            if (!shm_) return;
+        }
+        if (shm_->magic != kSensorMagic) return;
+        for (int tries = 0; tries < 3; ++tries) {
+            const uint32_t a = shm_->seq;
+            if (a & 1) { Sleep(1); continue; }
+            MemoryBarrier();
+            const double c = shm_->cpuC; const int64_t at = shm_->unixTime;
+            MemoryBarrier();
+            if (shm_->seq != a) continue;
+            if (at > 0 && time(nullptr) - at <= 10 && c > 0 && c < 150) { t.cpuC = c; t.cpuSource = Source::CpuSensor; }
+            return;
+        }
+    }
+
     void readThermal(Thermal& t) {
+        readSensor(t);
         if (!q_ || PdhCollectQueryData(q_) != ERROR_SUCCESS) return;
         PDH_FMT_COUNTERVALUE v{};
         if (perf_ && PdhGetFormattedCounterValue(perf_, PDH_FMT_DOUBLE, nullptr, &v) == ERROR_SUCCESS && v.CStatus == ERROR_SUCCESS)
@@ -186,6 +213,7 @@ private:
     struct Prev { uint64_t cpu = 0, io = 0; };
     PDH_HQUERY q_ = nullptr;
     PDH_HCOUNTER zone_ = nullptr, perf_ = nullptr;
+    const volatile SensorShm* shm_ = nullptr;
     uint64_t prevIdle_ = 0, prevTotal_ = 0, sysDelta_ = 0, prevTick_ = 0;
     std::map<DWORD, Prev> prev_;
 };

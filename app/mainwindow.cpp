@@ -27,6 +27,7 @@
 #include <QUrl>
 #include <QVBoxLayout>
 #include <algorithm>
+#include <cmath>
 
 namespace sj {
 
@@ -354,7 +355,7 @@ QWidget* MainWindow::pageConfig() {
     langBox->setCurrentIndex(lang() == Lang::Vi ? 0 : 1);
     auto* r1 = new QHBoxLayout; r1->addWidget(new QLabel(T("cfg.lang"))); r1->addStretch(); r1->addWidget(langBox);
     b->addLayout(r1);
-    connect(langBox, &QComboBox::currentIndexChanged, this, [this, langBox](int) {
+    connect(langBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this, langBox](int) {
         const QString code = langBox->currentData().toString();
         QSettings().setValue("lang", code);
         setLang(code == "vi" ? Lang::Vi : Lang::En);
@@ -366,7 +367,7 @@ QWidget* MainWindow::pageConfig() {
     themeBox->setCurrentIndex(int(themeMode_));
     auto* r2 = new QHBoxLayout; r2->addWidget(new QLabel(T("cfg.theme"))); r2->addStretch(); r2->addWidget(themeBox);
     b->addLayout(r2);
-    connect(themeBox, &QComboBox::currentIndexChanged, this, [this](int i) {
+    connect(themeBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int i) {
         themeMode_ = ThemeMode(i); QSettings().setValue("theme", i); applyTheme(); refresh();
     });
 

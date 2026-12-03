@@ -1,0 +1,2 @@
+/usr/bin/ar qc libsj_reader.a CMakeFiles/sj_reader.dir/platform/linux/reader_linux.cpp.o
+/usr/bin/ranlib libsj_reader.a
