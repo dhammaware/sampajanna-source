@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Ujudhammo
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-# Sampajañña - dựng và kiểm thử lõi trên ba hệ. CI không giữ khoá, không ký, không phát hành.
+# Sampajañña - dựng lõi, ứng dụng Qt và kiểm thử trên ba hệ. CI không giữ khoá, không ký, không phát hành.
 name: build
 
 on:
@@ -27,6 +27,15 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - name: Cài Qt 6 (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y qt6-base-dev
+      - name: Cài Qt 6 (Windows, macOS)
+        if: runner.os != 'Linux'
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.10.*'
+          cache: true
       - name: Dựng
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -39,3 +48,10 @@ jobs:
         shell: bash
         run: |
           if [ -f build/Release/sj_probe.exe ]; then build/Release/sj_probe.exe --json; else build/sj_probe --json; fi
+      - name: Kiểm có dựng được ứng dụng có giao diện
+        shell: bash
+        run: |
+          for f in build/Release/Sampajanna.exe build/Sampajanna.app build/Sampajanna; do
+            if [ -e "$f" ]; then echo "Có: $f"; exit 0; fi
+          done
+          echo "Không thấy ứng dụng Sampajanna"; exit 1

@@ -15,6 +15,7 @@ constexpr const char* kMemberCode = "sampajanna";
 
 std::string hubRoot();                  // thư mục chung của hệ (ProgramData / Library / usr/share)
 std::string statusDir();                // thư mục trạng thái người dùng ghi được
+bool hubInstalled();                    // có Hub DhammaWare trên máy không (quy ước điều 4)
 std::string manifestJson(const std::string& version, const std::string& exePath);
 std::string statusJson(const Verdict& v, int64_t unixTime);
 std::string jsonEscape(const std::string& s);

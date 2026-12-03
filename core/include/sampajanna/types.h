@@ -21,7 +21,6 @@ enum class Source {
     OsCounters      // bộ đếm hệ điều hành (CPU, RAM, tiến trình)
 };
 
-const char* sourceLabel(Source s); // nhãn tiếng Việt cho giao diện
 
 struct Battery {
     bool present = false;

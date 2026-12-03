@@ -45,6 +45,9 @@ static void testHealth() {
     Snapshot old; old.battery = bat(50, false, 35, 57);
     CHECK(evaluate(old, "").level == Level::CanXem);
     CHECK(std::string(levelCode(Level::CanXem)) == "can-xem");
+    auto en = evaluate(s, "Chrome", Lang::En);
+    CHECK(en.level == Level::Nong && en.sentence.find("hot") != std::string::npos);
+    CHECK(std::string(sourceLabel(Source::None, Lang::En)) == "not reported");
 }
 
 static void testTop() {
