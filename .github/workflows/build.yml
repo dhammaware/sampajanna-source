@@ -50,4 +50,8 @@ jobs:
           if [ -f build/Release/sj_probe.exe ]; then build/Release/sj_probe.exe --json; else build/sj_probe --json; fi
       - name: Kiểm có dựng được ứng dụng có giao diện
         shell: bash
-        run: ls build/Release/Sampajanna.exe build/Sampajanna.app build/Sampajanna 2>/dev/null | head -1 | grep .
+        run: |
+          for f in build/Release/Sampajanna.exe build/Sampajanna.app build/Sampajanna; do
+            if [ -e "$f" ]; then echo "Có: $f"; exit 0; fi
+          done
+          echo "Không thấy ứng dụng Sampajanna"; exit 1
