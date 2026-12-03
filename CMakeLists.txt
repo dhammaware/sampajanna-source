@@ -64,14 +64,25 @@ else()
 endif()
 if(SJ_HAVE_QT)
   set(CMAKE_AUTOMOC ON)
-  add_executable(sampajanna WIN32 MACOSX_BUNDLE
-    app/main.cpp app/mainwindow.cpp app/mainwindow.h app/i18n.cpp app/theme.cpp)
+  set(SJ_APP_SRC app/main.cpp app/mainwindow.cpp app/mainwindow.h app/i18n.cpp app/theme.cpp)
+  if(WIN32)
+    list(APPEND SJ_APP_SRC app/sampajanna.rc)
+  elseif(APPLE)
+    set(SJ_ICNS ${CMAKE_SOURCE_DIR}/res/logo/sampajanna.icns)
+    set_source_files_properties(${SJ_ICNS} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    list(APPEND SJ_APP_SRC ${SJ_ICNS})
+  endif()
+  add_executable(sampajanna WIN32 MACOSX_BUNDLE ${SJ_APP_SRC})
   target_link_libraries(sampajanna PRIVATE sj_reader Qt::Widgets Qt::Network)
   target_compile_definitions(sampajanna PRIVATE SJ_VERSION="${PROJECT_VERSION}")
   set_target_properties(sampajanna PROPERTIES
     OUTPUT_NAME Sampajanna
     MACOSX_BUNDLE_BUNDLE_NAME "Sampajañña"
-    MACOSX_BUNDLE_GUI_IDENTIFIER org.dhammaware.sampajanna)
+    MACOSX_BUNDLE_GUI_IDENTIFIER org.dhammaware.sampajanna
+    MACOSX_BUNDLE_ICON_FILE sampajanna.icns
+    MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
+    MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
+    MACOSX_BUNDLE_INFO_PLIST ${CMAKE_SOURCE_DIR}/installer/macos/Info.plist.in)
   if(MSVC)
     target_compile_options(sampajanna PRIVATE /utf-8)
   endif()

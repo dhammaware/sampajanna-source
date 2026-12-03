@@ -23,6 +23,7 @@
 #include <intrin.h>
 #include <cstdio>
 #include <ctime>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -161,13 +162,21 @@ int run(bool console) {
     auto* shm = static_cast<volatile SensorShm*>(MapViewOfFile(map, FILE_MAP_WRITE, 0, 0, sizeof(SensorShm)));
     shm->magic = kSensorMagic;
 
-    Sensor sensor;
-    const bool ok = sensor.open();
+    // PawnIO có thể được cài sau dịch vụ (bộ cài chạy trình cài PawnIO trước khi bật dịch vụ, nhưng
+    // máy cũng có thể gỡ rồi cài lại PawnIO): không mở được thì thử lại mỗi 60 giây.
+    auto sensor = std::make_unique<Sensor>();
+    bool ok = sensor->open();
     if (console) std::printf(ok ? "Đã mở PawnIO.\n" : "Không mở được PawnIO hay mô-đun.\n");
     setState(SERVICE_RUNNING);
-    for (int i = 0; ok && (!console || i < 5); ++i) {
+    for (int i = 0; !console || (ok && i < 5); ++i) {
+        if (!ok) {
+            if (WaitForSingleObject(g_stop, 60000) == WAIT_OBJECT_0) break;
+            sensor = std::make_unique<Sensor>();
+            ok = sensor->open();
+            continue;
+        }
         SensorKind kind = SensorKind::None;
-        const double c = sensor.read(kind);
+        const double c = sensor->read(kind);
         if (c > 0 && c < 150) {
             shm->seq = shm->seq + 1;   // lẻ: đang ghi
             MemoryBarrier();
@@ -178,7 +187,6 @@ int run(bool console) {
         if (console) std::printf("CPU %.1f °C\n", c);
         if (WaitForSingleObject(g_stop, 2000) == WAIT_OBJECT_0) break;
     }
-    if (!ok && !console) WaitForSingleObject(g_stop, INFINITE);   // không có PawnIO: nằm yên, không tốn gì
     UnmapViewOfFile(const_cast<SensorShm*>(shm));
     CloseHandle(map);
     return ok ? 0 : 2;

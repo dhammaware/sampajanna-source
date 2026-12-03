@@ -5,6 +5,7 @@
 // sj_probe: in số liệu đọc được trên máy này, để thử trước khi có giao diện.
 //   sj_probe            đọc 5 lần, mỗi lần cách 2 giây, rồi in Top 5 và tình trạng chung
 //   sj_probe --json     in kèm nội dung kênh trạng thái cho Hub
+//   sj_probe --to-khai <phiên bản> <đường dẫn ứng dụng>   in tờ khai members/sampajanna.json (bộ cài dùng)
 #include "sampajanna/health.h"
 #include "sampajanna/hub.h"
 #include "sampajanna/reader.h"
@@ -22,6 +23,10 @@ static void opt(const char* label, const std::optional<double>& v, const char* u
 }
 
 int main(int argc, char** argv) {
+    if (argc == 4 && std::strcmp(argv[1], "--to-khai") == 0) {
+        std::printf("%s", manifestJson(argv[2], argv[3]).c_str());
+        return 0;
+    }
     const bool json = argc > 1 && std::strcmp(argv[1], "--json") == 0;
     auto r = makeReader();
     TopTracker top(600);

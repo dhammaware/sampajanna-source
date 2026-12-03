@@ -1,3 +1,21 @@
 Sampajañña - third-party components
 
-None yet. Qt (LGPL-3.0) and the optional PawnIO driver will be listed here when they are added.
+1. Qt 5.15.2 (Qt Core, Gui, Widgets, Network and platform plugins)
+   License: GNU Lesser General Public License v3.0 (LGPL-3.0)
+   https://www.qt.io - source code: https://download.qt.io/archive/qt/5.15/5.15.2/
+   Sampajañña links Qt dynamically. You may replace the Qt libraries shipped with
+   Sampajañña with your own modified versions.
+
+2. PawnIO (optional, Windows 10 and later; installed only if chosen in setup)
+   - PawnIO driver and setup: GNU General Public License v2.0, by namazso.
+     https://pawnio.eu - https://github.com/namazso/PawnIO
+     Installed by its own official setup program; Sampajañña does not modify it
+     and does not remove it on uninstall, since other software may use it.
+   - PawnIO modules IntelMSR.bin and AMDFamily17.bin (signed builds):
+     GNU Lesser General Public License v2.1.
+     Source: https://github.com/namazso/PawnIO.Modules
+   Sampajañña loads PawnIOLib.dll from the PawnIO installation at run time and only
+   reads CPU temperature registers.
+
+3. Source Serif 4 (used only to draw the setup wizard images)
+   License: SIL Open Font License 1.1. https://github.com/adobe-fonts/source-serif

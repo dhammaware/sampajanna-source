@@ -1,0 +1,38 @@
+<!DOCTYPE html><html><head><style>
+@font-face{font-family:SS4;src:url(ss4.ttf);font-weight:200 900}
+html,body{margin:0;padding:0}
+.c{position:relative;overflow:hidden;background:#fff}
+.side{position:absolute;left:0;top:0;bottom:0;width:164px;background:#0D1117}
+.pulse{position:absolute;left:0;bottom:40px;opacity:.18}
+.icon{position:absolute;left:50px;top:70px}
+.wm{position:absolute;left:0;width:164px;top:150px;text-align:center;font-family:SS4;font-weight:700;font-size:25px;letter-spacing:-.3px;color:#F0F6FC}
+.wm .o{color:#FF7A2E}
+.sub{position:absolute;left:0;width:164px;top:186px;text-align:center;font:500 11px Inter;color:#9198A1;letter-spacing:.5px}
+.ban{background:#fff}
+</style></head><body>
+<div class="c" id="dlg" style="width:493px;height:312px">
+ <div class="side">
+  <svg class="pulse" width="164" height="60" viewBox="0 0 164 60"><path d="M0 34h50l8-18 12 36 10-28 6 10h78" fill="none" stroke="#FF6A13" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  <svg class="icon" width="64" height="64" viewBox="0 0 64 64"><rect x="2" y="2" width="60" height="60" rx="14" fill="#0D1117" stroke="#57606A" stroke-width="2"/><path d="M12 34h10l4-9 6 18 5-14 3 5h12" fill="none" stroke="#FF6A13" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  <div class="wm" id="wm"><span>Sampa</span><span class="o">ja<span id="n1">n</span><span id="n2">n</span>a</span></div>
+  <div class="sub">DhammaWare</div>
+ </div>
+</div>
+<div class="c ban" id="ban" style="width:493px;height:58px">
+ <svg style="position:absolute;right:12px;top:9px" width="40" height="40" viewBox="0 0 64 64"><rect x="2" y="2" width="60" height="60" rx="14" fill="#0D1117" stroke="#57606A" stroke-width="2"/><path d="M12 34h10l4-9 6 18 5-14 3 5h12" fill="none" stroke="#FF6A13" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+</div>
+<script>
+// Hai dấu ngã của ñ là hai nét nhịp tim, đặt đúng trên chữ n theo phông thật.
+document.fonts.ready.then(()=>{
+ for (const id of ['n1','n2']) {
+  const n=document.getElementById(id), r=n.getBoundingClientRect(), w=document.getElementById('dlg').getBoundingClientRect();
+  const s=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  const W=r.width*0.9, H=W*0.5;
+  s.setAttribute('width',W); s.setAttribute('height',H); s.setAttribute('viewBox','-1 -1 26 14');
+  s.style.cssText=`position:absolute;left:${r.left-w.left+(r.width-W)/2}px;top:${r.top-w.top+r.height*0.21}px`;
+  s.innerHTML='<path d="M0 8h6l3-6 4 10 3-6 2 2h6" fill="none" stroke="#FF6A13" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>';
+  document.getElementById('dlg').appendChild(s);
+ }
+ document.title='ok';
+});
+</script></body></html>

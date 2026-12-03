@@ -1,0 +1,130 @@
+# SPDX-FileCopyrightText: 2026 Ujudhammo
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Sampajañña - dựng bộ cài thử (MSI cho Windows, .pkg cho macOS) và đính kèm làm artifact của lượt chạy.
+# Chưa ký, không phát hành, không giữ khoá. Số phiên bản lấy từ CMakeLists.txt.
+name: installer
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PAWNIO_SETUP_TAG: '2.2.0'
+  PAWNIO_MODULES_TAG: '0.2.12'
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '5.15.2'
+          arch: win64_msvc2019_64
+          cache: true
+      - name: Số phiên bản
+        id: ver
+        shell: bash
+        run: echo "v=$(sed -nE 's/^project\(Sampajanna VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)" >> "$GITHUB_OUTPUT"
+      - name: Dựng
+        run: |
+          cmake -S . -B build -DSJ_QT5=ON
+          cmake --build build --config Release -j4
+      - name: Gom ứng dụng (windeployqt)
+        shell: bash
+        run: |
+          mkdir -p dist/app
+          cp build/Release/Sampajanna.exe dist/app/
+          cp res/logo/sampajanna.ico dist/app/Sampajanna.ico
+          windeployqt --release --no-translations --no-system-d3d-compiler --no-opengl-sw --no-compiler-runtime dist/app/Sampajanna.exe
+          # Thư viện chạy của MSVC đặt cạnh ứng dụng (Windows 7 có thể chưa có gói vcredist).
+          VC=$(ls -d "/c/Program Files/Microsoft Visual Studio/2022/Enterprise/VC/Redist/MSVC/"*/x64/Microsoft.VC143.CRT | tail -1)
+          cp "$VC"/msvcp140.dll "$VC"/vcruntime140.dll "$VC"/vcruntime140_1.dll dist/app/
+          build/Release/sj_probe.exe --to-khai "${{ steps.ver.outputs.v }}" 'C:\Program Files\DhammaWare\Sampajanna\Sampajanna.exe' > dist/sampajanna.json
+          cat dist/sampajanna.json
+      - name: Tải PawnIO (trình cài và mô-đun đã ký, bản cố định)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p dist/pawnio-dl dist/pawnio
+          gh release view "$PAWNIO_SETUP_TAG" -R namazso/PawnIO.Setup --json assets --jq '.assets[].name'
+          gh release download "$PAWNIO_SETUP_TAG" -R namazso/PawnIO.Setup -p '*.exe' -D dist/pawnio-dl
+          gh release view "$PAWNIO_MODULES_TAG" -R namazso/PawnIO.Modules --json assets --jq '.assets[].name'
+          gh release download "$PAWNIO_MODULES_TAG" -R namazso/PawnIO.Modules -D dist/pawnio-dl
+          cd dist/pawnio-dl
+          for z in *.zip; do [ -e "$z" ] && 7z x -y -o"x-${z%.zip}" "$z" > /dev/null; done
+          cd ../..
+          SETUP=$(ls dist/pawnio-dl/*.exe | head -1)
+          cp "$SETUP" dist/PawnIO_setup.exe
+          for m in IntelMSR.bin AMDFamily17.bin; do
+            f=$(find dist/pawnio-dl -name "$m" | head -1)
+            test -n "$f" || { echo "Thiếu $m"; exit 1; }
+            cp "$f" dist/pawnio/
+          done
+          sha256sum dist/PawnIO_setup.exe dist/pawnio/*.bin
+      - name: Dựng MSI (WiX 5)
+        shell: bash
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          wix extension add -g WixToolset.UI.wixext/5.0.2 WixToolset.Util.wixext/5.0.2
+          python installer/windows/lam-giay-phep-rtf.py . installer/windows/license.rtf
+          cd installer/windows
+          wix build -arch x64 -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext \
+            -d SjVersion=${{ steps.ver.outputs.v }} \
+            -d DeployDir=../../dist/app \
+            -d SensorExe=../../build/Release/sj_sensor.exe \
+            -d PawnIODir=../../dist/pawnio \
+            -d PawnIOSetup=../../dist/PawnIO_setup.exe \
+            -d Manifest=../../dist/sampajanna.json \
+            Sampajanna.wxs SjUI.wxs -o ../../dist/Sampajanna-${{ steps.ver.outputs.v }}-windows.msi
+          sha256sum ../../dist/*.msi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sampajanna-windows-msi
+          path: dist/*.msi
+          retention-days: 14
+
+  macos:
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '5.15.2'
+          arch: clang_64
+          cache: true
+      - name: Số phiên bản
+        id: ver
+        run: echo "v=$(sed -nE 's/^project\(Sampajanna VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)" >> "$GITHUB_OUTPUT"
+      - name: Dựng
+        run: |
+          cmake -S . -B build -DSJ_QT5=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=10.13
+          cmake --build build -j4
+      - name: Gom ứng dụng (macdeployqt)
+        run: |
+          macdeployqt build/Sampajanna.app
+          codesign --force --deep --sign - build/Sampajanna.app   # ký tạm (ad-hoc), chưa có chứng chỉ
+          plutil -p build/Sampajanna.app/Contents/Info.plist | grep -E 'LSMinimum|CFBundleShortVersion|CFBundleIcon'
+      - name: Dựng .pkg
+        run: |
+          mkdir -p dist
+          installer/macos/lam-pkg.sh build/Sampajanna.app "${{ steps.ver.outputs.v }}" "dist/Sampajanna-${{ steps.ver.outputs.v }}-macos.pkg"
+          shasum -a 256 dist/*.pkg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sampajanna-macos-pkg
+          path: dist/*.pkg
+          retention-days: 14
