@@ -45,3 +45,22 @@ target_link_libraries(sj_probe PRIVATE sj_reader)
 if(MSVC)
   target_compile_options(sj_probe PRIVATE /utf-8)
 endif()
+
+# Ứng dụng có giao diện (Qt 6 Widgets). Máy không có Qt thì chỉ dựng lõi và công cụ thử.
+find_package(Qt6 6.4 QUIET COMPONENTS Widgets Network)
+if(Qt6_FOUND)
+  set(CMAKE_AUTOMOC ON)
+  qt_add_executable(sampajanna WIN32 MACOSX_BUNDLE
+    app/main.cpp app/mainwindow.cpp app/mainwindow.h app/i18n.cpp app/theme.cpp)
+  target_link_libraries(sampajanna PRIVATE sj_reader Qt6::Widgets Qt6::Network)
+  target_compile_definitions(sampajanna PRIVATE SJ_VERSION="${PROJECT_VERSION}")
+  set_target_properties(sampajanna PROPERTIES
+    OUTPUT_NAME Sampajanna
+    MACOSX_BUNDLE_BUNDLE_NAME "Sampajañña"
+    MACOSX_BUNDLE_GUI_IDENTIFIER org.dhammaware.sampajanna)
+  if(MSVC)
+    target_compile_options(sampajanna PRIVATE /utf-8)
+  endif()
+else()
+  message(STATUS "Không thấy Qt 6: bỏ qua ứng dụng có giao diện")
+endif()

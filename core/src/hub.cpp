@@ -54,6 +54,20 @@ std::string statusDir() {
 #endif
 }
 
+bool hubInstalled() {
+    std::error_code ec;
+#if defined(_WIN32)
+    // Quy ước điều 4: DhammaWareHub.exe. Chỗ cài theo bộ cài Hub (Program Files\DhammaWare\Hub).
+    std::string pf = env("ProgramFiles");
+    if (pf.empty()) pf = "C:\\Program Files";
+    return fs::exists(pf + "\\DhammaWare\\Hub\\DhammaWareHub.exe", ec);
+#elif defined(__APPLE__)
+    return fs::exists("/Applications/DhammaWare Hub.app", ec);
+#else
+    return fs::exists("/usr/bin/dhammaware-hub", ec);
+#endif
+}
+
 std::string manifestJson(const std::string& version, const std::string& exe) {
     std::ostringstream o;
     o << "{\n"
