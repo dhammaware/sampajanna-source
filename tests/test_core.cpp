@@ -158,7 +158,13 @@ static void testReaderRuns() {
 }
 
 int main() {
-    testHealth(); testTop(); testCalibration(); testHub(); testHistory(); testReaderRuns();
+    std::setvbuf(stdout, nullptr, _IONBF, 0);   // in ngay để biết ca nào dừng nếu chương trình đổ
+    std::printf("health\n"); testHealth();
+    std::printf("top\n"); testTop();
+    std::printf("calibration\n"); testCalibration();
+    std::printf("hub\n"); testHub();
+    std::printf("history\n"); testHistory();
+    std::printf("reader\n"); testReaderRuns();
     std::printf("%d/%d ca đạt\n", total - fails, total);
     return fails ? 1 : 0;
 }

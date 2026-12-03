@@ -5,6 +5,7 @@ name: build
 
 on:
   push:
+    branches: [main]
     paths-ignore: ['**.md']
   pull_request:
   workflow_dispatch:
@@ -31,7 +32,9 @@ jobs:
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
           cmake --build build --config Release -j4
       - name: Kiểm thử lõi và đọc thử máy của CI
-        run: ctest --test-dir build -C Release --output-on-failure
+        shell: bash
+        run: |
+          if [ -f build/Release/sj_tests.exe ]; then build/Release/sj_tests.exe; else build/sj_tests; fi
       - name: In số liệu đọc được (sj_probe)
         shell: bash
         run: |
