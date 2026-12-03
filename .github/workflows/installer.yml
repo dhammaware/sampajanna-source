@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 # Sampajañña - dựng bộ cài thử (MSI cho Windows, .pkg cho macOS) và đính kèm làm artifact của lượt chạy.
 # Chưa ký, không phát hành, không giữ khoá. Số phiên bản lấy từ CMakeLists.txt.
+# Chỉ dựng hệ có thay đổi, cùng mã nguồn đã dựng thì không dựng lại (Tổng Biên tập dặn 03/12/2026; docs luat/dung-ban-tu-dong.md).
 name: installer
 
 on:
@@ -10,9 +11,15 @@ on:
     paths-ignore: ['**.md']
   pull_request:
   workflow_dispatch:
+    inputs:
+      tat_ca:
+        description: 'Ép dựng mọi hệ, kể cả hệ đã dựng cùng mã nguồn (chỉ khi Tổng Biên tập bảo)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+  actions: read   # tra lượt dựng trước có cùng mã nguồn
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -23,7 +30,56 @@ env:
   PAWNIO_MODULES_TAG: '0.2.12'
 
 jobs:
+  pham-vi:
+    # Hệ nào có thay đổi thì dựng; cùng mã nguồn đã dựng xong ở lượt trước thì không dựng lại (tools/ci/pham_vi.py).
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.pv.outputs.matrix }}
+      co: ${{ steps.pv.outputs.co }}
+      dung_windows: ${{ steps.pv.outputs.dung_windows }}
+      dung_macos: ${{ steps.pv.outputs.dung_macos }}
+      windows_key: ${{ steps.pv.outputs.windows_key }}
+      macos_key: ${{ steps.pv.outputs.macos_key }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: pv
+        shell: bash
+        env:
+          EV: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          BEFORE: ${{ github.event.before }}
+          TAT_CA: ${{ github.event_name == 'workflow_dispatch' && inputs.tat_ca }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ "$EV" = "pull_request" ]; then
+            python3 tools/ci/pham_vi.py installer check "$(git merge-base "$PR_BASE" "$PR_HEAD")" "$PR_HEAD" | tee -a "$GITHUB_OUTPUT"
+          elif [ "$EV" = "push" ]; then
+            base="$BEFORE"
+            if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then base="$(git rev-parse HEAD~1)"; fi
+            python3 tools/ci/pham_vi.py installer check "$base" HEAD | tee -a "$GITHUB_OUTPUT"
+          else
+            python3 tools/ci/pham_vi.py installer all | tee -a "$GITHUB_OUTPUT"
+          fi
+      - name: Tóm tắt
+        shell: bash
+        env:
+          REUSE: ${{ steps.pv.outputs.dung_lai }}
+          MATRIX: ${{ steps.pv.outputs.matrix }}
+        run: |
+          {
+            echo "### Phạm vi dựng (installer)"
+            echo "Dựng: \`$(echo "$MATRIX" | python3 -c 'import json,sys; print(", ".join(m["unit"] for m in json.load(sys.stdin)["include"]) or "không hệ nào")')\`"
+            for p in $REUSE; do echo "- ${p%%:*}: đã dựng cùng mã nguồn ở [lượt chạy ${p#*:}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${p#*:}), không dựng lại"; done
+          } >> "$GITHUB_STEP_SUMMARY"
+
   windows:
+    needs: pham-vi
+    if: needs.pham-vi.outputs.dung_windows == 'true'
     runs-on: windows-2022
     timeout-minutes: 30
     steps:
@@ -132,7 +188,20 @@ jobs:
           path: dist/*.msi
           retention-days: 14
 
+      - name: Đánh dấu đã dựng xong (lượt sau cùng mã nguồn không dựng lại)
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.tat_ca) }}
+        shell: bash
+        run: echo "${{ needs.pham-vi.outputs.windows_key }}" > sj-xong.txt
+      - uses: actions/upload-artifact@v4
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.tat_ca) }}
+        with:
+          name: sj-xong-installer-windows-${{ needs.pham-vi.outputs.windows_key }}
+          path: sj-xong.txt
+          retention-days: 13   # bộ cài giữ 14 ngày; dấu hết hạn trước để không trỏ vào bộ cài đã xoá
+
   macos:
+    needs: pham-vi
+    if: needs.pham-vi.outputs.dung_macos == 'true'
     runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
@@ -191,3 +260,13 @@ jobs:
           name: Sampajanna-${{ steps.ver.outputs.v }}-macos-intel
           path: dist/*.pkg
           retention-days: 14
+      - name: Đánh dấu đã dựng xong (lượt sau cùng mã nguồn không dựng lại)
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.tat_ca) }}
+        shell: bash
+        run: echo "${{ needs.pham-vi.outputs.macos_key }}" > sj-xong.txt
+      - uses: actions/upload-artifact@v4
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.tat_ca) }}
+        with:
+          name: sj-xong-installer-macos-${{ needs.pham-vi.outputs.macos_key }}
+          path: sj-xong.txt
+          retention-days: 13   # bộ cài giữ 14 ngày; dấu hết hạn trước để không trỏ vào bộ cài đã xoá
