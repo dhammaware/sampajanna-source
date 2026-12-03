@@ -7,9 +7,10 @@
 //   Nhiệt: mức áp lực nhiệt của hệ (notify "com.apple.system.thermalpressurelevel").
 //          Nhiệt độ CPU: cảm biến HID (chip Apple) hoặc SMC (chip Intel), xem cpu_temp_mac.cpp.
 //   Tải: host_statistics, host_statistics64, statfs.
-//   Tiến trình: proc_listpids, proc_pid_rusage, proc_name.
+//   Tiến trình: proc_listpids, proc_pid_rusage, proc_name; GPU theo ứng dụng qua IORegistry (gpu_mac.cpp).
 #include "sampajanna/reader.h"
 #include "cpu_temp_mac.h"
+#include "gpu_mac.h"
 #include <algorithm>
 #include <CoreFoundation/CoreFoundation.h>
 #include <IOKit/IOKitLib.h>
@@ -133,6 +134,7 @@ private:
         int ncpu = 1; size_t sz = sizeof ncpu;
         sysctlbyname("hw.logicalcpu", &ncpu, &sz, nullptr, 0);
         std::map<pid_t, Prev> now;
+        const auto gpu = macGpuTimeNs();
         for (int i = 0; i < count; ++i) {
             const pid_t pid = pids[size_t(i)];
             if (pid <= 0) continue;
@@ -147,18 +149,21 @@ private:
             const uint64_t cpu = (ru.ri_user_time + ru.ri_system_time) * tb.numer / tb.denom;
             const uint64_t io = ru.ri_diskio_bytesread + ru.ri_diskio_byteswritten;
             p.ramBytes = ru.ri_phys_footprint;
+            uint64_t g = 0;
+            if (auto gi = gpu.find(pid); gi != gpu.end()) g = gi->second;
             if (auto it = prev_.find(pid); it != prev_.end() && wallNs > 0) {
                 p.cpuPercent = 100.0 * double(cpu - it->second.cpu) / (wallNs * ncpu);
                 p.ioBytesPerSec = double(io - it->second.io) / (wallNs / 1e9);
+                if (g > it->second.gpu) p.gpuPercent = std::min(100.0, 100.0 * double(g - it->second.gpu) / wallNs);
             }
-            now[pid] = {cpu, io};
+            now[pid] = {cpu, io, g};
             s.procs.push_back(std::move(p));
         }
         prev_.swap(now);
         prevWall_ = wall;
     }
 
-    struct Prev { uint64_t cpu = 0, io = 0; };
+    struct Prev { uint64_t cpu = 0, io = 0, gpu = 0; };
     int thermTok_ = 0;
     uint64_t prevIdle_ = 0, prevTotal_ = 0, prevWall_ = 0;
     std::map<pid_t, Prev> prev_;

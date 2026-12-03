@@ -6,4 +6,4 @@
   - PawnIO dùng chữ ký trình điều khiển của Windows 10 trở lên, nên Windows 7, 8 không có tuỳ chọn này; máy ấy dùng vùng nhiệt ACPI và nhiệt độ pin.
   - Thử tay: `sj_sensor --thu` trong cửa sổ lệnh quản trị.
 - Không dùng WinRing0 (Defender chặn từ 3/2025).
-- Việc còn lại: GPU theo ứng dụng (bộ đếm PDH `GPU Engine(*)\Utilization Percentage`, gom theo pid; chỉ có từ Windows 10).
+- GPU theo ứng dụng: bộ đếm PDH `GPU Engine(*)\Utilization Percentage` (Windows 10 1709 trở lên), cộng các động cơ cùng loại của một tiến trình rồi lấy loại cao nhất, như Trình quản lý tác vụ. Máy cũ hơn: cột GPU ghi "—".
