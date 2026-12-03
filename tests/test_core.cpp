@@ -124,11 +124,13 @@ static void testHub() {
     CHECK(!writeStatusIfChanged(dir, v, 1764736900));         // không đổi: không ghi
     v.level = Level::Nong;
     CHECK(writeStatusIfChanged(dir, v, 1764737000));
-    std::ifstream in(fs::path(dir) / "sampajanna.json");
-    std::stringstream ss; ss << in.rdbuf();
+    std::stringstream ss;
+    { std::ifstream in(fs::path(dir) / "sampajanna.json"); ss << in.rdbuf(); }   // đóng tệp trước khi xoá (Windows)
     CHECK(ss.str().find("\"muc\": \"nong\"") != std::string::npos);
     CHECK(ss.str().find("2025-12-03T04:43:20Z") != std::string::npos);
-    fs::remove_all(dir);
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    CHECK(!ec);
 }
 
 static void testHistory() {
