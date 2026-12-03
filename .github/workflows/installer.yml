@@ -167,6 +167,12 @@ jobs:
           if [ -f dist/chup-macos.png ]; then sips -Z 1400 dist/chup-macos.png >/dev/null; echo ANH-BAT-DAU; base64 -i dist/chup-macos.png; echo ANH-KET-THUC; fi
           pgrep -fl Sampajanna || { echo "Ứng dụng không chạy"; log show --last 2m --predicate 'process == "Sampajanna"' | tail -40; exit 1; }
           pkill Sampajanna || true
+          sleep 2
+          # Mở như Finder: macOS có thể kèm tham số -psn_…; ứng dụng phải bỏ qua, không tắt.
+          open /Applications/Sampajanna.app --args -psn_0_12345
+          sleep 6
+          pgrep -fl Sampajanna || { echo "Ứng dụng tắt khi có tham số -psn"; exit 1; }
+          pkill Sampajanna || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
