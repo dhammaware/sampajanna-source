@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <stdexcept>
 
 static int fails = 0, total = 0;
 #define CHECK(c) do { ++total; if (!(c)) { ++fails; std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); } } while (0)
@@ -117,6 +118,7 @@ static void testHub() {
     namespace fs = std::filesystem;
     auto dir = (fs::temp_directory_path() / "sj-test-status").string();
     fs::remove_all(dir);
+    std::printf("  thư mục thử: %s\n", dir.c_str());
     Verdict v{Level::CanXem, "CPU 86 °C."};
     CHECK(writeStatusIfChanged(dir, v, 1764736800));
     CHECK(!writeStatusIfChanged(dir, v, 1764736900));         // không đổi: không ghi
@@ -162,8 +164,10 @@ int main() {
     std::printf("health\n"); testHealth();
     std::printf("top\n"); testTop();
     std::printf("calibration\n"); testCalibration();
-    std::printf("hub\n"); testHub();
-    std::printf("history\n"); testHistory();
+    std::printf("hub\n");
+    try { testHub(); } catch (const std::exception& e) { ++fails; std::printf("FAIL hub: ngoại lệ %s\n", e.what()); }
+    std::printf("history\n");
+    try { testHistory(); } catch (const std::exception& e) { ++fails; std::printf("FAIL history: ngoại lệ %s\n", e.what()); }
     std::printf("reader\n"); testReaderRuns();
     std::printf("%d/%d ca đạt\n", total - fails, total);
     return fails ? 1 : 0;
