@@ -5,13 +5,15 @@
 // Windows: chỉ quyền người dùng thường.
 //   Pin: SetupDi + IOCTL_BATTERY_QUERY_INFORMATION / IOCTL_BATTERY_QUERY_STATUS (Wh, chu kỳ, công suất).
 //   Nhiệt: PDH "Thermal Zone Information" (ACPI) và "% Processor Performance" (giảm xung).
-//          Nhiệt độ CPU qua PawnIO (tuỳ chọn khi cài): làm ở bước sau, xem platform/windows/README.md.
+//          Nhiệt độ CPU: đọc vùng nhớ chung do dịch vụ sj_sensor ghi (chỉ có khi cài kèm PawnIO).
 //   Tải: GetSystemTimes, GlobalMemoryStatusEx, GetDiskFreeSpaceExW.
-//   Tiến trình: Toolhelp32 + GetProcessTimes, K32GetProcessMemoryInfo, GetProcessIoCounters.
+//   Tiến trình: Toolhelp32 + GetProcessTimes, K32GetProcessMemoryInfo, GetProcessIoCounters;
+//               GPU theo tiến trình: PDH "GPU Engine(*)\\Utilization Percentage" (Windows 10 trở lên).
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include "sampajanna/reader.h"
+#include "sensor_shm.h"
 #include <windows.h>
 #include <winioctl.h>
 #include <batclass.h>
@@ -98,10 +100,15 @@ public:
         if (PdhOpenQueryW(nullptr, 0, &q_) == ERROR_SUCCESS) {
             PdhAddEnglishCounterW(q_, L"\\Thermal Zone Information(*)\\Temperature", 0, &zone_);
             PdhAddEnglishCounterW(q_, L"\\Processor Information(_Total)\\% Processor Performance", 0, &perf_);
+            // GPU theo tiến trình: chỉ có từ Windows 10 (1709). Máy cũ hơn thì bộ đếm không có, gpu_ để trống.
+            if (PdhAddEnglishCounterW(q_, L"\\GPU Engine(*)\\Utilization Percentage", 0, &gpu_) != ERROR_SUCCESS) gpu_ = nullptr;
             PdhCollectQueryData(q_);
         }
     }
-    ~WinReader() override { if (q_) PdhCloseQuery(q_); }
+    ~WinReader() override {
+        if (q_) PdhCloseQuery(q_);
+        if (shm_) UnmapViewOfFile(const_cast<SensorShm*>(shm_));
+    }
 
     Snapshot read() override {
         Snapshot s;
@@ -115,7 +122,30 @@ public:
     std::string osName() override { return "Windows"; }
 
 private:
+    // Số do dịch vụ sj_sensor đặt vào vùng nhớ chung (chỉ đọc). Không có dịch vụ hay số cũ hơn 10 giây: bỏ qua.
+    void readSensor(Thermal& t) {
+        if (!shm_) {
+            HANDLE m = OpenFileMappingW(FILE_MAP_READ, FALSE, kSensorShmName);
+            if (!m) return;
+            shm_ = static_cast<const volatile SensorShm*>(MapViewOfFile(m, FILE_MAP_READ, 0, 0, sizeof(SensorShm)));
+            CloseHandle(m);   // ánh xạ vẫn giữ vùng nhớ
+            if (!shm_) return;
+        }
+        if (shm_->magic != kSensorMagic) return;
+        for (int tries = 0; tries < 3; ++tries) {
+            const uint32_t a = shm_->seq;
+            if (a & 1) { Sleep(1); continue; }
+            MemoryBarrier();
+            const double c = shm_->cpuC; const int64_t at = shm_->unixTime;
+            MemoryBarrier();
+            if (shm_->seq != a) continue;
+            if (at > 0 && time(nullptr) - at <= 10 && c > 0 && c < 150) { t.cpuC = c; t.cpuSource = Source::CpuSensor; }
+            return;
+        }
+    }
+
     void readThermal(Thermal& t) {
+        readSensor(t);
         if (!q_ || PdhCollectQueryData(q_) != ERROR_SUCCESS) return;
         PDH_FMT_COUNTERVALUE v{};
         if (perf_ && PdhGetFormattedCounterValue(perf_, PDH_FMT_DOUBLE, nullptr, &v) == ERROR_SUCCESS && v.CStatus == ERROR_SUCCESS)
@@ -149,7 +179,36 @@ private:
         ULARGE_INTEGER freeB, totalB;
         if (GetDiskFreeSpaceExW(sys, &freeB, &totalB, nullptr)) { l.diskFree = freeB.QuadPart; l.diskTotal = totalB.QuadPart; }
     }
+    // % GPU theo pid, cách Trình quản lý tác vụ tính: cộng các động cơ cùng loại (3D, Copy, Video…)
+    // của một tiến trình, rồi lấy loại cao nhất. Tên mẫu: "pid_1234_luid_…_engtype_3D".
+    std::map<DWORD, double> gpuByPid() {
+        std::map<DWORD, double> out;
+        if (!gpu_) return out;
+        DWORD size = 0, count = 0;
+        PdhGetFormattedCounterArrayW(gpu_, PDH_FMT_DOUBLE | PDH_FMT_NOCAP100, &size, &count, nullptr);
+        if (!size) return out;
+        std::string buf(size, '\0');
+        auto* items = reinterpret_cast<PDH_FMT_COUNTERVALUE_ITEM_W*>(&buf[0]);
+        if (PdhGetFormattedCounterArrayW(gpu_, PDH_FMT_DOUBLE | PDH_FMT_NOCAP100, &size, &count, items) != ERROR_SUCCESS) return out;
+        std::map<DWORD, std::map<std::wstring, double>> per;
+        for (DWORD i = 0; i < count; ++i) {
+            if (items[i].FmtValue.CStatus != ERROR_SUCCESS) continue;
+            const std::wstring n = items[i].szName ? items[i].szName : L"";
+            if (n.compare(0, 4, L"pid_") != 0) continue;
+            const DWORD pid = DWORD(wcstoul(n.c_str() + 4, nullptr, 10));
+            const size_t e = n.find(L"engtype_");
+            per[pid][e == std::wstring::npos ? L"" : n.substr(e + 8)] += items[i].FmtValue.doubleValue;
+        }
+        for (auto& [pid, types] : per) {
+            double hi = 0;
+            for (auto& [t, v] : types) hi = std::max(hi, v);
+            out[pid] = std::min(hi, 100.0);
+        }
+        return out;
+    }
+
     void readProcs(Snapshot& s) {
+        const auto gpu = gpuByPid();
         HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
         if (snap == INVALID_HANDLE_VALUE) return;
         PROCESSENTRY32W pe{sizeof pe};
@@ -174,6 +233,7 @@ private:
                 if (sysDelta_) ps.cpuPercent = 100.0 * double(cur.cpu - it->second.cpu) / double(sysDelta_);
                 if (secs > 0) ps.ioBytesPerSec = double(cur.io - it->second.io) / secs;
             }
+            if (auto g = gpu.find(ps.pid); g != gpu.end()) ps.gpuPercent = g->second;
             now[ps.pid] = cur;
             s.procs.push_back(std::move(ps));
             CloseHandle(p);
@@ -185,7 +245,8 @@ private:
 
     struct Prev { uint64_t cpu = 0, io = 0; };
     PDH_HQUERY q_ = nullptr;
-    PDH_HCOUNTER zone_ = nullptr, perf_ = nullptr;
+    PDH_HCOUNTER zone_ = nullptr, perf_ = nullptr, gpu_ = nullptr;
+    const volatile SensorShm* shm_ = nullptr;
     uint64_t prevIdle_ = 0, prevTotal_ = 0, sysDelta_ = 0, prevTick_ = 0;
     std::map<DWORD, Prev> prev_;
 };

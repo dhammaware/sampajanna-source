@@ -1,0 +1,10 @@
+/home/user/sampajanna-source/build5/CMakeFiles/sj_core.dir
+/home/user/sampajanna-source/build5/CMakeFiles/sj_reader.dir
+/home/user/sampajanna-source/build5/CMakeFiles/sj_tests.dir
+/home/user/sampajanna-source/build5/CMakeFiles/sj_probe.dir
+/home/user/sampajanna-source/build5/CMakeFiles/sampajanna.dir
+/home/user/sampajanna-source/build5/CMakeFiles/test.dir
+/home/user/sampajanna-source/build5/CMakeFiles/edit_cache.dir
+/home/user/sampajanna-source/build5/CMakeFiles/rebuild_cache.dir
+/home/user/sampajanna-source/build5/CMakeFiles/sampajanna_autogen_timestamp_deps.dir
+/home/user/sampajanna-source/build5/CMakeFiles/sampajanna_autogen.dir

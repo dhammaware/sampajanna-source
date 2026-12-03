@@ -1,3 +1,5 @@
-build/
+build*/
+dist/
+installer/windows/license.rtf
 *.user
 .DS_Store

@@ -4,15 +4,14 @@
 #include "sampajanna/history.h"
 #include <cstdlib>
 #include <ctime>
-#include <filesystem>
-#include <fstream>
+#include "sampajanna/fsutil.h"
+#include <locale>
 #include <sstream>
 
-namespace fs = std::filesystem;
 namespace sj {
 
 std::string History::defaultPath() {
-    auto env = [](const char* k) { const char* v = std::getenv(k); return std::string(v ? v : ""); };
+    auto env = [](const char* k) { return fsx::env(k); };
 #if defined(_WIN32)
     return env("LOCALAPPDATA") + "\\DhammaWare\\sampajanna\\pin.csv";
 #elif defined(__APPLE__)
@@ -23,17 +22,26 @@ std::string History::defaultPath() {
 #endif
 }
 
+// Số thực luôn dùng dấu chấm, bất kể ngôn ngữ của máy (Qt đặt setlocale theo máy trên macOS/Linux).
+static double num(const std::string& f) {
+    std::istringstream is(f); is.imbue(std::locale::classic());
+    double v = 0; is >> v; return v;
+}
+
 std::vector<DayPoint> History::load() const {
     std::vector<DayPoint> out;
-    std::ifstream in(path_);
+    std::string all;
+    if (!fsx::readAll(path_, all)) return out;
+    std::istringstream in(all);
     std::string line;
     while (std::getline(in, line)) {
         if (line.empty() || line[0] == '#') continue;
+        if (!line.empty() && line.back() == '\r') line.pop_back();
         std::stringstream ss(line);
         DayPoint d; std::string f;
         if (!std::getline(ss, d.date, ',')) continue;
-        if (std::getline(ss, f, ',')) d.fullWh = std::atof(f.c_str());
-        if (std::getline(ss, f, ',')) d.designWh = std::atof(f.c_str());
+        if (std::getline(ss, f, ',')) d.fullWh = num(f);
+        if (std::getline(ss, f, ',')) d.designWh = num(f);
         if (std::getline(ss, f, ',')) d.cycles = f.empty() ? -1 : std::atoi(f.c_str());
         out.push_back(d);
     }
@@ -58,10 +66,8 @@ bool History::addDay(const std::string& date, const Battery& b, int keepDays) {
     for (const auto& p : pts) if (p.date == date) return false;
     pts.push_back({date, *b.fullWh, *b.designWh, b.cycles.value_or(-1)});
     const long today = daysOf(date);
-    std::error_code ec;
-    fs::create_directories(fs::path(path_).parent_path(), ec);
-    std::ofstream out(path_, std::ios::trunc);
-    if (!out) return false;
+    fsx::makeDirs(fsx::parent(path_));
+    std::ostringstream out; out.imbue(std::locale::classic());
     out << "# ngay,day_wh,thiet_ke_wh,chu_ky\n";
     for (const auto& p : pts) {
         if (today - daysOf(p.date) > keepDays) continue;
@@ -69,9 +75,9 @@ bool History::addDay(const std::string& date, const Battery& b, int keepDays) {
         if (p.cycles >= 0) out << p.cycles;
         out << '\n';
     }
-    return true;
+    return fsx::writeAll(path_, out.str());
 }
 
-void History::clear() { std::error_code ec; fs::remove(path_, ec); }
+void History::clear() { fsx::removeFile(path_); }
 
 } // namespace sj

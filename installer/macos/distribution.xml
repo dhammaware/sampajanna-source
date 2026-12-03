@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SPDX-FileCopyrightText: 2026 Ujudhammo
+  SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+  Bộ cài .pkg của Sampajañña (productbuild). Song ngữ: chữ lấy theo ngôn ngữ của máy
+  (res/en.lproj, res/vi.lproj). Sàn macOS 10.13. Không cần trình điều khiển: macOS đọc nhiệt độ CPU
+  bằng quyền người dùng thường.
+-->
+<installer-gui-script minSpecVersion="2">
+  <title>SJ_TITLE</title>
+  <welcome file="welcome.html" mime-type="text/html" />
+  <license file="license.txt" mime-type="text/plain" />
+  <conclusion file="conclusion.html" mime-type="text/html" />
+  <background file="background.png" mime-type="image/png" alignment="bottomleft" scaling="none" />
+  <background-darkAqua file="background.png" mime-type="image/png" alignment="bottomleft" scaling="none" />
+  <options customize="allow" require-scripts="false" hostArchitectures="x86_64,arm64" />
+  <domains enable_localSystem="true" />
+  <volume-check>
+    <allowed-os-versions><os-version min="10.13" /></allowed-os-versions>
+  </volume-check>
+  <choices-outline>
+    <line choice="app" />
+  </choices-outline>
+  <choice id="app" title="Sampajañña" enabled="false" selected="true">
+    <pkg-ref id="org.dhammaware.sampajanna" />
+  </choice>
+  <pkg-ref id="org.dhammaware.sampajanna" version="SJ_VERSION" onConclusion="none">sampajanna-app.pkg</pkg-ref>
+</installer-gui-script>

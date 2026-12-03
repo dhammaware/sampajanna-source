@@ -27,6 +27,7 @@
 #include <QUrl>
 #include <QVBoxLayout>
 #include <algorithm>
+#include <cmath>
 
 namespace sj {
 
@@ -354,7 +355,7 @@ QWidget* MainWindow::pageConfig() {
     langBox->setCurrentIndex(lang() == Lang::Vi ? 0 : 1);
     auto* r1 = new QHBoxLayout; r1->addWidget(new QLabel(T("cfg.lang"))); r1->addStretch(); r1->addWidget(langBox);
     b->addLayout(r1);
-    connect(langBox, &QComboBox::currentIndexChanged, this, [this, langBox](int) {
+    connect(langBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this, langBox](int) {
         const QString code = langBox->currentData().toString();
         QSettings().setValue("lang", code);
         setLang(code == "vi" ? Lang::Vi : Lang::En);
@@ -366,7 +367,7 @@ QWidget* MainWindow::pageConfig() {
     themeBox->setCurrentIndex(int(themeMode_));
     auto* r2 = new QHBoxLayout; r2->addWidget(new QLabel(T("cfg.theme"))); r2->addStretch(); r2->addWidget(themeBox);
     b->addLayout(r2);
-    connect(themeBox, &QComboBox::currentIndexChanged, this, [this](int i) {
+    connect(themeBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int i) {
         themeMode_ = ThemeMode(i); QSettings().setValue("theme", i); applyTheme(); refresh();
     });
 
@@ -410,6 +411,7 @@ void MainWindow::sample() {
     const auto& b = snap_.battery;
     const bool hot = (snap_.thermal.cpuC && *snap_.thermal.cpuC >= 85) || (snap_.thermal.osLevel && *snap_.thermal.osLevel >= 1) ||
                      (snap_.thermal.perfPercent && *snap_.thermal.perfPercent < 90);
+    for (const auto& p : snap_.procs) if (p.gpuPercent > 0) { gpuSeen_ = true; break; }
     top_.add(now, snap_.procs, hot);
     auto t = top_.top(1);
     verdict_ = evaluate(snap_, t.empty() ? "" : t[0].app, lang());
@@ -519,7 +521,7 @@ void MainWindow::refresh() {
 void MainWindow::fillTable(QTableWidget* t, size_t n, bool full) {
     if (!t) return;
     const auto rows = top_.top(n);
-    const QStringList heads = full ? QStringList{T("col.app"), "CPU", "RAM", T("col.io"), T("col.weight")}
+    const QStringList heads = full ? QStringList{T("col.app"), "CPU", "GPU", "RAM", T("col.io"), T("col.weight")}
                                    : QStringList{T("col.app"), "CPU", "RAM", T("col.weight")};
     t->setColumnCount(heads.size()); t->setHorizontalHeaderLabels(heads);
     t->setRowCount(int(rows.size()));
@@ -536,9 +538,10 @@ void MainWindow::fillTable(QTableWidget* t, size_t n, bool full) {
         auto* it = new QTableWidgetItem(name);
         if (a.heatsMachine) it->setForeground(g_pal.bad);
         t->setItem(i, 0, it);
-        t->setItem(i, 1, new QTableWidgetItem(num(a.cpuPercent, 1) + "%"));
-        t->setItem(i, 2, new QTableWidgetItem(gb(a.ramBytes, 2)));
-        int c = 3;
+        int c = 1;
+        t->setItem(i, c++, new QTableWidgetItem(num(a.cpuPercent, 1) + "%"));
+        if (full) t->setItem(i, c++, new QTableWidgetItem(gpuSeen_ ? num(a.gpuPercent, 1) + "%" : QString::fromUtf8("—")));
+        t->setItem(i, c++, new QTableWidgetItem(gb(a.ramBytes, 2)));
         if (full) t->setItem(i, c++, new QTableWidgetItem(num(a.ioBytesPerSec / 1e6, 2) + " MB/s"));
         auto* bar = new QProgressBar; bar->setRange(0, 100); bar->setTextVisible(false);
         bar->setValue(int(a.score / maxScore * 100));

@@ -5,11 +5,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
-#include <filesystem>
-#include <fstream>
+#include "sampajanna/fsutil.h"
 #include <sstream>
 
-namespace fs = std::filesystem;
 namespace sj {
 
 std::string jsonEscape(const std::string& s) {
@@ -29,7 +27,7 @@ std::string jsonEscape(const std::string& s) {
     return o;
 }
 
-static std::string env(const char* k) { const char* v = std::getenv(k); return v ? v : ""; }
+static std::string env(const char* k) { return fsx::env(k); }
 
 std::string hubRoot() {
 #if defined(_WIN32)
@@ -55,16 +53,15 @@ std::string statusDir() {
 }
 
 bool hubInstalled() {
-    std::error_code ec;
 #if defined(_WIN32)
     // Quy ước điều 4: DhammaWareHub.exe. Chỗ cài theo bộ cài Hub (Program Files\DhammaWare\Hub).
     std::string pf = env("ProgramFiles");
     if (pf.empty()) pf = "C:\\Program Files";
-    return fs::exists(pf + "\\DhammaWare\\Hub\\DhammaWareHub.exe", ec);
+    return fsx::exists(pf + "\\DhammaWare\\Hub\\DhammaWareHub.exe");
 #elif defined(__APPLE__)
-    return fs::exists("/Applications/DhammaWare Hub.app", ec);
+    return fsx::exists("/Applications/DhammaWare Hub.app");
 #else
-    return fs::exists("/usr/bin/dhammaware-hub", ec);
+    return fsx::exists("/usr/bin/dhammaware-hub");
 #endif
 }
 
@@ -104,25 +101,14 @@ std::string statusJson(const Verdict& v, int64_t t) {
 }
 
 bool writeStatusIfChanged(const std::string& dir, const Verdict& v, int64_t t) {
-    std::error_code ec;
-    fs::create_directories(dir, ec);
-    const fs::path p = fs::path(dir) / (std::string(kMemberCode) + ".json");
+    fsx::makeDirs(dir);
+    const std::string p = fsx::join(dir, std::string(kMemberCode) + ".json");
     const std::string key = std::string("\"muc\": \"") + levelCode(v.level) + "\", \"loi\": \"" + jsonEscape(v.sentence) + "\"";
-    {
-        std::ifstream in(p, std::ios::binary);
-        if (in) {
-            std::stringstream ss; ss << in.rdbuf();
-            if (ss.str().find(key) != std::string::npos) return false;
-        }
-    }
-    const fs::path tmp = p.string() + ".tmp";
-    {
-        std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
-        if (!out) return false;
-        out << statusJson(v, t);
-    }
-    fs::rename(tmp, p, ec);   // thay tệp một lần để Hub không đọc phải tệp dở
-    return !ec;
+    std::string old;
+    if (fsx::readAll(p, old) && old.find(key) != std::string::npos) return false;
+    const std::string tmp = p + ".tmp";
+    if (!fsx::writeAll(tmp, statusJson(v, t))) return false;
+    return fsx::replace(tmp, p);   // thay tệp một lần để Hub không đọc phải tệp dở
 }
 
 } // namespace sj

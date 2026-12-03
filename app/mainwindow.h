@@ -67,6 +67,7 @@ private:
     Verdict verdict_;
     bool haveSnap_ = false;
     bool drift_ = false;
+    bool gpuSeen_ = false;   // máy có báo GPU theo ứng dụng không (Windows 10+, macOS chip Apple)
     double prevPercent_ = -1;
     int64_t prevTime_ = 0;
     ThemeMode themeMode_ = ThemeMode::Auto;

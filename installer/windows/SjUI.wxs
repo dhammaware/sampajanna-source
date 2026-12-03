@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SPDX-FileCopyrightText: 2026 Ujudhammo
+  SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
+  Trình tự hộp thoại theo mẫu: WelcomeDlg → LicenseAgreementDlg → SjComponentsDlg (nút Install)
+  → ProgressDlg → ExitDialog (ô "Open Sampajañña now"). Dùng các hộp thoại chuẩn của WixUI,
+  chỉ tự viết hộp thoại chọn phần cài.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Fragment>
+    <UI Id="SjUI">
+      <TextStyle Id="WixUI_Font_Normal" FaceName="Tahoma" Size="8" />
+      <TextStyle Id="WixUI_Font_Bigger" FaceName="Tahoma" Size="12" />
+      <TextStyle Id="WixUI_Font_Title" FaceName="Tahoma" Size="9" Bold="yes" />
+      <TextStyle Id="Sj_Font_Hint" FaceName="Tahoma" Size="8" Red="89" Green="99" Blue="110" />
+      <Property Id="DefaultUIFont" Value="WixUI_Font_Normal" />
+      <Property Id="WixUI_Mode" Value="Custom" />
+
+      <DialogRef Id="ErrorDlg" />
+      <DialogRef Id="FatalError" />
+      <DialogRef Id="FilesInUse" />
+      <DialogRef Id="MsiRMFilesInUse" />
+      <DialogRef Id="PrepareDlg" />
+      <DialogRef Id="ProgressDlg" />
+      <DialogRef Id="ResumeDlg" />
+      <DialogRef Id="UserExit" />
+      <DialogRef Id="MaintenanceWelcomeDlg" />
+      <DialogRef Id="MaintenanceTypeDlg" />
+      <DialogRef Id="VerifyReadyDlg" />
+
+      <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Open Sampajañña now" />
+      <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+      <Property Id="WIXUI_EXITDIALOGOPTIONALTEXT" Value="Find Sampajañña in the Start menu. It keeps watching from the notification area." />
+
+      <Dialog Id="SjComponentsDlg" Width="370" Height="270" Title="[ProductName] Setup">
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="!(loc.InstallDirDlgBannerBitmap)" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="200" Height="15" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Choose components" />
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="280" Height="15" Transparent="yes" NoPrefix="yes" Text="Select the parts of [ProductName] to install" />
+
+        <Control Id="MainBox" Type="CheckBox" X="25" Y="58" Width="320" Height="14" Property="SJ_MAIN" CheckBoxValue="1" Disabled="yes" Text="Sampajañña (required)" />
+        <Control Id="HubText" Type="Text" X="40" Y="76" Width="300" Height="12" NoPrefix="yes" Text="{\Sj_Font_Hint}DhammaWare Hub: already installed, skipped."
+                 HideCondition="NOT HUB_INSTALLED" ShowCondition="HUB_INSTALLED" />
+
+        <Control Id="PawnIOBox" Type="CheckBox" X="25" Y="96" Width="320" Height="14" Property="INSTALLPAWNIO" CheckBoxValue="1" Text="CPU temperature driver (PawnIO)"
+                 DisableCondition="NOT WIN10MAJOR" EnableCondition="WIN10MAJOR" />
+        <Control Id="PawnIOText" Type="Text" X="40" Y="112" Width="310" Height="36" NoPrefix="yes" Text="{\Sj_Font_Hint}Lets Sampajañña read exact CPU temperatures. Needs administrator rights once. Without it, temperatures come from ACPI and the battery." />
+        <Control Id="PawnIOOld" Type="Text" X="40" Y="148" Width="310" Height="12" NoPrefix="yes" Text="{\Sj_Font_Hint}Needs Windows 10 or later."
+                 HideCondition="WIN10MAJOR" ShowCondition="NOT WIN10MAJOR" />
+
+        <Control Id="AutoBox" Type="CheckBox" X="25" Y="168" Width="320" Height="14" Property="AUTOSTART" CheckBoxValue="1" Text="Start with Windows" />
+
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)" />
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" ElevationShield="yes" Text="!(loc.VerifyReadyDlgInstall)" />
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+      <Property Id="SJ_MAIN" Value="1" />
+
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="LicenseAgreementDlg" Condition="NOT Installed" />
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" Condition="Installed AND PATCH" />
+      <Publish Dialog="LicenseAgreementDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" />
+      <Publish Dialog="LicenseAgreementDlg" Control="Next" Event="NewDialog" Value="SjComponentsDlg" Condition="LicenseAccepted = &quot;1&quot;" />
+      <Publish Dialog="SjComponentsDlg" Control="Back" Event="NewDialog" Value="LicenseAgreementDlg" />
+      <Publish Dialog="SjComponentsDlg" Control="Next" Event="EndDialog" Value="Return" Order="4" />
+
+      <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="999" />
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchApp"
+               Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
+
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg" Order="1" Condition="Installed AND NOT PATCH" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="2" Condition="Installed AND PATCH" />
+      <Publish Dialog="MaintenanceWelcomeDlg" Control="Next" Event="NewDialog" Value="MaintenanceTypeDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="RepairButton" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="RemoveButton" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="Back" Event="NewDialog" Value="MaintenanceWelcomeDlg" />
+    </UI>
+    <UIRef Id="WixUI_Common" />
+    <UIRef Id="WixUI_ErrorProgressText" />
+  </Fragment>
+</Wix>

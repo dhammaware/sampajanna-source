@@ -9,7 +9,7 @@
 #include "sampajanna/top.h"
 #include <cmath>
 #include <cstdio>
-#include <filesystem>
+#include "sampajanna/fsutil.h"
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
@@ -118,27 +118,26 @@ static void testHub() {
     CHECK(m.find("Program Files\\\\DhammaWare") != std::string::npos);
     CHECK(m.find("\"lenh\"") != std::string::npos);
     CHECK(jsonEscape("a\"b\n") == "a\\\"b\\n");
-    namespace fs = std::filesystem;
-    auto dir = (fs::temp_directory_path() / "sj-test-status").string();
-    fs::remove_all(dir);
+    auto dir = fsx::join(fsx::tempDir(), "sj-test-status-\xc3\xb1");   // tên có dấu: kiểm đường dẫn UTF-8
+    fsx::removeFile(fsx::join(dir, "sampajanna.json"));
     std::printf("  thư mục thử: %s\n", dir.c_str());
     Verdict v{Level::CanXem, "CPU 86 °C."};
     CHECK(writeStatusIfChanged(dir, v, 1764736800));
     CHECK(!writeStatusIfChanged(dir, v, 1764736900));         // không đổi: không ghi
     v.level = Level::Nong;
     CHECK(writeStatusIfChanged(dir, v, 1764737000));
-    std::stringstream ss;
-    { std::ifstream in(fs::path(dir) / "sampajanna.json"); ss << in.rdbuf(); }   // đóng tệp trước khi xoá (Windows)
-    CHECK(ss.str().find("\"muc\": \"nong\"") != std::string::npos);
-    CHECK(ss.str().find("2025-12-03T04:43:20Z") != std::string::npos);
-    std::error_code ec;
-    fs::remove_all(dir, ec);
-    CHECK(!ec);
+    std::string got;
+    CHECK(fsx::readAll(fsx::join(dir, "sampajanna.json"), got));
+    CHECK(got.find("\"muc\": \"nong\"") != std::string::npos);
+    CHECK(got.find("2025-12-03T04:43:20Z") != std::string::npos);
+    CHECK(!fsx::exists(fsx::join(dir, "sampajanna.json.tmp")));
+    CHECK(fsx::removeFile(fsx::join(dir, "sampajanna.json")));
+    CHECK(fsx::removeDir(dir));
+    CHECK(!fsx::exists(dir));
 }
 
 static void testHistory() {
-    namespace fs = std::filesystem;
-    auto p = (fs::temp_directory_path() / "sj-test-hist" / "pin.csv").string();
+    auto p = fsx::join(fsx::join(fsx::tempDir(), "sj-test-hist"), "pin.csv");
     History h(p);
     h.clear();
     Battery b = bat(50, false); b.cycles = 412;
@@ -151,6 +150,8 @@ static void testHistory() {
     CHECK(pts.size() == 2 && pts[0].date == "2025-12-01" && pts[1].cycles == 412);
     h.clear();
     CHECK(h.load().empty());
+    fsx::removeDir(fsx::parent(p));
+    CHECK(fsx::parent("/a/b/c.csv") == "/a/b" && fsx::parent("C:\\x\\y") == "C:\\x");
 }
 
 static void testReaderRuns() {

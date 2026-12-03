@@ -3,6 +3,6 @@
 version = 1
 
 [[annotations]]
-path = ["**/*.md", "**/*.txt", "**/*.json", "**/*.png", "**/*.svg", "**/*.ico", "**/*.icns"]
+path = ["**/*.md", "**/*.txt", "**/*.json", "**/*.png", "**/*.svg", "**/*.ico", "**/*.icns", "**/*.bmp", "**/*.html", "**/*.strings", "**/*.plist.in"]
 SPDX-FileCopyrightText = "2026 Ujudhammo"
 SPDX-License-Identifier = "PolyForm-Noncommercial-1.0.0"

@@ -4,6 +4,7 @@
 #include "theme.h"
 #include <QGuiApplication>
 #include <QPalette>
+#include <QSettings>
 #include <QStyleHints>
 
 namespace sj {
@@ -21,6 +22,12 @@ bool systemIsDark() {
         if (h->colorScheme() == Qt::ColorScheme::Dark) return true;
         if (h->colorScheme() == Qt::ColorScheme::Light) return false;
     }
+#endif
+#if defined(Q_OS_WIN)
+    // Qt 5 trên Windows không theo chế độ tối của máy: đọc thẳng cài đặt của Windows 10 trở lên.
+    // Windows 7, 8 không có khoá này: mặc định sáng.
+    QSettings reg("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", QSettings::NativeFormat);
+    if (reg.contains("AppsUseLightTheme")) return reg.value("AppsUseLightTheme").toInt() == 0;
 #endif
     return QGuiApplication::palette().color(QPalette::Window).lightness() < 128;
 }

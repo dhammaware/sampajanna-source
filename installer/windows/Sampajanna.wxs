@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SPDX-FileCopyrightText: 2026 Ujudhammo
+  SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
+  Bộ cài Windows của Sampajañña (WiX v5), theo mẫu Sư duyệt 03/12/2026: năm bước
+  Welcome, License, Choose components, Installing, Finish. Chữ tiếng Anh vì bảng mã MSI 1252
+  không có dấu tiếng Việt (như bộ cài DhammaKey); giao diện ứng dụng sau khi cài vẫn song ngữ.
+
+  Biến truyền vào khi dựng (wix build -d):
+    SjVersion   số phiên bản lấy từ CMakeLists.txt (không tự đặt)
+    DeployDir   thư mục ứng dụng đã windeployqt (Sampajanna.exe, Qt5*.dll, plugins)
+    SensorExe   sj_sensor.exe
+    PawnIODir   thư mục mô-đun PawnIO đã ký (IntelMSR.bin, AMDFamily17.bin)
+    PawnIOSetup PawnIO_setup.exe
+    Manifest    tờ khai members/sampajanna.json (sj_probe, tuỳ chọn to-khai)
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+  <Package Name="Sampajañña" Manufacturer="DhammaWare" Version="$(SjVersion)"
+           UpgradeCode="1e46e398-3e34-478c-8679-9e454fbf9c80" Scope="perMachine"
+           Language="1033" Codepage="1252" InstallerVersion="500">
+    <SummaryInformation Description="Sampajañña - computer health" Manufacturer="DhammaWare" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Sampajañña is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <!-- Sàn Windows 7 (VersionNT 601), như DhammaKey. -->
+    <Launch Condition="Installed OR VersionNT &gt;= 601" Message="Sampajañña needs Windows 7 or later." />
+
+    <Icon Id="Sampajanna.ico" SourceFile="$(DeployDir)\Sampajanna.ico" />
+    <Property Id="ARPPRODUCTICON" Value="Sampajanna.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://dhammaware.org" />
+
+    <!-- Tuỳ chọn ở bước Choose components. -->
+    <Property Id="INSTALLPAWNIO" Secure="yes" />
+    <Property Id="AUTOSTART" Value="1" Secure="yes" />
+
+    <!-- Windows 10 trở lên mới có khoá này; PawnIO cần chữ ký trình điều khiển của Windows 10. -->
+    <Property Id="WIN10MAJOR">
+      <RegistrySearch Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion" Name="CurrentMajorVersionNumber" Type="raw" Bitness="always64" />
+    </Property>
+    <!-- PawnIO đã có trên máy (cài bởi phần mềm khác): không cài lại. -->
+    <Property Id="PAWNIO_INSTALLED">
+      <RegistrySearch Root="HKLM" Key="SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PawnIO" Name="DisplayVersion" Type="raw" Bitness="always64" />
+    </Property>
+    <!-- Hub: chưa có bộ cài riêng; khi có, bước Choose components sẽ ghi "already installed, skipped". -->
+    <Property Id="HUB_INSTALLED">
+      <DirectorySearch Id="HubDir" Path="[ProgramFiles64Folder]DhammaWare\Hub" Depth="0">
+        <FileSearch Name="DhammaWareHub.exe" />
+      </DirectorySearch>
+    </Property>
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="DhammaWareDir" Name="DhammaWare">
+        <Directory Id="INSTALLFOLDER" Name="Sampajanna">
+          <Directory Id="PawnIOModDir" Name="pawnio" />
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="CommonAppDataFolder">
+      <Directory Id="DwData" Name="DhammaWare">
+        <Directory Id="MembersDir" Name="members" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+
+    <Feature Id="Main" Title="Sampajañña" Level="1" AllowAbsent="no">
+      <!-- Ứng dụng và thư viện Qt (windeployqt). -->
+      <Files Include="$(DeployDir)\**" Directory="INSTALLFOLDER">
+        <Exclude Files="$(DeployDir)\Sampajanna.exe" />
+        <Exclude Files="$(DeployDir)\Sampajanna.ico" />
+      </Files>
+      <Component Directory="INSTALLFOLDER">
+        <File Id="SampajannaExe" Source="$(DeployDir)\Sampajanna.exe" KeyPath="yes" />
+        <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="Sampajañña" Description="Computer health"
+                  WorkingDirectory="INSTALLFOLDER" Icon="Sampajanna.ico" Advertise="yes" />
+      </Component>
+      <!-- Tờ khai cho Hub (quy ước "Chuẩn bị sẵn cho Hub"): ghi khi cài, xoá khi gỡ. -->
+      <Component Directory="MembersDir">
+        <File Id="Manifest" Source="$(Manifest)" Name="sampajanna.json" KeyPath="yes" />
+      </Component>
+      <!-- Khởi động cùng Windows, chạy nền (không mở cửa sổ). -->
+      <Component Directory="INSTALLFOLDER" Condition="AUTOSTART = 1">
+        <RegistryValue Root="HKLM" Key="SOFTWARE\Microsoft\Windows\CurrentVersion\Run" Name="Sampajanna"
+                       Type="string" Value="&quot;[INSTALLFOLDER]Sampajanna.exe&quot; --nen" KeyPath="yes" />
+      </Component>
+      <!-- Đọc nhiệt độ CPU: dịch vụ và mô-đun PawnIO đã ký, chỉ khi người dùng chọn. -->
+      <Component Directory="INSTALLFOLDER" Condition="INSTALLPAWNIO = 1">
+        <File Id="SensorExe" Source="$(SensorExe)" Name="sj_sensor.exe" KeyPath="yes" />
+        <ServiceInstall Name="SampajannaSensor" DisplayName="Sampajañña CPU temperature"
+                        Description="Reads the CPU temperature through PawnIO for Sampajañña. Read-only; no network."
+                        Type="ownProcess" Start="auto" ErrorControl="normal" Account="LocalSystem" Vital="yes" />
+        <ServiceControl Id="SensorCtl" Name="SampajannaSensor" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+      </Component>
+      <Component Directory="PawnIOModDir" Condition="INSTALLPAWNIO = 1">
+        <File Source="$(PawnIODir)\IntelMSR.bin" KeyPath="yes" />
+      </Component>
+      <Component Directory="PawnIOModDir" Condition="INSTALLPAWNIO = 1">
+        <File Source="$(PawnIODir)\AMDFamily17.bin" KeyPath="yes" />
+      </Component>
+    </Feature>
+
+    <!-- Cài PawnIO (trình cài chính thức, đã ký) trước khi bật dịch vụ. Gỡ Sampajañña không gỡ PawnIO,
+         vì phần mềm khác có thể đang dùng. -->
+    <Binary Id="PawnIOSetup" SourceFile="$(PawnIOSetup)" />
+    <CustomAction Id="InstallPawnIO" BinaryRef="PawnIOSetup" ExeCommand="-install -silent"
+                  Execute="deferred" Impersonate="no" Return="check" />
+    <InstallExecuteSequence>
+      <Custom Action="InstallPawnIO" Before="StartServices"
+              Condition="INSTALLPAWNIO = 1 AND WIN10MAJOR AND NOT PAWNIO_INSTALLED AND NOT REMOVE" />
+    </InstallExecuteSequence>
+
+    <!-- Mở ứng dụng khi bấm Finish. -->
+    <Property Id="WixShellExecTarget" Value="[#SampajannaExe]" />
+    <CustomAction Id="LaunchApp" BinaryRef="Wix4UtilCA_X64" DllEntry="WixShellExec" Impersonate="yes" />
+
+    <WixVariable Id="WixUILicenseRtf" Value="license.rtf" />
+    <WixVariable Id="WixUIBannerBmp" Value="res\banner.bmp" />
+    <WixVariable Id="WixUIDialogBmp" Value="res\dialog.bmp" />
+    <UIRef Id="SjUI" />
+  </Package>
+</Wix>

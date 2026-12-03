@@ -1,0 +1,1 @@
+/usr/bin/c++ CMakeFiles/sj_tests.dir/tests/test_core.cpp.o -o sj_tests  libsj_reader.a libsj_core.a 

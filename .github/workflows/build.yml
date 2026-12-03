@@ -22,7 +22,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        include:
+          # Bản phát hành: Qt 5.15.2 để chạy được trên Windows 7 và macOS 10.13 (như DhammaKey).
+          - os: windows-2022
+            qt: '5.15.2'
+            arch: win64_msvc2019_64
+            cmake: -DSJ_QT5=ON
+          - os: macos-15-intel
+            qt: '5.15.2'
+            arch: clang_64
+            cmake: -DSJ_QT5=ON -DCMAKE_OSX_DEPLOYMENT_TARGET=10.13
+          # Linux: chỉ để kiểm lõi và mã Qt 6 vẫn dựng được.
+          - os: ubuntu-latest
+            cmake: ''
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -30,15 +42,16 @@ jobs:
       - name: Cài Qt 6 (Linux)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y qt6-base-dev
-      - name: Cài Qt 6 (Windows, macOS)
+      - name: Cài Qt (Windows, macOS)
         if: runner.os != 'Linux'
         uses: jurplel/install-qt-action@v4
         with:
-          version: '6.10.*'
+          version: ${{ matrix.qt }}
+          arch: ${{ matrix.arch }}
           cache: true
       - name: Dựng
         run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release ${{ matrix.cmake }}
           cmake --build build --config Release -j4
       - name: Kiểm thử lõi và đọc thử máy của CI
         shell: bash
@@ -55,3 +68,7 @@ jobs:
             if [ -e "$f" ]; then echo "Có: $f"; exit 0; fi
           done
           echo "Không thấy ứng dụng Sampajanna"; exit 1
+      - name: Kiểm sàn hệ điều hành (macOS 10.13)
+        if: runner.os == 'macOS'
+        run: |
+          otool -l build/Sampajanna.app/Contents/MacOS/Sampajanna | grep -A3 -E 'LC_VERSION_MIN_MACOSX|LC_BUILD_VERSION' | tee /dev/stderr | grep -qE '(version|minos) 10\.13'

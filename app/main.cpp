@@ -17,8 +17,14 @@
 #include <QSessionManager>
 #include <QSettings>
 #include <QSystemTrayIcon>
+#include <QTimer>
 
 int main(int argc, char** argv) {
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+    // Qt 5 (bản dựng cho Windows 7, macOS 10.13): bật thu phóng theo màn hình độ phân giải cao.
+    QCoreApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
+    QCoreApplication::setAttribute(Qt::AA_UseHighDpiPixmaps);
+#endif
     QApplication app(argc, argv);
     QApplication::setOrganizationName("DhammaWare");
     QApplication::setOrganizationDomain("dhammaware.org");
@@ -33,7 +39,15 @@ int main(int argc, char** argv) {
     QCommandLineOption page("trang", "tong-quan | pin | ung-dung | cau-hinh | nhac-viec", "trang");
     QCommandLineOption bg("nen", "background");
     p.addOption(page); p.addOption(bg);
-    p.process(app);
+    // Không dùng p.process(): gặp tham số lạ nó in lỗi rồi thoát ngay. Khi mở bằng Finder, Launchpad
+    // hay Dock, macOS có thể thêm tham số riêng (như -psn_0_12345), làm ứng dụng tắt trước khi hiện
+    // cửa sổ. Vì vậy bỏ qua mọi tham số lạ.
+    QStringList args;
+    for (const QString& a : app.arguments())
+        if (!a.startsWith(QLatin1String("-psn"))) args << a;
+    p.parse(args);
+    if (p.isSet(QStringLiteral("help"))) p.showHelp(0);
+    if (p.isSet(QStringLiteral("version"))) p.showVersion();
 
     const QString key = QStringLiteral("dhammaware-sampajanna-") + qEnvironmentVariable(
 #ifdef _WIN32
@@ -71,6 +85,15 @@ int main(int argc, char** argv) {
         }
     });
 
+#ifdef __APPLE__
+    // Bấm biểu tượng ở Dock khi ứng dụng đang chạy nền (không có cửa sổ): mở lại cửa sổ.
+    // Chờ 2 giây mới nghe, để lúc khởi động cùng máy (--nen) không tự mở cửa sổ.
+    QTimer::singleShot(2000, &w, [&app, &w] {
+        QObject::connect(&app, &QGuiApplication::applicationStateChanged, &w, [&w](Qt::ApplicationState st) {
+            if (st == Qt::ApplicationActive && !w.isVisible()) { w.showNormal(); w.raise(); w.activateWindow(); }
+        });
+    });
+#endif
     if (p.isSet(page)) w.openPage(p.value(page));
     if (!p.isSet(bg)) w.show();
 
