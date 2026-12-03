@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 310 74" width="310" height="74">
+  <!-- Chữ logo Sampajañña (dark): Source Serif 4 đậm; hai dấu ngã của ñ là hai nét nhịp điện tim.
+       Khi dựng ảnh cho bộ cài, chuyển chữ thành đường nét để không phụ thuộc phông. -->
+  <text x="4" y="58" font-family="'Source Serif 4', Georgia, serif" font-weight="700" font-size="56" letter-spacing="-0.5"><tspan fill="#F0F6FC">Sampa</tspan><tspan fill="#FF7A2E">janna</tspan></text>
+  <g fill="none" stroke="#FF6A13" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M0 8h6l3-6 4 10 3-6 2 2h6" transform="translate(215 19)"/>
+    <path d="M0 8h6l3-6 4 10 3-6 2 2h6" transform="translate(246 19)"/>
+  </g>
+  <rect x="4" y="67" width="162" height="1.5" fill="#FF7A2E" opacity="0.6"/>
+</svg>
