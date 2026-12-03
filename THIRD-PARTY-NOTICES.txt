@@ -1,0 +1,3 @@
+Sampajañña - third-party components
+
+None yet. Qt (LGPL-3.0) and the optional PawnIO driver will be listed here when they are added.

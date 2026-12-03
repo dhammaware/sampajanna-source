@@ -1,0 +1,194 @@
+// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Copyright (C) 2026 Ujudhammo. See LICENSE.
+//
+// Windows: chỉ quyền người dùng thường.
+//   Pin: SetupDi + IOCTL_BATTERY_QUERY_INFORMATION / IOCTL_BATTERY_QUERY_STATUS (Wh, chu kỳ, công suất).
+//   Nhiệt: PDH "Thermal Zone Information" (ACPI) và "% Processor Performance" (giảm xung).
+//          Nhiệt độ CPU qua PawnIO (tuỳ chọn khi cài): làm ở bước sau, xem platform/windows/README.md.
+//   Tải: GetSystemTimes, GlobalMemoryStatusEx, GetDiskFreeSpaceExW.
+//   Tiến trình: Toolhelp32 + GetProcessTimes, K32GetProcessMemoryInfo, GetProcessIoCounters.
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include "sampajanna/reader.h"
+#include <windows.h>
+#include <batclass.h>
+#include <devguid.h>
+#include <setupapi.h>
+#include <pdh.h>
+#include <psapi.h>
+#include <tlhelp32.h>
+#include <map>
+
+namespace sj {
+namespace {
+
+std::string narrow(const wchar_t* w) {
+    int n = WideCharToMultiByte(CP_UTF8, 0, w, -1, nullptr, 0, nullptr, nullptr);
+    std::string s(n > 0 ? n - 1 : 0, '\0');
+    if (n > 1) WideCharToMultiByte(CP_UTF8, 0, w, -1, s.data(), n, nullptr, nullptr);
+    return s;
+}
+uint64_t ft64(const FILETIME& f) { return (uint64_t(f.dwHighDateTime) << 32) | f.dwLowDateTime; }
+
+// Đọc pin đầu tiên. Đơn vị của Windows: mWh (trừ khi BATTERY_CAPACITY_RELATIVE).
+void readBattery(Battery& b) {
+    SYSTEM_POWER_STATUS ps{};
+    if (GetSystemPowerStatus(&ps)) {
+        if (ps.BatteryFlag != 128 && ps.BatteryFlag != 255) b.present = true;
+        if (ps.BatteryLifePercent <= 100) b.percent = ps.BatteryLifePercent;
+        if (ps.ACLineStatus <= 1) b.onAc = ps.ACLineStatus == 1;
+        b.charging = (ps.BatteryFlag & 8) != 0;
+    }
+    HDEVINFO h = SetupDiGetClassDevsW(&GUID_DEVCLASS_BATTERY, nullptr, nullptr, DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
+    if (h == INVALID_HANDLE_VALUE) return;
+    SP_DEVICE_INTERFACE_DATA did{sizeof did};
+    if (SetupDiEnumDeviceInterfaces(h, nullptr, &GUID_DEVCLASS_BATTERY, 0, &did)) {
+        DWORD need = 0;
+        SetupDiGetDeviceInterfaceDetailW(h, &did, nullptr, 0, &need, nullptr);
+        auto* det = static_cast<SP_DEVICE_INTERFACE_DETAIL_DATA_W*>(LocalAlloc(LPTR, need));
+        if (det) {
+            det->cbSize = sizeof(*det);
+            if (SetupDiGetDeviceInterfaceDetailW(h, &did, det, need, &need, nullptr)) {
+                HANDLE bat = CreateFileW(det->DevicePath, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                         nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+                if (bat != INVALID_HANDLE_VALUE) {
+                    BATTERY_QUERY_INFORMATION q{};
+                    DWORD wait = 0, out = 0;
+                    if (DeviceIoControl(bat, IOCTL_BATTERY_QUERY_TAG, &wait, sizeof wait, &q.BatteryTag, sizeof q.BatteryTag, &out, nullptr) && q.BatteryTag) {
+                        BATTERY_INFORMATION bi{};
+                        q.InformationLevel = BatteryInformation;
+                        if (DeviceIoControl(bat, IOCTL_BATTERY_QUERY_INFORMATION, &q, sizeof q, &bi, sizeof bi, &out, nullptr) &&
+                            !(bi.Capabilities & BATTERY_CAPACITY_RELATIVE)) {
+                            b.present = true;
+                            b.source = Source::BatteryGauge;
+                            if (bi.DesignedCapacity) b.designWh = bi.DesignedCapacity / 1000.0;
+                            if (bi.FullChargedCapacity) b.fullWh = bi.FullChargedCapacity / 1000.0;
+                            if (bi.CycleCount) b.cycles = int(bi.CycleCount);
+                        }
+                        BATTERY_WAIT_STATUS ws{}; ws.BatteryTag = q.BatteryTag;
+                        BATTERY_STATUS bs{};
+                        if (DeviceIoControl(bat, IOCTL_BATTERY_QUERY_STATUS, &ws, sizeof ws, &bs, sizeof bs, &out, nullptr)) {
+                            if (bs.Capacity != BATTERY_UNKNOWN_CAPACITY) b.nowWh = bs.Capacity / 1000.0;
+                            if (bs.Rate != BATTERY_UNKNOWN_RATE) b.rateW = LONG(bs.Rate) / 1000.0;
+                            b.onAc = (bs.PowerState & BATTERY_POWER_ON_LINE) != 0;
+                            b.charging = (bs.PowerState & BATTERY_CHARGING) != 0;
+                        }
+                        ULONG tenthK = 0;
+                        q.InformationLevel = BatteryTemperature;
+                        if (DeviceIoControl(bat, IOCTL_BATTERY_QUERY_INFORMATION, &q, sizeof q, &tenthK, sizeof tenthK, &out, nullptr) && tenthK)
+                            b.tempC = tenthK / 10.0 - 273.15;
+                    }
+                    CloseHandle(bat);
+                }
+            }
+            LocalFree(det);
+        }
+    }
+    SetupDiDestroyDeviceInfoList(h);
+}
+
+class WinReader : public Reader {
+public:
+    WinReader() {
+        if (PdhOpenQueryW(nullptr, 0, &q_) == ERROR_SUCCESS) {
+            PdhAddEnglishCounterW(q_, L"\\Thermal Zone Information(*)\\Temperature", 0, &zone_);
+            PdhAddEnglishCounterW(q_, L"\\Processor Information(_Total)\\% Processor Performance", 0, &perf_);
+            PdhCollectQueryData(q_);
+        }
+    }
+    ~WinReader() override { if (q_) PdhCloseQuery(q_); }
+
+    Snapshot read() override {
+        Snapshot s;
+        s.unixTime = time(nullptr);
+        readBattery(s.battery);
+        readThermal(s.thermal);
+        readLoad(s.load);
+        readProcs(s);
+        return s;
+    }
+    std::string osName() override { return "Windows"; }
+
+private:
+    void readThermal(Thermal& t) {
+        if (!q_ || PdhCollectQueryData(q_) != ERROR_SUCCESS) return;
+        PDH_FMT_COUNTERVALUE v{};
+        if (perf_ && PdhGetFormattedCounterValue(perf_, PDH_FMT_DOUBLE, nullptr, &v) == ERROR_SUCCESS && v.CStatus == ERROR_SUCCESS)
+            t.perfPercent = v.doubleValue;
+        if (zone_) {
+            DWORD size = 0, count = 0;
+            PdhGetFormattedCounterArrayW(zone_, PDH_FMT_DOUBLE, &size, &count, nullptr);
+            if (size) {
+                std::string buf(size, '\0');
+                auto* items = reinterpret_cast<PDH_FMT_COUNTERVALUE_ITEM_W*>(buf.data());
+                if (PdhGetFormattedCounterArrayW(zone_, PDH_FMT_DOUBLE, &size, &count, items) == ERROR_SUCCESS) {
+                    double hi = 0;
+                    for (DWORD i = 0; i < count; ++i) hi = std::max(hi, items[i].FmtValue.doubleValue);
+                    if (hi > 200) t.zoneC = hi - 273.15;   // Kelvin
+                }
+            }
+        }
+    }
+    void readLoad(Load& l) {
+        FILETIME idle, kern, user;
+        if (GetSystemTimes(&idle, &kern, &user)) {
+            const uint64_t i = ft64(idle), total = ft64(kern) + ft64(user);   // kern đã gồm idle
+            if (prevTotal_ && total > prevTotal_) l.cpuPercent = 100.0 * (1.0 - double(i - prevIdle_) / double(total - prevTotal_));
+            sysDelta_ = total - prevTotal_;
+            prevIdle_ = i; prevTotal_ = total;
+        }
+        MEMORYSTATUSEX m{sizeof m};
+        if (GlobalMemoryStatusEx(&m)) { l.ramTotal = m.ullTotalPhys; l.ramUsed = m.ullTotalPhys - m.ullAvailPhys; }
+        wchar_t sys[MAX_PATH] = L"C:\\";
+        if (GetWindowsDirectoryW(sys, MAX_PATH) >= 3) sys[3] = 0;
+        ULARGE_INTEGER freeB, totalB;
+        if (GetDiskFreeSpaceExW(sys, &freeB, &totalB, nullptr)) { l.diskFree = freeB.QuadPart; l.diskTotal = totalB.QuadPart; }
+    }
+    void readProcs(Snapshot& s) {
+        HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if (snap == INVALID_HANDLE_VALUE) return;
+        PROCESSENTRY32W pe{sizeof pe};
+        std::map<DWORD, Prev> now;
+        const double secs = double(GetTickCount64() - prevTick_) / 1000.0;
+        for (BOOL ok = Process32FirstW(snap, &pe); ok; ok = Process32NextW(snap, &pe)) {
+            if (pe.th32ProcessID == 0) continue;
+            HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pe.th32ProcessID);
+            if (!p) continue;
+            ProcSample ps;
+            ps.pid = pe.th32ProcessID;
+            ps.app = narrow(pe.szExeFile);
+            if (ps.app.size() > 4 && _stricmp(ps.app.c_str() + ps.app.size() - 4, ".exe") == 0) ps.app.resize(ps.app.size() - 4);
+            FILETIME c, e, k, u;
+            Prev cur{};
+            if (GetProcessTimes(p, &c, &e, &k, &u)) cur.cpu = ft64(k) + ft64(u);
+            IO_COUNTERS io{};
+            if (GetProcessIoCounters(p, &io)) cur.io = io.ReadTransferCount + io.WriteTransferCount;
+            PROCESS_MEMORY_COUNTERS pmc{sizeof pmc};
+            if (K32GetProcessMemoryInfo(p, &pmc, sizeof pmc)) ps.ramBytes = pmc.WorkingSetSize;
+            if (auto it = prev_.find(ps.pid); it != prev_.end()) {
+                if (sysDelta_) ps.cpuPercent = 100.0 * double(cur.cpu - it->second.cpu) / double(sysDelta_);
+                if (secs > 0) ps.ioBytesPerSec = double(cur.io - it->second.io) / secs;
+            }
+            now[ps.pid] = cur;
+            s.procs.push_back(std::move(ps));
+            CloseHandle(p);
+        }
+        CloseHandle(snap);
+        prev_.swap(now);
+        prevTick_ = GetTickCount64();
+    }
+
+    struct Prev { uint64_t cpu = 0, io = 0; };
+    PDH_HQUERY q_ = nullptr;
+    PDH_HCOUNTER zone_ = nullptr, perf_ = nullptr;
+    uint64_t prevIdle_ = 0, prevTotal_ = 0, sysDelta_ = 0, prevTick_ = 0;
+    std::map<DWORD, Prev> prev_;
+};
+
+} // namespace
+
+std::unique_ptr<Reader> makeReader() { return std::make_unique<WinReader>(); }
+
+} // namespace sj

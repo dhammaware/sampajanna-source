@@ -1,0 +1,164 @@
+// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Copyright (C) 2026 Ujudhammo. See LICENSE.
+#include "sampajanna/calibration.h"
+#include "sampajanna/health.h"
+#include "sampajanna/history.h"
+#include "sampajanna/hub.h"
+#include "sampajanna/reader.h"
+#include "sampajanna/top.h"
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+
+static int fails = 0, total = 0;
+#define CHECK(c) do { ++total; if (!(c)) { ++fails; std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); } } while (0)
+
+using namespace sj;
+
+static Battery bat(double pct, bool ac, double full = 49.6, double design = 57.0) {
+    Battery b; b.present = true; b.percent = pct; b.onAc = ac; b.charging = ac && pct < 100;
+    b.fullWh = full; b.designWh = design; b.source = Source::BatteryGauge; return b;
+}
+
+static void testHealth() {
+    auto h = batteryHealthPercent(bat(50, false));
+    CHECK(h && std::fabs(*h - 87.0175) < 0.01);
+    CHECK(!batteryHealthPercent(Battery{}));
+    CHECK(*batteryHealthPercent(bat(50, false, 60, 57)) == 100.0);
+
+    Snapshot s; s.battery = bat(64, true);
+    CHECK(evaluate(s, "").level == Level::Tot);
+    s.thermal.cpuC = 86; s.thermal.perfPercent = 62; s.load.cpuPercent = 71;
+    auto v = evaluate(s, "Google Chrome");
+    CHECK(v.level == Level::CanXem);
+    CHECK(v.sentence.find("86 °C") != std::string::npos);
+    CHECK(v.sentence.find("giảm xung") != std::string::npos);
+    CHECK(v.sentence.find("Google Chrome") != std::string::npos);
+    s.thermal.cpuC = 97;
+    CHECK(evaluate(s, "").level == Level::Nong);
+    Snapshot m; m.thermal.osLevel = 2;
+    CHECK(evaluate(m, "").level == Level::Nong);
+    Snapshot old; old.battery = bat(50, false, 35, 57);
+    CHECK(evaluate(old, "").level == Level::CanXem);
+    CHECK(std::string(levelCode(Level::CanXem)) == "can-xem");
+}
+
+static void testTop() {
+    TopTracker t(600);
+    for (int i = 0; i < 10; ++i) {
+        std::vector<ProcSample> ps = {
+            {1, "chrome", 20, 10, 1000000000, 0}, {2, "chrome", 18, 12, 2900000000ull, 0},
+            {3, "Teams", 11, 6, 1100000000, 0}, {4, "MsMpEng", 7, 0, 300000000, 18.5e6},
+            {5, "OneDrive", 3, 0, 200000000, 4e6}, {6, "Code", 2.4, 1, 900000000, 1e5}, {7, "idle", 0, 0, 1000, 0}};
+        t.add(1000 + i * 2, ps, true);
+    }
+    auto top = t.top(5);
+    CHECK(top.size() == 5);
+    CHECK(top[0].app == "chrome");
+    CHECK(top[0].procCount == 2);
+    CHECK(std::fabs(top[0].cpuPercent - 38) < 1e-6);
+    CHECK(top[0].heatsMachine);
+    CHECK(!top[1].heatsMachine);
+    // cửa sổ trượt: khung cũ hơn 600 giây bị bỏ
+    t.add(5000, {{9, "new", 50, 0, 0, 0}}, false);
+    auto t2 = t.top(5);
+    CHECK(t2.size() == 1 && t2[0].app == "new");
+}
+
+static void testCalibration() {
+    Calibration c;
+    CHECK(c.shouldSuggest(1000, true));
+    CHECK(!c.shouldSuggest(1000, false));
+    int64_t t = 1000;
+    c.start(t, bat(80, true));
+    CHECK(c.state().step == CalStep::ChargeFull);
+    c.update(t += 3600, bat(100, true));          // đầy
+    c.update(t += 3600, bat(100, true));          // mới 1 giờ
+    CHECK(c.state().step == CalStep::ChargeFull);
+    c.update(t += 3601, bat(100, true));          // đủ 2 giờ
+    CHECK(c.state().step == CalStep::Discharge);
+    c.update(t += 3600, bat(40, false));
+    CHECK(c.state().step == CalStep::Discharge);
+    c.update(t += 3600, bat(5, false));
+    CHECK(c.state().step == CalStep::Rest);
+    c.update(t += 3600, bat(5, false));
+    CHECK(c.state().step == CalStep::Rest);
+    c.update(t += 2 * 3600 + 1, bat(5, false));
+    CHECK(c.state().step == CalStep::Recharge);
+    c.update(t += 1800, bat(60, true));
+    c.update(t += 3600, bat(100, true, 50.1));
+    CHECK(c.state().step == CalStep::Done);
+    CHECK(std::fabs(c.state().fullWhAfter - 50.1) < 1e-9);
+    CHECK(!c.shouldSuggest(t + 86400, true));                 // chưa đủ 90 ngày
+    CHECK(c.shouldSuggest(t + 91LL * 86400, true));
+
+    Calibration a;
+    a.start(1000, bat(100, true));
+    a.update(8201, bat(100, true));
+    a.update(8300, bat(5, false));
+    a.update(8400, bat(30, true));                            // sạc khi đang nghỉ
+    CHECK(a.state().step == CalStep::Aborted);
+
+    CHECK(gaugeDrift(9, true, 0, 0, 0));
+    CHECK(!gaugeDrift(3, true, 0, 0, 0));
+    CHECK(gaugeDrift(0, false, 40, 20, 60));
+    CHECK(!gaugeDrift(0, false, 40, 38, 60));
+}
+
+static void testHub() {
+    auto m = manifestJson("0.1.0.1", "C:\\Program Files\\DhammaWare\\Sampajanna.exe");
+    CHECK(m.find("\"ma\": \"sampajanna\"") != std::string::npos);
+    CHECK(m.find("Program Files\\\\DhammaWare") != std::string::npos);
+    CHECK(m.find("\"lenh\"") != std::string::npos);
+    CHECK(jsonEscape("a\"b\n") == "a\\\"b\\n");
+    namespace fs = std::filesystem;
+    auto dir = (fs::temp_directory_path() / "sj-test-status").string();
+    fs::remove_all(dir);
+    Verdict v{Level::CanXem, "CPU 86 °C."};
+    CHECK(writeStatusIfChanged(dir, v, 1764736800));
+    CHECK(!writeStatusIfChanged(dir, v, 1764736900));         // không đổi: không ghi
+    v.level = Level::Nong;
+    CHECK(writeStatusIfChanged(dir, v, 1764737000));
+    std::ifstream in(fs::path(dir) / "sampajanna.json");
+    std::stringstream ss; ss << in.rdbuf();
+    CHECK(ss.str().find("\"muc\": \"nong\"") != std::string::npos);
+    CHECK(ss.str().find("2025-12-03T04:43:20Z") != std::string::npos);
+    fs::remove_all(dir);
+}
+
+static void testHistory() {
+    namespace fs = std::filesystem;
+    auto p = (fs::temp_directory_path() / "sj-test-hist" / "pin.csv").string();
+    History h(p);
+    h.clear();
+    Battery b = bat(50, false); b.cycles = 412;
+    CHECK(h.addDay("2024-01-01", b));
+    CHECK(!h.addDay("2024-01-01", b));                        // mỗi ngày một dòng
+    CHECK(h.addDay("2025-12-01", b));
+    CHECK(h.load().size() == 2);
+    CHECK(h.addDay("2026-12-03", b));                         // 2024-01-01 quá 730 ngày: bị cắt
+    auto pts = h.load();
+    CHECK(pts.size() == 2 && pts[0].date == "2025-12-01" && pts[1].cycles == 412);
+    h.clear();
+    CHECK(h.load().empty());
+}
+
+static void testReaderRuns() {
+    auto r = makeReader();
+    auto s1 = r->read();
+    auto s2 = r->read();
+    CHECK(s2.unixTime > 0);
+    CHECK(s2.load.ramTotal.has_value());
+    CHECK(!s2.procs.empty());
+    std::printf("đọc thử: %zu tiến trình, RAM %.1f GB, pin %s\n", s2.procs.size(),
+                double(s2.load.ramTotal.value_or(0)) / 1e9, s2.battery.present ? "có" : "không có");
+}
+
+int main() {
+    testHealth(); testTop(); testCalibration(); testHub(); testHistory(); testReaderRuns();
+    std::printf("%d/%d ca đạt\n", total - fails, total);
+    return fails ? 1 : 0;
+}
