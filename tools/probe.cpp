@@ -22,6 +22,8 @@ static void opt(const char* label, const std::optional<double>& v, const char* u
     else std::printf("  %-22s máy không báo\n", label);
 }
 
+static void opt(const char* label, const Reading<double>& r, const char* unit) { opt(label, r.v, unit); }
+
 int main(int argc, char** argv) {
     if (argc == 4 && std::strcmp(argv[1], "--to-khai") == 0) {
         std::printf("%s", manifestJson(argv[2], argv[3]).c_str());
@@ -38,7 +40,7 @@ int main(int argc, char** argv) {
         if (i < 4) std::this_thread::sleep_for(std::chrono::seconds(2));
     }
     std::printf("%s %s\n", r->osName().c_str(), r->machineModel().c_str());
-    std::printf("Pin (%s):\n", sourceLabel(s.battery.source));
+    std::printf("Pin (%s):\n", sourceLabel(s.battery.percent.source));
     opt("Mức sạc", s.battery.percent, "%");
     opt("Sức chứa thiết kế", s.battery.designWh, "Wh");
     opt("Sức chứa đầy", s.battery.fullWh, "Wh");

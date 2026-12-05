@@ -64,7 +64,7 @@ bool History::addDay(const std::string& date, const Battery& b, int keepDays) {
     if (!b.fullWh || !b.designWh) return false;
     auto pts = load();
     for (const auto& p : pts) if (p.date == date) return false;
-    pts.push_back({date, *b.fullWh, *b.designWh, b.cycles.value_or(-1)});
+    pts.push_back({date, *b.fullWh, *b.designWh, b.cycles.valueOr(-1)});
     const long today = daysOf(date);
     fsx::makeDirs(fsx::parent(path_));
     std::ostringstream out; out.imbue(std::locale::classic());

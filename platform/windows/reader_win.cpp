@@ -13,6 +13,7 @@
 #define NOMINMAX
 #endif
 #include "sampajanna/reader.h"
+#include "sampajanna/snapshot.h"
 #include "sensor_shm.h"
 #include <windows.h>
 #include <winioctl.h>
@@ -42,14 +43,18 @@ void readBattery(Battery& b) {
     SYSTEM_POWER_STATUS ps{};
     if (GetSystemPowerStatus(&ps)) {
         if (ps.BatteryFlag != 128 && ps.BatteryFlag != 255) b.present = true;
-        if (ps.BatteryLifePercent <= 100) b.percent = ps.BatteryLifePercent;
-        if (ps.ACLineStatus <= 1) b.onAc = ps.ACLineStatus == 1;
-        b.charging = (ps.BatteryFlag & 8) != 0;
+        if (ps.BatteryLifePercent <= 100) b.percent = Reading<double>::measured(ps.BatteryLifePercent, Source::OsPowerApi);
+        if (ps.ACLineStatus <= 1) b.onAc = Reading<bool>::measured(ps.ACLineStatus == 1, Source::OsPowerApi);
+        b.charging = Reading<bool>::measured((ps.BatteryFlag & 8) != 0, Source::OsPowerApi);
     }
     HDEVINFO h = SetupDiGetClassDevsW(&GUID_DEVCLASS_BATTERY, nullptr, nullptr, DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
     if (h == INVALID_HANDLE_VALUE) return;
     SP_DEVICE_INTERFACE_DATA did{sizeof did};
     if (SetupDiEnumDeviceInterfaces(h, nullptr, &GUID_DEVCLASS_BATTERY, 0, &did)) {
+        // máy nhiều pin: chỉ đọc pin đầu tiên
+        SP_DEVICE_INTERFACE_DATA did2{sizeof did2};
+        const uint16_t lim = SetupDiEnumDeviceInterfaces(h, nullptr, &GUID_DEVCLASS_BATTERY, 1, &did2) ? kLimFirstBatteryOnly : kLimNone;
+        constexpr Source G = Source::BatteryGauge;
         DWORD need = 0;
         SetupDiGetDeviceInterfaceDetailW(h, &did, nullptr, 0, &need, nullptr);
         auto* det = static_cast<SP_DEVICE_INTERFACE_DETAIL_DATA_W*>(LocalAlloc(LPTR, need));
@@ -67,23 +72,22 @@ void readBattery(Battery& b) {
                         if (DeviceIoControl(bat, IOCTL_BATTERY_QUERY_INFORMATION, &q, sizeof q, &bi, sizeof bi, &out, nullptr) &&
                             !(bi.Capabilities & BATTERY_CAPACITY_RELATIVE)) {
                             b.present = true;
-                            b.source = Source::BatteryGauge;
-                            if (bi.DesignedCapacity) b.designWh = bi.DesignedCapacity / 1000.0;
-                            if (bi.FullChargedCapacity) b.fullWh = bi.FullChargedCapacity / 1000.0;
-                            if (bi.CycleCount) b.cycles = int(bi.CycleCount);
+                            if (bi.DesignedCapacity) b.designWh = Reading<double>::measured(bi.DesignedCapacity / 1000.0, G, lim);
+                            if (bi.FullChargedCapacity) b.fullWh = Reading<double>::measured(bi.FullChargedCapacity / 1000.0, G, lim);
+                            if (bi.CycleCount) b.cycles = Reading<int>::measured(int(bi.CycleCount), G, lim);
                         }
                         BATTERY_WAIT_STATUS ws{}; ws.BatteryTag = q.BatteryTag;
                         BATTERY_STATUS bs{};
                         if (DeviceIoControl(bat, IOCTL_BATTERY_QUERY_STATUS, &ws, sizeof ws, &bs, sizeof bs, &out, nullptr)) {
-                            if (bs.Capacity != BATTERY_UNKNOWN_CAPACITY) b.nowWh = bs.Capacity / 1000.0;
-                            if (bs.Rate != BATTERY_UNKNOWN_RATE) b.rateW = LONG(bs.Rate) / 1000.0;
-                            b.onAc = (bs.PowerState & BATTERY_POWER_ON_LINE) != 0;
-                            b.charging = (bs.PowerState & BATTERY_CHARGING) != 0;
+                            if (bs.Capacity != BATTERY_UNKNOWN_CAPACITY) b.nowWh = Reading<double>::measured(bs.Capacity / 1000.0, G, lim);
+                            if (bs.Rate != BATTERY_UNKNOWN_RATE) b.rateW = Reading<double>::measured(LONG(bs.Rate) / 1000.0, G, lim);
+                            b.onAc = Reading<bool>::measured((bs.PowerState & BATTERY_POWER_ON_LINE) != 0, G);
+                            b.charging = Reading<bool>::measured((bs.PowerState & BATTERY_CHARGING) != 0, G);
                         }
                         ULONG tenthK = 0;
                         q.InformationLevel = BatteryTemperature;
                         if (DeviceIoControl(bat, IOCTL_BATTERY_QUERY_INFORMATION, &q, sizeof q, &tenthK, sizeof tenthK, &out, nullptr) && tenthK)
-                            b.tempC = tenthK / 10.0 - 273.15;
+                            b.tempC = Reading<double>::measured(tenthK / 10.0 - 273.15, G, lim);
                     }
                     CloseHandle(bat);
                 }
@@ -117,6 +121,7 @@ public:
         readThermal(s.thermal);
         readLoad(s.load);
         readProcs(s);
+        finalizeSnapshot(s);
         return s;
     }
     std::string osName() override { return "Windows"; }
@@ -139,17 +144,19 @@ private:
             const double c = shm_->cpuC; const int64_t at = shm_->unixTime;
             MemoryBarrier();
             if (shm_->seq != a) continue;
-            if (at > 0 && time(nullptr) - at <= 10 && c > 0 && c < 150) { t.cpuC = c; t.cpuSource = Source::CpuSensor; }
+            if (at > 0 && time(nullptr) - at <= 10 && c > 0 && c < 150) t.cpuC = Reading<double>::measured(c, Source::CpuSensor);
             return;
         }
     }
 
     void readThermal(Thermal& t) {
         readSensor(t);
+        // Windows 10 trở lên: cần dịch vụ nền quyền hệ thống (QT gián tiếp)
+        if (!t.cpuC.has()) t.cpuC = Reading<double>::absent(Reason::NeedsAdmin);
         if (!q_ || PdhCollectQueryData(q_) != ERROR_SUCCESS) return;
         PDH_FMT_COUNTERVALUE v{};
         if (perf_ && PdhGetFormattedCounterValue(perf_, PDH_FMT_DOUBLE, nullptr, &v) == ERROR_SUCCESS && v.CStatus == ERROR_SUCCESS)
-            t.perfPercent = v.doubleValue;
+            t.perfPercent = Reading<double>::measured(v.doubleValue, Source::OsCounters, kLimRelative);
         if (zone_) {
             DWORD size = 0, count = 0;
             PdhGetFormattedCounterArrayW(zone_, PDH_FMT_DOUBLE, &size, &count, nullptr);
@@ -159,7 +166,7 @@ private:
                 if (PdhGetFormattedCounterArrayW(zone_, PDH_FMT_DOUBLE, &size, &count, items) == ERROR_SUCCESS) {
                     double hi = 0;
                     for (DWORD i = 0; i < count; ++i) hi = std::max(hi, items[i].FmtValue.doubleValue);
-                    if (hi > 200) t.zoneC = hi - 273.15;   // Kelvin
+                    if (hi > 200) t.zoneC = Reading<double>::measured(hi - 273.15, Source::AcpiZone, kLimSensorUncertain);   // Kelvin
                 }
             }
         }
@@ -168,16 +175,22 @@ private:
         FILETIME idle, kern, user;
         if (GetSystemTimes(&idle, &kern, &user)) {
             const uint64_t i = ft64(idle), total = ft64(kern) + ft64(user);   // kern đã gồm idle
-            if (prevTotal_ && total > prevTotal_) l.cpuPercent = 100.0 * (1.0 - double(i - prevIdle_) / double(total - prevTotal_));
+            if (prevTotal_ && total > prevTotal_) l.cpuPercent = Reading<double>::measured(100.0 * (1.0 - double(i - prevIdle_) / double(total - prevTotal_)), Source::OsCounters);
             sysDelta_ = total - prevTotal_;
             prevIdle_ = i; prevTotal_ = total;
         }
         MEMORYSTATUSEX m{sizeof m};
-        if (GlobalMemoryStatusEx(&m)) { l.ramTotal = m.ullTotalPhys; l.ramUsed = m.ullTotalPhys - m.ullAvailPhys; }
+        if (GlobalMemoryStatusEx(&m)) {
+            l.ramTotal = Reading<uint64_t>::measured(m.ullTotalPhys, Source::OsCounters);
+            l.ramUsed = Reading<uint64_t>::measured(m.ullTotalPhys - m.ullAvailPhys, Source::OsCounters);
+        }
         wchar_t sys[MAX_PATH] = L"C:\\";
         if (GetWindowsDirectoryW(sys, MAX_PATH) >= 3) sys[3] = 0;
         ULARGE_INTEGER freeB, totalB;
-        if (GetDiskFreeSpaceExW(sys, &freeB, &totalB, nullptr)) { l.diskFree = freeB.QuadPart; l.diskTotal = totalB.QuadPart; }
+        if (GetDiskFreeSpaceExW(sys, &freeB, &totalB, nullptr)) {
+            l.diskFree = Reading<uint64_t>::measured(freeB.QuadPart, Source::OsCounters, kLimSystemDriveOnly);
+            l.diskTotal = Reading<uint64_t>::measured(totalB.QuadPart, Source::OsCounters, kLimSystemDriveOnly);
+        }
     }
     // % GPU theo pid, cách Trình quản lý tác vụ tính: cộng các động cơ cùng loại (3D, Copy, Video…)
     // của một tiến trình, rồi lấy loại cao nhất. Tên mẫu: "pid_1234_luid_…_engtype_3D".
@@ -217,7 +230,7 @@ private:
         for (BOOL ok = Process32FirstW(snap, &pe); ok; ok = Process32NextW(snap, &pe)) {
             if (pe.th32ProcessID == 0) continue;
             HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pe.th32ProcessID);
-            if (!p) continue;
+            if (!p) { s.procLimits |= kLimProcsSkipped; continue; }
             ProcSample ps;
             ps.pid = pe.th32ProcessID;
             ps.app = narrow(pe.szExeFile);

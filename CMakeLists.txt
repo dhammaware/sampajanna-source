@@ -17,7 +17,7 @@ endif()
 
 # Lõi: không phụ thuộc Qt, dùng chung cho ba hệ.
 add_library(sj_core STATIC
-  core/src/health.cpp core/src/top.cpp core/src/calibration.cpp core/src/hub.cpp core/src/history.cpp core/src/fsutil.cpp)
+  core/src/health.cpp core/src/top.cpp core/src/calibration.cpp core/src/hub.cpp core/src/history.cpp core/src/fsutil.cpp core/src/snapshot.cpp)
 target_include_directories(sj_core PUBLIC core/include)
 
 if(WIN32)
@@ -48,6 +48,16 @@ if(MSVC)
   target_compile_options(sj_tests PRIVATE /utf-8)
 endif()
 add_test(NAME core COMMAND sj_tests)
+
+# Thử Reading<T> và hợp đồng Reader (S3)
+add_executable(sj_reading_tests tests/test_reading.cpp)
+target_link_libraries(sj_reading_tests PRIVATE sj_reader)
+if(MSVC)
+  target_compile_options(sj_reading_tests PRIVATE /W4 /utf-8)
+else()
+  target_compile_options(sj_reading_tests PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME reading COMMAND sj_reading_tests)
 
 # Thử ghi tệp an toàn (S2): biên dịch riêng fsutil.cpp với SJ_TESTING để có móc thử lỗi.
 # Bản phát hành (sj_core) không có móc này.

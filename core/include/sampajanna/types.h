@@ -5,6 +5,7 @@
 // Kiểu dữ liệu chung của Sampajañña. Mọi số đo kèm nguồn (Source) để giao diện ghi nhãn
 // "đọc từ đâu"; số nào máy không báo thì để trống (std::optional), không đoán.
 #pragma once
+#include "sampajanna/reading.h"
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -12,42 +13,31 @@
 
 namespace sj {
 
-enum class Source {
-    None,           // máy không báo
-    BatteryGauge,   // bộ quản lý pin (IOCTL_BATTERY / AppleSmartBattery / sysfs)
-    CpuSensor,      // cảm biến CPU (PawnIO trên Windows, SMC/HID trên macOS, hwmon trên Linux)
-    AcpiZone,       // vùng nhiệt ACPI
-    OsThermalState, // mức nhiệt hệ điều hành báo (macOS thermalState)
-    OsCounters      // bộ đếm hệ điều hành (CPU, RAM, tiến trình)
-};
-
+enum class Scope : uint8_t { Battery = 1, Thermal = 2, Load = 4, Procs = 8, Gpu = 16, All = 31 };  // cờ bit
 
 struct Battery {
     bool present = false;
-    std::optional<double> percent;          // 0..100
-    std::optional<bool> charging;
-    std::optional<bool> onAc;
-    std::optional<double> designWh;         // sức chứa thiết kế
-    std::optional<double> fullWh;           // sức chứa đầy hiện tại
-    std::optional<double> nowWh;            // năng lượng hiện có
-    std::optional<double> rateW;            // dương: đang sạc; âm: đang xả
-    std::optional<int> cycles;
-    std::optional<double> tempC;            // nhiệt độ pin
-    Source source = Source::None;
+    Reading<double> percent;                // 0..100
+    Reading<bool> charging, onAc;
+    Reading<double> designWh;               // sức chứa thiết kế
+    Reading<double> fullWh;                 // sức chứa đầy hiện tại
+    Reading<double> nowWh;                  // năng lượng hiện có
+    Reading<double> rateW;                  // dương: đang sạc; âm: đang xả
+    Reading<double> tempC;                  // nhiệt độ pin
+    Reading<int> cycles;
 };
 
 struct Thermal {
-    std::optional<double> cpuC;             // nhiệt độ CPU
-    Source cpuSource = Source::None;
-    std::optional<double> zoneC;            // vùng nhiệt ACPI
-    std::optional<double> perfPercent;      // tốc độ hiện tại so với tối đa (giảm xung khi < ~90)
-    std::optional<int> osLevel;             // macOS: 0 nominal, 1 fair, 2 serious, 3 critical
+    Reading<double> cpuC;                   // nhiệt độ CPU
+    Reading<double> zoneC;                  // vùng nhiệt ACPI
+    Reading<double> perfPercent;            // tốc độ hiện tại so với tối đa (giảm xung khi < ~90)
+    Reading<int> osLevel;                   // macOS: 0 nominal, 1 fair, 2 serious, 3 critical
 };
 
 struct Load {
-    std::optional<double> cpuPercent;
-    std::optional<uint64_t> ramUsed, ramTotal;     // byte
-    std::optional<uint64_t> diskFree, diskTotal;   // byte, ổ hệ thống
+    Reading<double> cpuPercent;
+    Reading<uint64_t> ramUsed, ramTotal;    // byte
+    Reading<uint64_t> diskFree, diskTotal;  // byte, ổ hệ thống
 };
 
 struct ProcSample {
@@ -59,12 +49,18 @@ struct ProcSample {
     double ioBytesPerSec = 0;
 };
 
+enum class ReadStatus : uint8_t { Ok, Partial, Failed };
+
 struct Snapshot {
     int64_t unixTime = 0;
+    uint32_t seq = 0;                       // tăng dần mỗi lần đọc, do bên gọi đặt
+    Scope scope = Scope::All;               // phần thực sự đã đọc lần này
+    ReadStatus status = ReadStatus::Ok;
     Battery battery;
     Thermal thermal;
     Load load;
     std::vector<ProcSample> procs;
+    uint16_t procLimits = kLimNone;
 };
 
 } // namespace sj

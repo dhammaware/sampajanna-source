@@ -4,6 +4,7 @@
 //
 // Linux: đọc /sys và /proc. Dùng để kiểm thử lõi trên CI và cho bản Linux sau này.
 #include "sampajanna/reader.h"
+#include "sampajanna/snapshot.h"
 #include <dirent.h>
 #include <sys/statvfs.h>
 #include <unistd.h>
@@ -36,6 +37,7 @@ public:
         readThermal(s.thermal);
         readLoad(s.load);
         readProcs(s);
+        finalizeSnapshot(s);
         return s;
     }
     std::string osName() override { return "Linux"; }
@@ -46,27 +48,36 @@ private:
             const std::string d = std::string("/sys/class/power_supply/") + n + "/";
             if (readStr(d + "type") != "Battery") continue;
             b.present = true;
-            b.source = Source::BatteryGauge;
-            b.percent = readNum(d + "capacity");
+            constexpr Source G = Source::BatteryGauge;
+            uint16_t lim = kLimNone;   // máy nhiều pin: chỉ đọc pin đầu tiên
+            for (const char* m : {"BAT0", "BAT1", "BAT2"}) {
+                const std::string o = std::string("/sys/class/power_supply/") + m;
+                if (o + "/" != d && readStr(o + "/type") == "Battery") lim = kLimFirstBatteryOnly;
+            }
+            if (auto x = readNum(d + "capacity")) b.percent = Reading<double>::measured(double(*x), G, lim);
             const std::string st = readStr(d + "status");
-            b.charging = st == "Charging";
-            b.onAc = st == "Charging" || st == "Full" || st == "Not charging";
+            if (!st.empty()) {
+                b.charging = Reading<bool>::measured(st == "Charging", G);
+                b.onAc = Reading<bool>::measured(st == "Charging" || st == "Full" || st == "Not charging", G);
+            }
             // energy_* (µWh) hoặc charge_* (µAh, nhân điện áp thiết kế)
             if (auto f = readNum(d + "energy_full")) {
-                b.fullWh = *f / 1e6;
-                if (auto x = readNum(d + "energy_full_design")) b.designWh = *x / 1e6;
-                if (auto x = readNum(d + "energy_now")) b.nowWh = *x / 1e6;
-                if (auto x = readNum(d + "power_now")) b.rateW = (*b.charging ? 1 : -1) * *x / 1e6;
+                b.fullWh = Reading<double>::measured(*f / 1e6, G);
+                if (auto x = readNum(d + "energy_full_design")) b.designWh = Reading<double>::measured(*x / 1e6, G);
+                if (auto x = readNum(d + "energy_now")) b.nowWh = Reading<double>::measured(*x / 1e6, G);
+                if (auto x = readNum(d + "power_now"))
+                    b.rateW = Reading<double>::measured((b.charging.valueOr(false) ? 1 : -1) * *x / 1e6, G);
             } else if (auto c = readNum(d + "charge_full")) {
                 const double v = readNum(d + "voltage_min_design").value_or(readNum(d + "voltage_now").value_or(0)) / 1e6;
                 if (v > 0) {
-                    b.fullWh = *c / 1e6 * v;
-                    if (auto x = readNum(d + "charge_full_design")) b.designWh = *x / 1e6 * v;
-                    if (auto x = readNum(d + "charge_now")) b.nowWh = *x / 1e6 * v;
+                    // µAh × điện áp thiết kế: ước tính
+                    b.fullWh = Reading<double>::estimated(*c / 1e6 * v, G);
+                    if (auto x = readNum(d + "charge_full_design")) b.designWh = Reading<double>::estimated(*x / 1e6 * v, G);
+                    if (auto x = readNum(d + "charge_now")) b.nowWh = Reading<double>::estimated(*x / 1e6 * v, G);
                 }
             }
-            if (auto x = readNum(d + "cycle_count"); x && *x > 0) b.cycles = int(*x);
-            if (auto x = readNum(d + "temp")) b.tempC = *x / 10.0;
+            if (auto x = readNum(d + "cycle_count"); x && *x > 0) b.cycles = Reading<int>::measured(int(*x), G);
+            if (auto x = readNum(d + "temp")) b.tempC = Reading<double>::measured(*x / 10.0, G);
             return;
         }
     }
@@ -77,14 +88,14 @@ private:
             const std::string n = readStr(d + "name");
             if (n.empty()) continue;
             if (n == "coretemp" || n == "k10temp" || n == "zenpower" || n == "cpu_thermal") {
-                if (auto v = readNum(d + "temp1_input")) { t.cpuC = *v / 1000.0; t.cpuSource = Source::CpuSensor; }
+                if (auto v = readNum(d + "temp1_input")) t.cpuC = Reading<double>::measured(*v / 1000.0, Source::CpuSensor);
                 break;
             }
         }
-        if (auto v = readNum("/sys/class/thermal/thermal_zone0/temp")) t.zoneC = *v / 1000.0;
+        if (auto v = readNum("/sys/class/thermal/thermal_zone0/temp")) t.zoneC = Reading<double>::measured(*v / 1000.0, Source::AcpiZone, kLimSensorUncertain);
         auto cur = readNum("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq");
         auto max = readNum("/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq");
-        if (cur && max && *max > 0) t.perfPercent = *cur / *max * 100.0;
+        if (cur && max && *max > 0) t.perfPercent = Reading<double>::measured(*cur / *max * 100.0, Source::OsCounters, kLimRelative);
     }
     void readLoad(Load& l) {
         std::ifstream st("/proc/stat");
@@ -92,7 +103,7 @@ private:
         unsigned long long u, n, s, idle, io, irq, sirq, steal;
         if (st >> cpu >> u >> n >> s >> idle >> io >> irq >> sirq >> steal) {
             const unsigned long long busy = u + n + s + irq + sirq + steal, total = busy + idle + io;
-            if (prevTotal_ && total > prevTotal_) l.cpuPercent = 100.0 * double(busy - prevBusy_) / double(total - prevTotal_);
+            if (prevTotal_ && total > prevTotal_) l.cpuPercent = Reading<double>::measured(100.0 * double(busy - prevBusy_) / double(total - prevTotal_), Source::OsCounters);
             cpuDelta_ = total - prevTotal_;
             prevBusy_ = busy; prevTotal_ = total;
         }
@@ -103,11 +114,14 @@ private:
             if (k == "MemTotal:") total = v * 1024;
             else if (k == "MemAvailable:") avail = v * 1024;
         }
-        if (total) { l.ramTotal = total; l.ramUsed = total - avail; }
+        if (total) {
+            l.ramTotal = Reading<uint64_t>::measured(total, Source::OsCounters);
+            l.ramUsed = Reading<uint64_t>::measured(total - avail, Source::OsCounters);
+        }
         struct statvfs fs{};
         if (statvfs("/", &fs) == 0) {
-            l.diskTotal = uint64_t(fs.f_blocks) * fs.f_frsize;
-            l.diskFree = uint64_t(fs.f_bavail) * fs.f_frsize;
+            l.diskTotal = Reading<uint64_t>::measured(uint64_t(fs.f_blocks) * fs.f_frsize, Source::OsCounters, kLimSystemDriveOnly);
+            l.diskFree = Reading<uint64_t>::measured(uint64_t(fs.f_bavail) * fs.f_frsize, Source::OsCounters, kLimSystemDriveOnly);
         }
     }
     void readProcs(Snapshot& s) {
