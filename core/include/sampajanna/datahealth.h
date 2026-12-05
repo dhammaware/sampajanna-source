@@ -13,6 +13,7 @@ class DataHealth {
 public:
     static constexpr int kDegradedAfter = 3;
     void onWrite(bool ok) { if (ok) consecutive_ = 0; else { ++consecutive_; ++totalFailures_; } }
+    void set(int consecutive, int total) { consecutive_ = consecutive; totalFailures_ = total; }
     int consecutiveFailures() const { return consecutive_; }
     int totalFailures() const { return totalFailures_; }
     bool degraded() const { return consecutive_ >= kDegradedAfter; }

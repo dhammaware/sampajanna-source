@@ -21,6 +21,8 @@ const QHash<QString, Pair>& table() {
         {"lvl.tot", {"Tốt", "Good"}},
         {"lvl.can-xem", {"Cần xem", "Check"}},
         {"lvl.nong", {"Nóng", "Hot"}},
+        {"stale", {"Số đo chưa cập nhật", "Readings not updated"}},
+        {"stale.sub", {"Phần mềm đang chờ máy trả số đo mới. Các số bên dưới có thể đã cũ.", "Waiting for the computer to return new readings. The numbers below may be out of date."}},
         {"tile.battery", {"Pin", "Battery"}},
         {"tile.health", {"Sức khoẻ pin", "Battery health"}},
         {"tile.temp", {"Nhiệt độ", "Temperature"}},

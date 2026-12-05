@@ -11,6 +11,7 @@
 #include "sampajanna/history.h"
 #include "sampajanna/reader.h"
 #include "sampajanna/top.h"
+#include "service.h"
 #include "theme.h"
 #include <QMainWindow>
 #include <memory>
@@ -44,7 +45,8 @@ protected:
 private:
     void buildUi();
     void applyTheme();
-    void sample();
+    void onView();
+    void checkStale();
     void refresh();
     void refreshCalibration();
     void refreshReminders();
@@ -59,7 +61,9 @@ private:
     QWidget* pageConfig();
     QWidget* pageReminders();
 
-    std::unique_ptr<Reader> reader_;
+    std::unique_ptr<Reader> info_;   // chỉ để hỏi tên máy và hệ điều hành một lần; số đo do Sampler đọc
+    Service* service_ = nullptr;
+    bool stale_ = false;
     TopTracker top_{600};
     History history_;
     Calibration cal_;
@@ -76,7 +80,7 @@ private:
     int64_t lastNotifyTime_ = 0;
     QString machineText_;
 
-    QTimer* timer_ = nullptr;
+    QTimer* staleTimer_ = nullptr;
     QSystemTrayIcon* tray_ = nullptr;
     QTabWidget* tabs_ = nullptr;
     QLabel* pill_ = nullptr;
