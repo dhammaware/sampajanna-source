@@ -83,6 +83,18 @@ void Sampler::start(const Config& cfg0) {
         std::unique_ptr<Engine> engine;
         std::shared_ptr<History> hist;
         bool alertsWritable = true;
+        std::shared_ptr<HubChannel> channel;
+        if (!d.paths.statusDir.empty()) channel = std::make_shared<HubChannel>(d.paths.statusDir);
+        // Kênh Hub: ghi khi đổi, và theo nhịp sống (HubChannel tự quyết khi nào quá 10 phút).
+        auto submitStatus = [&]() {
+            if (!engine || !channel || !d.writer) return;
+            const int64_t now = clock.nowUnix();
+            const HubStatus st = engine->hubStatus();
+            Writer::Job j; j.kind = Writer::Job::Func; j.path = d.paths.statusDir + "/sampajanna.json";
+            std::shared_ptr<HubChannel> ch = channel;
+            j.fn = [ch, st, now] { return ch->update(st, now) || true; };
+            d.writer->submit(j);
+        };
         auto applyEffects = [&](const Effects& e) {
             if (!engine) return;
             const int64_t now = clock.nowUnix();
@@ -100,12 +112,7 @@ void Sampler::start(const Config& cfg0) {
                 j.fn = [h, p] { return h->addPoint(p) || true; };   // đã có dòng ngày ấy không phải lỗi ghi
                 d.writer->submit(j);
             }
-            if (e.statusDirty && d.writer && !d.paths.statusDir.empty()) {
-                Writer::Job j; j.kind = Writer::Job::Func; j.path = d.paths.statusDir + "/sampajanna.json";
-                const std::string dir = d.paths.statusDir; const Verdict v = e.verdict;
-                j.fn = [dir, v, now] { return writeStatusIfChanged(dir, v, now) || true; };
-                d.writer->submit(j);
-            }
+            if (e.statusDirty) submitStatus();
             if (e.stateDirty) {
                 std::lock_guard<std::mutex> lk(sh->stateM);
                 sh->st = engine->state();
@@ -211,6 +218,7 @@ void Sampler::start(const Config& cfg0) {
             if (engine && now >= nextTimerAt) {
                 nextTimerAt = now + 60000;
                 applyEffects(engine->onTimer());
+                submitStatus();   // nhịp sống
             }
             if (now >= nextAt && reader) {
                 const int64_t t0 = now;

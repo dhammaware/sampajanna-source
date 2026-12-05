@@ -229,13 +229,17 @@ jobs:
       - name: Dựng .pkg
         run: |
           mkdir -p dist
-          installer/macos/lam-pkg.sh build/Sampajanna.app "${{ steps.ver.outputs.v }}" "dist/Sampajanna-${{ steps.ver.outputs.v }}-macos-intel-${{ steps.ver.outputs.c }}.pkg"
+          installer/macos/lam-pkg.sh build/Sampajanna.app "${{ steps.ver.outputs.v }}" "dist/Sampajanna-${{ steps.ver.outputs.v }}-macos-intel-${{ steps.ver.outputs.c }}.pkg" build/sj_probe
           shasum -a 256 dist/*.pkg
       - name: Thử cài và mở ứng dụng (macOS)
         run: |
           sudo installer -pkg dist/*.pkg -target /
           find /Applications/Sampajanna.app/Contents -maxdepth 3 | head -60
           test -e /Applications/Sampajanna.app/Contents/PlugIns/platforms/libqcocoa.dylib || { echo "THIẾU libqcocoa"; exit 1; }
+          # Tờ khai Hub phải có mặt, đúng JSON, và mọi lệnh trỏ tới ứng dụng vừa cài (đặc tả 05 mục 6.2).
+          M="/Library/Application Support/DhammaWare/members/sampajanna.json"
+          test -f "$M" || { echo "THIẾU tờ khai Hub"; exit 1; }
+          python3 -c "import json,sys; m=json.load(open(sys.argv[1])); assert m['ma']=='sampajanna'; assert set(m['lenh'])=={'tong-quan','may','pin','kiem-tra','canh-bao','cai-dat'}; assert all(v[0]=='/Applications/Sampajanna.app/Contents/MacOS/Sampajanna' for v in m['lenh'].values())" "$M"
           open /Applications/Sampajanna.app
           sleep 10
           screencapture -x dist/chup-macos.png || true
