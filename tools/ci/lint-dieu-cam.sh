@@ -55,6 +55,8 @@ quy_tac C8 "fsx::writeAll hay fsx::replace gọi trực tiếp (dùng fsx::write
   'fsx::(writeAll|replace)[[:space:]]*\(' "${TEP_MA[@]}"
 quy_tac C6 "ký tự ngoài ASCII trong core/ ngoài chú thích (lõi chỉ trả mã; chữ nằm ở app/i18n)" \
   '[^ -~[:space:]]' "${TEP_CORE[@]}"
+quy_tac C9 "đọc số sê-ri hay mã định danh máy (số sê-ri không bao giờ vào StaticInfo hay bất kỳ tệp nào)" \
+  'IOPlatformSerialNumber|IOPlatformUUID|hw\.serialnumber|kern\.uuid|kern\.hostname|Win32_BIOS|Win32_BaseBoard|MachineGuid|SerialNumber|gethostname|GetComputerName' "${TEP_MA[@]}"
 quy_tac C7 "QSettings ngoài mô-đun di cư (nếu có lý do thì ghi vào lint-ngoai-le.txt)" \
   'QSettings' "${TEP_MA[@]}"
 

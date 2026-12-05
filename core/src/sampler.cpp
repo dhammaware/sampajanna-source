@@ -70,6 +70,11 @@ void Sampler::start(const Config& cfg0) {
         bool visible = true;
         std::unique_ptr<Reader> reader;
         try { reader = d.makeReader(); } catch (...) {}
+        // Thông tin máy: đọc một lần, cùng luồng; hasBattery điền từ mẫu đầu rồi đóng băng.
+        StaticInfo infoDraft;
+        if (reader) { try { infoDraft = reader->readStatic(); } catch (...) {} }
+        std::shared_ptr<const StaticInfo> info = std::make_shared<StaticInfo>(infoDraft);
+        bool infoFrozen = false;
         SamplerHealth health;
         uint32_t seq = 0;
         int consecutiveFails = 0;
@@ -168,6 +173,12 @@ void Sampler::start(const Config& cfg0) {
         auto publish = [&](const Snapshot& snap, const Effects* e) {
             auto v = std::make_shared<View>();
             v->seq = ++seq; v->at = clock.steadyMs(); v->snap = snap; v->health = health;
+            if (!infoFrozen && snap.status != ReadStatus::Failed) {
+                infoDraft.hasBattery = snap.battery.present;
+                info = std::make_shared<StaticInfo>(infoDraft);
+                infoFrozen = true;
+            }
+            v->info = info;
             if (d.writer) v->data = d.writer->health();
             if (engine) {
                 v->verdict = e ? e->verdict : Verdict();

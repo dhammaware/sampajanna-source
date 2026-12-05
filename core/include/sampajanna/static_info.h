@@ -1,0 +1,31 @@
+// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Copyright (C) 2026 Ujudhammo. See LICENSE.
+//
+// Thông tin máy đọc một lần lúc khởi động (đặc tả 02 mục 2). Chỉ hiện trên màn: không ghi đĩa, không gửi đi.
+// Không bao giờ có số sê-ri hay mã định danh máy; không đọc chúng ở bất kỳ nơi nào (lint C9).
+#pragma once
+#include "sampajanna/reading.h"
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace sj {
+
+enum class DiskKind : uint8_t { Unknown, Ssd, Hdd };
+struct DiskInfo { std::string id; Reading<std::string> model; Reading<DiskKind> kind; Reading<uint64_t> totalBytes; bool isSystem = false; };
+struct GpuInfo { Reading<std::string> name; };
+
+struct StaticInfo {
+    Reading<std::string> cpuName;
+    Reading<int> physicalCores, logicalCores;
+    Reading<uint64_t> ramTotal;
+    std::vector<DiskInfo> disks;      // chưa đọc ở S10 (để S15 cùng trang Máy)
+    std::vector<GpuInfo> gpus;        // như trên
+    std::string osName, osVersion;    // chữ tên hệ điều hành, không phải số đo
+    std::string arch;                 // "x64" | "arm64" | "x86"
+    std::string machineModel;         // tên kiểu máy (hw.model, SystemProductName); không phải số sê-ri
+    bool hasBattery = false;          // Sampler điền từ mẫu đầu tiên
+};
+
+} // namespace sj

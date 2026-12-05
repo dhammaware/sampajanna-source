@@ -26,6 +26,8 @@
 #include <algorithm>
 #include <ctime>
 #include <map>
+#include <string>
+#include <vector>
 
 namespace sj {
 namespace {
@@ -124,9 +126,50 @@ public:
         finalizeSnapshot(s);
         return s;
     }
-    std::string osName() override { return "Windows"; }
+    StaticInfo readStatic() override {
+        StaticInfo i;
+        i.osName = "Windows";
+        // Phiên bản thật (không bị manifest che): RtlGetVersion trong ntdll.
+        typedef LONG(WINAPI * RtlGetVersionFn)(OSVERSIONINFOW*);
+        if (HMODULE nt = GetModuleHandleW(L"ntdll.dll")) {
+            if (auto fn = reinterpret_cast<RtlGetVersionFn>(reinterpret_cast<void*>(GetProcAddress(nt, "RtlGetVersion")))) {
+                OSVERSIONINFOW v{}; v.dwOSVersionInfoSize = sizeof v;
+                if (fn(&v) == 0) i.osVersion = std::to_string(v.dwMajorVersion) + "." + std::to_string(v.dwMinorVersion) + "." + std::to_string(v.dwBuildNumber);
+            }
+        }
+        SYSTEM_INFO si{}; GetNativeSystemInfo(&si);
+        i.arch = si.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_ARM64 ? "arm64" : si.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_AMD64 ? "x64" : "x86";
+        i.machineModel = regStr(L"HARDWARE\\DESCRIPTION\\System\\BIOS", L"SystemProductName");   // tên kiểu máy, không đọc số sê-ri
+        const std::string cpu = regStr(L"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", L"ProcessorNameString");
+        if (!cpu.empty()) i.cpuName = Reading<std::string>::measured(cpu, Source::SysInfo);
+        else i.cpuName = Reading<std::string>::absent(Reason::ReadFailed);
+        if (si.dwNumberOfProcessors > 0) i.logicalCores = Reading<int>::measured(int(si.dwNumberOfProcessors), Source::SysInfo);
+        DWORD len = 0;
+        GetLogicalProcessorInformationEx(RelationProcessorCore, nullptr, &len);
+        if (len > 0) {
+            std::vector<char> buf(len);
+            if (GetLogicalProcessorInformationEx(RelationProcessorCore, reinterpret_cast<PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX>(buf.data()), &len)) {
+                int n = 0;
+                for (DWORD off = 0; off < len;) {
+                    auto* p = reinterpret_cast<PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX>(buf.data() + off);
+                    if (p->Size == 0) break;
+                    if (p->Relationship == RelationProcessorCore) ++n;
+                    off += p->Size;
+                }
+                if (n > 0) i.physicalCores = Reading<int>::measured(n, Source::SysInfo);
+            }
+        }
+        MEMORYSTATUSEX ms{}; ms.dwLength = sizeof ms;
+        if (GlobalMemoryStatusEx(&ms)) i.ramTotal = Reading<uint64_t>::measured(uint64_t(ms.ullTotalPhys), Source::SysInfo);
+        return i;
+    }
 
 private:
+    static std::string regStr(const wchar_t* key, const wchar_t* name) {
+        wchar_t buf[256] = {0}; DWORD n = sizeof buf - sizeof(wchar_t);
+        if (RegGetValueW(HKEY_LOCAL_MACHINE, key, name, RRF_RT_REG_SZ, nullptr, buf, &n) != ERROR_SUCCESS) return {};
+        return narrow(buf);
+    }
     // Số do dịch vụ sj_sensor đặt vào vùng nhớ chung (chỉ đọc). Không có dịch vụ hay số cũ hơn 10 giây: bỏ qua.
     void readSensor(Thermal& t) {
         if (!shm_) {

@@ -36,6 +36,10 @@ ky_vong "C8 replace trực tiếp" C8 core/a.cpp 'fsx::replace(a, b);'
 ky_vong "C8 writeAtomic được" "" core/a.cpp 'fsx::writeAtomic(p, d);'
 ky_vong "C6 tiếng Việt trong core" C6 core/a.cpp 'const char* s = "Máy đang nóng";'
 ky_vong "C6 tiếng Việt trong chú thích được" "" core/a.cpp '// Máy đang nóng'
+ky_vong "C9 số sê-ri macOS" C9 platform/a.cpp 'CFSTR("IOPlatformSerialNumber");'
+ky_vong "C9 số sê-ri Windows" C9 platform/a.cpp 'const char* q = "SELECT SerialNumber FROM Win32_BIOS";'
+ky_vong "C9 tên máy" C9 app/a.cpp 'gethostname(buf, 64);'
+ky_vong "C9 chú thích được" "" platform/a.cpp '// không đọc IOPlatformSerialNumber'
 ky_vong "C7 QSettings" C7 app/a.cpp 'QSettings s;'
 # ngoại lệ có hiệu lực
 printf 'C7 app/a.cpp # thử\n' > "$T/tools/ci/lint-ngoai-le.txt"

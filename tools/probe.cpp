@@ -39,7 +39,8 @@ int main(int argc, char** argv) {
         if (i > 0) top.add(s.unixTime, s.procs, hot);
         if (i < 4) std::this_thread::sleep_for(std::chrono::seconds(2));
     }
-    std::printf("%s %s\n", r->osName().c_str(), r->machineModel().c_str());
+    const StaticInfo si = r->readStatic();
+    std::printf("%s %s %s %s\n", si.osName.c_str(), si.osVersion.c_str(), si.arch.c_str(), si.machineModel.c_str());
     std::printf("Pin (%s):\n", sourceLabel(s.battery.percent.source));
     opt("Mức sạc", s.battery.percent, "%");
     opt("Sức chứa thiết kế", s.battery.designWh, "Wh");

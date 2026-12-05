@@ -97,14 +97,38 @@ public:
         finalizeSnapshot(s);
         return s;
     }
-    std::string osName() override { return "macOS"; }
-    std::string machineModel() override {
-        char buf[128] = {0}; size_t n = sizeof buf;
-        if (sysctlbyname("hw.model", buf, &n, nullptr, 0) == 0) return buf;
-        return {};
+    StaticInfo readStatic() override {
+        StaticInfo i;
+        i.osName = "macOS";
+        i.osVersion = sysStr("kern.osproductversion");
+        i.machineModel = sysStr("hw.model");   // tên kiểu máy, không phải số sê-ri
+        const std::string cpu = sysStr("machdep.cpu.brand_string");
+        if (!cpu.empty()) i.cpuName = Reading<std::string>::measured(cpu, Source::SysInfo);
+        else i.cpuName = Reading<std::string>::absent(Reason::NotSupportedHere);   // Apple silicon cũ có thể không có chuỗi này
+        const int phys = sysInt("hw.physicalcpu"), logi = sysInt("hw.logicalcpu");
+        if (phys > 0) i.physicalCores = Reading<int>::measured(phys, Source::SysInfo);
+        if (logi > 0) i.logicalCores = Reading<int>::measured(logi, Source::SysInfo);
+        uint64_t mem = 0; size_t n = sizeof mem;
+        if (sysctlbyname("hw.memsize", &mem, &n, nullptr, 0) == 0 && mem > 0) i.ramTotal = Reading<uint64_t>::measured(mem, Source::SysInfo);
+#if defined(__aarch64__)
+        i.arch = "arm64";
+#else
+        i.arch = "x64";
+#endif
+        return i;
     }
 
 private:
+    static std::string sysStr(const char* name) {
+        char buf[256] = {0}; size_t n = sizeof buf;
+        if (sysctlbyname(name, buf, &n, nullptr, 0) == 0) return buf;
+        return {};
+    }
+    static int sysInt(const char* name) {
+        int v = 0; size_t n = sizeof v;
+        if (sysctlbyname(name, &v, &n, nullptr, 0) == 0) return v;
+        return 0;
+    }
     void readLoad(Load& l) {
         host_cpu_load_info_data_t c{};
         mach_msg_type_number_t cnt = HOST_CPU_LOAD_INFO_COUNT;
