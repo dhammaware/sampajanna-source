@@ -38,6 +38,11 @@ struct FakeReader : Reader {
         if (hot > 0) s.thermal.cpuC = Reading<double>::measured(hot, Source::CpuSensor);
         return s;
     }
+    StaticInfo readStatic() override {
+        StaticInfo i; i.machineModel = "SECRET-MODEL"; i.osName = "TestOS"; i.arch = "x64";
+        i.cpuName = Reading<std::string>::measured("TEST-CPU", Source::SysInfo);
+        return i;
+    }
 };
 
 static std::string tmpdir() {
@@ -230,6 +235,9 @@ static void testSamplerEngine() {
         sleepMs(300);
         auto v = s.latest();
         CHECK(v && v->verdict.level == Level::Nong && v->verdict.code == VerdictCode::CpuHot && v->active.size() == 1);
+        CHECK(v && v->info && v->info->machineModel == "SECRET-MODEL" && v->info->cpuName.v && *v->info->cpuName.v == "TEST-CPU");
+        CHECK(v && v->info && !v->info->hasBattery);                    // FakeReader không có pin; hasBattery lấy từ mẫu đầu
+        CHECK(v && v->info == s.latest()->info);                        // một bản dùng chung giữa các View
         CHECK(notified.load() == 1);                                  // đúng một thông báo cho một cảnh báo
         s.post([] { Command c; c.kind = Command::MarkAlertsSeen; return c; }());
         sleepMs(100);
@@ -241,6 +249,12 @@ static void testSamplerEngine() {
     {   // kênh Hub: cảnh báo nóng đã ra kênh; khoá mới chưa bật nên không có cap
         std::string hubText; fsx::readAll(fsx::join(statusDir1, "sampajanna.json"), hubText);
         CHECK(hubText.find("\"muc\": \"nong\"") != std::string::npos && hubText.find("\"cap\"") == std::string::npos);
+    }
+    {   // StaticInfo chỉ hiện trên màn: không có trong bất kỳ tệp nào Sampler ghi
+        std::string all, t;
+        for (const std::string& f : {alerts, pin, may, fsx::join(statusDir1, "sampajanna.json")}) { t.clear(); fsx::readAll(f, t); all += t; }
+        CHECK(!all.empty());
+        CHECK(all.find("SECRET-MODEL") == std::string::npos && all.find("TEST-CPU") == std::string::npos && all.find("TestOS") == std::string::npos);
     }
     std::string text; fsx::readAll(alerts, text);
     CHECK(text.find("# sj-canh-bao 1") == 0 && text.find(",mo,1,nhiet-cao,nghiem-trong,cpuC=97.0") != std::string::npos && text.find(",doc,1,") != std::string::npos);

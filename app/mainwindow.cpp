@@ -155,13 +155,12 @@ QIcon MainWindow::appIcon() {
     return icon;
 }
 
-MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), info_(makeReader()), history_(History::defaultPath()) {
+MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), history_(History::defaultPath()) {
     QSettings st;
     const QString l = st.value("lang").toString();
     setLang(l == "vi" ? Lang::Vi : l == "en" ? Lang::En : systemLang());
     themeMode_ = ThemeMode(st.value("theme", 0).toInt());
     notify_ = st.value("notify", true).toBool();
-    machineText_ = QString::fromStdString(info_->machineModel() + "\n" + info_->osName()).trimmed();
 
     setWindowTitle(QString::fromUtf8("Sampajañña"));
     setWindowIcon(appIcon());
@@ -348,7 +347,9 @@ QWidget* MainWindow::pageConfig() {
 
     QVBoxLayout* m;
     v->addWidget(box(T("cfg.machine"), &m));
-    m->addWidget(label(machineText_.isEmpty() ? T("na") : machineText_));
+    machineLbl_ = label(machineText());
+    machineLbl_->setWordWrap(true);
+    m->addWidget(machineLbl_);
     m->addWidget(label(T("cfg.privacy"), "sub"));
     v->addStretch();
     return scrollWrap(w);
@@ -401,12 +402,32 @@ void MainWindow::onView() {
     auto v = service_->view();
     if (!v) return;
     view_ = v;
+    if (machineLbl_ && v->info) machineLbl_->setText(machineText());
     snap_ = v->snap;
     verdict_ = v->verdict;
     haveSnap_ = true;
     stale_ = false;
     for (const auto& p : snap_.procs) if (p.gpuPercent > 0) { gpuSeen_ = true; break; }
     if (isVisible()) refresh();
+}
+
+// Thông tin máy từ View.info (đọc một lần ở luồng Sampler). Không có số sê-ri.
+QString MainWindow::machineText() const {
+    if (!view_ || !view_->info) return T("na");
+    const StaticInfo& i = *view_->info;
+    QStringList lines;
+    if (!i.machineModel.empty()) lines << QString::fromStdString(i.machineModel);
+    QString os = QString::fromStdString(i.osName);
+    if (!i.osVersion.empty()) os += " " + QString::fromStdString(i.osVersion);
+    if (!i.arch.empty()) os += " (" + QString::fromStdString(i.arch) + ")";
+    if (!os.trimmed().isEmpty()) lines << os.trimmed();
+    if (i.cpuName.v) {
+        QString c = QString::fromStdString(*i.cpuName.v);
+        if (i.physicalCores.v && i.logicalCores.v) c += "  " + T("info.cores").arg(*i.physicalCores.v).arg(*i.logicalCores.v);
+        lines << c;
+    }
+    if (i.ramTotal.v) lines << T("info.ram").arg(double(*i.ramTotal.v) / (1024.0 * 1024.0 * 1024.0), 0, 'f', 1);
+    return lines.isEmpty() ? T("na") : lines.join("\n");
 }
 
 // Thông báo do Engine đã lọc (giờ yên tĩnh, chống lặp, bật/tắt). Có Hub thì Hub báo qua kênh trạng thái.

@@ -5,6 +5,7 @@
 // Giao diện đọc số liệu của từng hệ. Mỗi hệ một tệp trong platform/<hệ>/.
 // Chỉ dùng quyền người dùng thường; riêng nhiệt độ CPU trên Windows cần PawnIO (tuỳ chọn khi cài).
 #pragma once
+#include "sampajanna/static_info.h"
 #include "sampajanna/types.h"
 #include <memory>
 
@@ -14,8 +15,8 @@ class Reader {
 public:
     virtual ~Reader() = default;
     virtual Snapshot read() = 0;   // gọi định kỳ: 2 giây khi cửa sổ mở, 30 giây khi chạy nền
-    virtual std::string machineModel() { return {}; }
-    virtual std::string osName() { return {}; }
+    // Gọi một lần, ngay sau khi dựng, cùng luồng với read(). Mặc định trả rỗng, mọi số "chưa đọc".
+    virtual StaticInfo readStatic() { return StaticInfo(); }
 };
 
 std::unique_ptr<Reader> makeReader(); // dựng theo hệ đang chạy

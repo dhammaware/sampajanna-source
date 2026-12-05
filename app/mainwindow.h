@@ -48,6 +48,7 @@ private:
     void applyTheme();
     void onView();
     Config currentConfig() const;
+    QString machineText() const;
     void onNotify(int kind, int severity, const QString& evidence, bool isSummary);
     void checkStale();
     void refresh();
@@ -60,7 +61,6 @@ private:
     QWidget* pageConfig();
     QWidget* pageReminders();
 
-    std::unique_ptr<Reader> info_;   // chỉ để hỏi tên máy và hệ điều hành một lần; số đo do Sampler đọc
     Service* service_ = nullptr;
     bool stale_ = false;
     History history_;
@@ -71,7 +71,7 @@ private:
     bool gpuSeen_ = false;   // máy có báo GPU theo ứng dụng không (Windows 10+, macOS chip Apple)
     ThemeMode themeMode_ = ThemeMode::Auto;
     bool notify_ = true;
-    QString machineText_;
+    QLabel* machineLbl_ = nullptr;
 
     QTimer* staleTimer_ = nullptr;
     QSystemTrayIcon* tray_ = nullptr;

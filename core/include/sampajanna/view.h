@@ -9,8 +9,10 @@
 #include "sampajanna/calibration.h"
 #include "sampajanna/datahealth.h"
 #include "sampajanna/health.h"
+#include "sampajanna/static_info.h"
 #include "sampajanna/top.h"
 #include "sampajanna/types.h"
+#include <memory>
 #include <vector>
 #include <cstdint>
 
@@ -34,6 +36,7 @@ struct View {
     std::vector<AppLoad> top5, top30;
     std::vector<Alert> active, recent;
     CalState cal;
+    std::shared_ptr<const StaticInfo> info;   // đọc một lần; có từ View đầu tiên nếu Reader dựng được
     bool drift = false, calibrationSuggested = false;
 };
 

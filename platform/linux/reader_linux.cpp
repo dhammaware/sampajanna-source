@@ -40,7 +40,16 @@ public:
         finalizeSnapshot(s);
         return s;
     }
-    std::string osName() override { return "Linux"; }
+    // Linux chỉ để kiểm lõi (đặc tả 01 CG-1.5): trả tên hệ, các số khác ghi "không hỗ trợ ở đây".
+    StaticInfo readStatic() override {
+        StaticInfo i;
+        i.osName = "Linux";
+        i.cpuName = Reading<std::string>::absent(Reason::NotSupportedHere);
+        i.physicalCores = Reading<int>::absent(Reason::NotSupportedHere);
+        i.logicalCores = Reading<int>::absent(Reason::NotSupportedHere);
+        i.ramTotal = Reading<uint64_t>::absent(Reason::NotSupportedHere);
+        return i;
+    }
 
 private:
     void readBattery(Battery& b) {
