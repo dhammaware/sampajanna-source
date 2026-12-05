@@ -106,9 +106,7 @@ bool writeStatusIfChanged(const std::string& dir, const Verdict& v, int64_t t) {
     const std::string key = std::string("\"muc\": \"") + levelCode(v.level) + "\", \"loi\": \"" + jsonEscape(v.sentence) + "\"";
     std::string old;
     if (fsx::readAll(p, old) && old.find(key) != std::string::npos) return false;
-    const std::string tmp = p + ".tmp";
-    if (!fsx::writeAll(tmp, statusJson(v, t))) return false;
-    return fsx::replace(tmp, p);   // thay tệp một lần để Hub không đọc phải tệp dở
+    return fsx::writeAtomic(p, statusJson(v, t), 0644);   // thay tệp một lần để Hub không đọc phải tệp dở
 }
 
 } // namespace sj
