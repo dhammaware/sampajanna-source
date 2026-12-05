@@ -64,6 +64,15 @@ const QHash<QString, Pair>& table() {
         {"tip.range", {"Dùng hằng ngày trong khoảng 20–80%; tránh để máy nóng trên chăn, nệm.", "Day to day, stay between 20–80%; keep the computer off blankets and cushions."}},
         {"tip.cal", {"Hiệu chuẩn chỉ khi số % lệch, tối đa 3 tháng một lần; xả cạn thường xuyên làm pin mau chai.", "Calibrate only when the % is off, at most every 3 months; frequent deep discharges wear the battery."}},
         {"open.power", {"Mở cài đặt pin", "Open battery settings"}},
+        {"tip.open", {"Xem hướng dẫn", "Show help"}},
+        {"tip.lang.title", {"Ngôn ngữ", "Language"}},
+        {"tip.lang.body", {"Đổi chữ trong ứng dụng giữa tiếng Việt và tiếng Anh. Có hiệu lực ngay, không cần khởi động lại.", "Switches the app text between Vietnamese and English. Takes effect immediately; no restart needed."}},
+        {"tip.theme.title", {"Giao diện", "Appearance"}},
+        {"tip.theme.body", {"Chọn nền sáng, nền tối, hoặc theo hệ điều hành. Chỉ đổi màu, không đổi số liệu.", "Choose a light or dark look, or follow the system. Only changes colours, never the readings."}},
+        {"tip.notify.title", {"Thông báo", "Notifications"}},
+        {"tip.notify.body", {"Bật thì ứng dụng báo khi máy nóng hoặc cần xem. Tắt thì không có thông báo nào; cảnh báo vẫn được ghi ở trang Nhắc việc.", "When on, the app tells you when the computer is hot or needs a look. When off, no notices appear; alerts are still recorded on the Reminders page."}},
+        {"tip.clear.title", {"Xoá lịch sử pin", "Delete battery history"}},
+        {"tip.clear.body", {"Xoá các điểm sức khoẻ pin đã ghi trên máy này. Không hoàn lại được; số đo mới sẽ ghi lại từ đầu.", "Removes the battery-health points saved on this computer. This cannot be undone; new readings start a fresh history."}},
         {"cfg.lang", {"Ngôn ngữ", "Language"}},
         {"cfg.theme", {"Giao diện", "Appearance"}},
         {"cfg.auto", {"Tự động (theo hệ điều hành)", "Automatic (follow system)"}},
@@ -108,6 +117,21 @@ QString T(const char* key) {
     auto it = table().constFind(QString::fromLatin1(key));
     if (it == table().constEnd()) return QString::fromLatin1(key);
     return QString::fromUtf8(g_lang == Lang::Vi ? it->vi : it->en);
+}
+
+bool hasKey(const char* key) { return table().constFind(QString::fromLatin1(key)) != table().constEnd(); }
+
+std::vector<QString> keysWithPrefix(const char* prefix) {
+    std::vector<QString> out;
+    const QString p = QString::fromLatin1(prefix);
+    for (auto it = table().constBegin(); it != table().constEnd(); ++it) if (it.key().startsWith(p)) out.push_back(it.key());
+    return out;
+}
+
+QString tFor(const char* key, Lang l) {
+    auto it = table().constFind(QString::fromLatin1(key));
+    if (it == table().constEnd()) return QString();
+    return QString::fromUtf8(l == Lang::Vi ? it->vi : it->en);
 }
 
 QString num(double v, int d) {

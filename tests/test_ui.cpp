@@ -1,0 +1,113 @@
+// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Thử giao diện (offscreen): I-2 (khoá (i) đủ hai ngôn ngữ), I-5 (InfoButton), phần quét của I-1 trên trang thử.
+#include "../app/i18n.h"
+#include "../app/infobutton.h"
+#include <QApplication>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QEventLoop>
+#include <QKeyEvent>
+#include <QPushButton>
+#include <QTabBar>
+#include <QTimer>
+#include <QVBoxLayout>
+#include <cstdio>
+
+using namespace sj;
+
+static int fails = 0, total = 0;
+#define CHECK(c) do { ++total; if (!(c)) { ++fails; std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); } } while (0)
+
+static void wait(int ms) { QEventLoop l; QTimer::singleShot(ms, &l, &QEventLoop::quit); l.exec(); }
+static void key(QWidget* w, int k) {
+    QKeyEvent p(QEvent::KeyPress, k, Qt::NoModifier), r(QEvent::KeyRelease, k, Qt::NoModifier);
+    QApplication::sendEvent(w, &p); QApplication::sendEvent(w, &r);
+}
+
+// I-2: mỗi khoá tip có đủ title và body, cả hai ngôn ngữ, không rỗng
+static void testKeys() {
+    const auto titles = keysWithPrefix("tip.");
+    int pairs = 0;
+    for (const QString& k : titles) {
+        if (!k.endsWith(".title")) continue;
+        ++pairs;
+        const QString base = k.left(k.size() - 6);
+        const QByteArray t = (base + ".title").toLatin1(), b = (base + ".body").toLatin1();
+        CHECK(hasKey(t.constData()) && hasKey(b.constData()));
+        for (Lang l : {Lang::Vi, Lang::En}) { CHECK(!tFor(t.constData(), l).trimmed().isEmpty()); CHECK(!tFor(b.constData(), l).trimmed().isEmpty()); }
+    }
+    CHECK(pairs >= 4);
+    for (const QString& k : titles) {      // mỗi .body có .title đi kèm (không khoá mồ côi một nửa)
+        if (!k.endsWith(".body")) continue;
+        CHECK(hasKey((k.left(k.size() - 5) + ".title").toLatin1().constData()));
+    }
+    CHECK(hasKey("tip.open") && !tFor("tip.open", Lang::En).isEmpty());
+}
+
+// I-5: InfoButton
+static void testInfoButton() {
+    setLang(Lang::Vi);
+    QWidget page; auto* v = new QVBoxLayout(&page);
+    auto* combo = new QComboBox; combo->addItems({"a", "b"});
+    auto* chk = new QCheckBox("x");
+    auto* bare = new QPushButton("khong co i");
+    auto* closeBtn = new QPushButton("dong");
+    v->addWidget(withInfo(combo, "lang")); v->addWidget(withInfo(chk, "notify")); v->addWidget(bare); v->addWidget(closeBtn);
+    TipRegistry::exempt(closeBtn, "nut dong cua so: ten da noi ro viec");
+    page.show();
+    InfoButton* ib = page.findChildren<InfoButton*>().first();
+    CHECK(ib && ib->focusPolicy() == Qt::StrongFocus && (ib->focusPolicy() & Qt::TabFocus));
+    CHECK(!ib->accessibleName().isEmpty());
+
+    // I-1 (phần quét): chỉ nút trần là thiếu (i); ô có (i) và ô được miễn thì không
+    const auto missing = TipRegistry::interactiveWithoutTip(&page);
+    CHECK(missing.size() == 1 && missing[0] == bare);
+    CHECK(TipRegistry::exemptions().size() == 1 && !TipRegistry::exemptions()[0].reason.isEmpty());
+
+    // rê chuột 250 ms thì hiện, rời thì tắt
+    QEvent enter(QEvent::Enter), leave(QEvent::Leave);
+    QApplication::sendEvent(ib, &enter);
+    wait(80); CHECK(!ib->bubbleVisible());
+    wait(300); CHECK(ib->bubbleVisible() && !ib->pinned());
+    CHECK(ib->bubbleText().contains(tFor("tip.lang.title", Lang::Vi)) && ib->bubbleText().contains(tFor("tip.lang.body", Lang::Vi)));
+    QApplication::sendEvent(ib, &leave);
+    CHECK(!ib->bubbleVisible());
+
+    // bấm ghim; rời chuột vẫn còn; Esc đóng
+    ib->click();
+    CHECK(ib->bubbleVisible() && ib->pinned());
+    QApplication::sendEvent(ib, &leave);
+    CHECK(ib->bubbleVisible());
+    key(ib, Qt::Key_Escape);
+    CHECK(!ib->bubbleVisible() && !ib->pinned());
+
+    // bàn phím: Space ghim, Enter không bắt buộc; Esc đóng
+    ib->setFocus();
+    key(ib, Qt::Key_Space);
+    CHECK(ib->bubbleVisible() && ib->pinned());
+    key(ib, Qt::Key_Escape);
+    CHECK(!ib->bubbleVisible());
+
+    // chữ hiển thị là PlainText: chuỗi có thẻ HTML hiện nguyên chữ
+    CHECK(ib->bubbleTextFormat() == Qt::PlainText);
+    ib->openBubble(true);
+    CHECK(ib->bubbleTextFormat() == Qt::PlainText);
+    ib->closeBubble();
+
+    // đổi ngôn ngữ: lần mở sau theo ngôn ngữ mới
+    setLang(Lang::En);
+    ib->openBubble(true);
+    CHECK(ib->bubbleText().contains(tFor("tip.lang.body", Lang::En)) && !ib->bubbleText().contains(tFor("tip.lang.body", Lang::Vi)));
+    ib->closeBubble();
+    setLang(Lang::Vi);
+}
+
+int main(int argc, char** argv) {
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+    QApplication app(argc, argv);
+    testKeys(); testInfoButton();
+    std::printf("%d/%d dat\n", total - fails, total);
+    return fails ? 1 : 0;
+}

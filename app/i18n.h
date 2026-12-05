@@ -7,6 +7,7 @@
 #pragma once
 #include "sampajanna/health.h"
 #include <QString>
+#include <vector>
 
 namespace sj {
 
@@ -14,6 +15,9 @@ void setLang(Lang l);
 Lang lang();
 Lang systemLang();
 QString T(const char* key);           // câu theo ngôn ngữ đang chọn
+bool hasKey(const char* key);               // khoá có trong bảng không (cho thử I-2)
+std::vector<QString> keysWithPrefix(const char* prefix);   // cho thử I-2
+QString tFor(const char* key, Lang l);        // câu theo ngôn ngữ chỉ định
 QString num(double v, int decimals);  // số theo ngôn ngữ: 87,0 (Việt) / 87.0 (Anh)
 
 } // namespace sj
