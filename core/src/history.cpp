@@ -75,7 +75,7 @@ bool History::addDay(const std::string& date, const Battery& b, int keepDays) {
         if (p.cycles >= 0) out << p.cycles;
         out << '\n';
     }
-    return fsx::writeAll(path_, out.str());
+    return fsx::writeAtomic(path_, out.str());
 }
 
 void History::clear() { fsx::removeFile(path_); }

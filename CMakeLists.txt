@@ -49,6 +49,23 @@ if(MSVC)
 endif()
 add_test(NAME core COMMAND sj_tests)
 
+# Thử ghi tệp an toàn (S2): biên dịch riêng fsutil.cpp với SJ_TESTING để có móc thử lỗi.
+# Bản phát hành (sj_core) không có móc này.
+add_library(sj_fsx_t STATIC core/src/fsutil.cpp)
+target_include_directories(sj_fsx_t PUBLIC core/include)
+target_compile_definitions(sj_fsx_t PUBLIC SJ_TESTING)
+add_executable(sj_fsx_tests tests/test_fsx.cpp)
+target_link_libraries(sj_fsx_tests PRIVATE sj_fsx_t)
+if(MSVC)
+  target_compile_definitions(sj_fsx_t PRIVATE _CRT_SECURE_NO_WARNINGS)
+  target_compile_options(sj_fsx_t PRIVATE /W4 /utf-8)
+  target_compile_options(sj_fsx_tests PRIVATE /W4 /utf-8)
+else()
+  target_compile_options(sj_fsx_t PRIVATE -Wall -Wextra)
+  target_compile_options(sj_fsx_tests PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME fsx COMMAND sj_fsx_tests)
+
 # Công cụ dòng lệnh để thử trên máy thật: in số liệu và Top 5.
 add_executable(sj_probe tools/probe.cpp)
 target_link_libraries(sj_probe PRIVATE sj_reader)

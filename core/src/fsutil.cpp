@@ -4,17 +4,33 @@
 #include "sampajanna/fsutil.h"
 #include <cstdio>
 #include <cstdlib>
+#include <ctime>
+#include <cerrno>
 #if defined(_WIN32)
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
 #else
+#include <dirent.h>
+#include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
 
 namespace sj::fsx {
+
+#ifdef SJ_TESTING
+static FaultHook g_hook = nullptr;
+void setFaultHook(FaultHook h) { g_hook = h; }
+// Hook trả true: giả vờ mất điện tại điểm này, thao tác dừng ngay.
+#define SJ_CRASH(point) do { if (g_hook && g_hook(point)) return false; } while (0)
+// Như SJ_CRASH nhưng đóng tay cầm đang mở trước khi dừng (để tệp tạm không bị khoá).
+#define SJ_CRASH_CLOSE(point, closeStmt) do { if (g_hook && g_hook(point)) { closeStmt; return false; } } while (0)
+#else
+#define SJ_CRASH(point) do { } while (0)
+#define SJ_CRASH_CLOSE(point, closeStmt) do { } while (0)
+#endif
 
 #if defined(_WIN32)
 static std::wstring W(const std::string& s) {
@@ -121,6 +137,170 @@ bool removeDir(const std::string& d) {
     return rmdir(d.c_str()) == 0 || !exists(d);
 #endif
 }
+
+// ---- Ghi tệp an toàn --------------------------------------------------------------------------
+
+#if defined(_WIN32)
+bool writeAtomic(const std::string& path, const std::string& data, int /*mode*/) {
+    const std::string tmp = path + ".tmp";
+    const std::wstring wt = W(tmp);
+    HANDLE h = CreateFileW(wt.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    SJ_CRASH_CLOSE("after_create", CloseHandle(h));
+    size_t off = 0;
+    bool ok = true;
+    while (ok && off < data.size()) {
+        const DWORD chunk = DWORD(data.size() - off > 1u << 20 ? 1u << 20 : data.size() - off);
+        DWORD wrote = 0;
+        ok = WriteFile(h, data.data() + off, chunk, &wrote, nullptr) && wrote > 0;
+        off += wrote;
+    }
+    if (ok) { SJ_CRASH_CLOSE("after_write", CloseHandle(h)); }
+    ok = ok && FlushFileBuffers(h);
+    CloseHandle(h);
+    if (!ok) { DeleteFileW(wt.c_str()); return false; }
+    SJ_CRASH("after_flush");
+    SJ_CRASH("before_rename");
+    if (!MoveFileExW(wt.c_str(), W(path).c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        DeleteFileW(wt.c_str());
+        return false;
+    }
+    SJ_CRASH("after_rename");
+    return true;
+}
+
+bool appendLine(const std::string& path, const std::string& line, bool durable) {
+    // FILE_APPEND_DATA không kèm FILE_WRITE_DATA: mọi lần ghi đều rơi vào cuối tệp.
+    HANDLE h = CreateFileW(W(path).c_str(), GENERIC_READ | (FILE_GENERIC_WRITE & ~DWORD(FILE_WRITE_DATA)),
+                           FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    std::string buf;
+    LARGE_INTEGER size{};
+    if (GetFileSizeEx(h, &size) && size.QuadPart > 0) {
+        LARGE_INTEGER pos; pos.QuadPart = size.QuadPart - 1;
+        char last = '\n'; DWORD got = 0;
+        if (SetFilePointerEx(h, pos, nullptr, FILE_BEGIN) && ReadFile(h, &last, 1, &got, nullptr) && got == 1 && last != '\n')
+            buf = "\n";
+    }
+    std::string body = line;
+    if (body.empty() || body.back() != '\n') body += '\n';
+#ifdef SJ_TESTING
+    if (g_hook && g_hook("append_half")) {
+        const std::string half = buf + body.substr(0, body.size() / 2);
+        DWORD wrote = 0; WriteFile(h, half.data(), DWORD(half.size()), &wrote, nullptr);
+        CloseHandle(h);
+        return false;
+    }
+#endif
+    buf += body;
+    DWORD wrote = 0;
+    bool ok = WriteFile(h, buf.data(), DWORD(buf.size()), &wrote, nullptr) && wrote == buf.size();
+    if (ok && durable) ok = FlushFileBuffers(h) != 0;
+    CloseHandle(h);
+    return ok;
+}
+
+int cleanStaleTmp(const std::string& dir, int olderThanSeconds) {
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW(W(join(dir, "*.tmp")).c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    FILETIME nowFt; GetSystemTimeAsFileTime(&nowFt);
+    ULARGE_INTEGER now; now.LowPart = nowFt.dwLowDateTime; now.HighPart = nowFt.dwHighDateTime;
+    int removed = 0;
+    do {
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+        ULARGE_INTEGER mt; mt.LowPart = fd.ftLastWriteTime.dwLowDateTime; mt.HighPart = fd.ftLastWriteTime.dwHighDateTime;
+        const unsigned long long ageSec = now.QuadPart > mt.QuadPart ? (now.QuadPart - mt.QuadPart) / 10000000ULL : 0;
+        if (ageSec >= (unsigned long long)olderThanSeconds && DeleteFileW(W(join(dir, U(fd.cFileName))).c_str())) ++removed;
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+    return removed;
+}
+#else
+static void syncFd(int fd) {
+#if defined(__APPLE__)
+    if (fcntl(fd, F_FULLFSYNC) == 0) return;   // macOS: fsync thường không đẩy hẳn xuống đĩa
+#endif
+    fsync(fd);
+}
+
+static bool writeFully(int fd, const char* p, size_t n) {
+    while (n > 0) {
+        const ssize_t w = ::write(fd, p, n);
+        if (w < 0) { if (errno == EINTR) continue; return false; }
+        p += w; n -= size_t(w);
+    }
+    return true;
+}
+
+static void syncDirOf(const std::string& path) {
+    std::string d = parent(path);
+    if (d.empty()) d = ".";
+    const int fd = open(d.c_str(), O_RDONLY | O_CLOEXEC);
+    if (fd >= 0) { fsync(fd); close(fd); }
+}
+
+bool writeAtomic(const std::string& path, const std::string& data, int mode) {
+    const std::string tmp = path + ".tmp";
+    const int fd = open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, mode_t(mode));
+    if (fd < 0) return false;
+    SJ_CRASH_CLOSE("after_create", close(fd));
+    bool ok = writeFully(fd, data.data(), data.size());
+    if (ok) { SJ_CRASH_CLOSE("after_write", close(fd)); }
+    if (ok) syncFd(fd);
+    ok = (close(fd) == 0) && ok;
+    if (!ok) { unlink(tmp.c_str()); return false; }
+    SJ_CRASH("after_flush");
+    SJ_CRASH("before_rename");
+    if (std::rename(tmp.c_str(), path.c_str()) != 0) { unlink(tmp.c_str()); return false; }
+    SJ_CRASH("after_rename");
+    syncDirOf(path);
+    return true;
+}
+
+bool appendLine(const std::string& path, const std::string& line, bool durable) {
+    const int fd = open(path.c_str(), O_RDWR | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
+    if (fd < 0) return false;
+    std::string buf;
+    struct stat st;
+    if (fstat(fd, &st) == 0 && st.st_size > 0) {
+        char last = '\n';
+        if (pread(fd, &last, 1, st.st_size - 1) == 1 && last != '\n') buf = "\n";
+    }
+    std::string body = line;
+    if (body.empty() || body.back() != '\n') body += '\n';
+#ifdef SJ_TESTING
+    if (g_hook && g_hook("append_half")) {
+        const std::string half = buf + body.substr(0, body.size() / 2);
+        writeFully(fd, half.data(), half.size());
+        close(fd);
+        return false;
+    }
+#endif
+    buf += body;
+    bool ok = writeFully(fd, buf.data(), buf.size());
+    if (ok && durable) syncFd(fd);
+    ok = (close(fd) == 0) && ok;
+    return ok;
+}
+
+int cleanStaleTmp(const std::string& dir, int olderThanSeconds) {
+    DIR* d = opendir(dir.c_str());
+    if (!d) return 0;
+    const time_t now = std::time(nullptr);
+    int removed = 0;
+    while (const dirent* e = readdir(d)) {
+        const std::string name = e->d_name;
+        if (name.size() < 5 || name.compare(name.size() - 4, 4, ".tmp") != 0) continue;
+        const std::string full = join(dir, name);
+        struct stat st;
+        if (stat(full.c_str(), &st) != 0 || !S_ISREG(st.st_mode)) continue;
+        if (now - st.st_mtime >= olderThanSeconds && unlink(full.c_str()) == 0) ++removed;
+    }
+    closedir(d);
+    return removed;
+}
+#endif
 
 std::string tempDir() {
 #if defined(_WIN32)

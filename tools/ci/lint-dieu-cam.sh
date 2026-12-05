@@ -51,6 +51,8 @@ quy_tac C2 "QNetworkAccessManager, QSsl hoặc openssl bị cấm (quyết đị
   'QNetworkAccessManager|QSsl|[Oo]pen[Ss][Ss][Ll]' "${TEP_MA[@]}"
 quy_tac C3 "exit(, abort(, assert( trong core/ (lõi trả mã lỗi, không tự thoát)" \
   '(^|[^A-Za-z0-9_:])(exit|abort|assert)[[:space:]]*\(' "${TEP_CORE[@]}"
+quy_tac C8 "fsx::writeAll hay fsx::replace gọi trực tiếp (dùng fsx::writeAtomic: ghi tạm, đẩy xuống đĩa, thay một lần)" \
+  'fsx::(writeAll|replace)[[:space:]]*\(' "${TEP_MA[@]}"
 quy_tac C6 "ký tự ngoài ASCII trong core/ ngoài chú thích (lõi chỉ trả mã; chữ nằm ở app/i18n)" \
   '[^ -~[:space:]]' "${TEP_CORE[@]}"
 quy_tac C7 "QSettings ngoài mô-đun di cư (nếu có lý do thì ghi vào lint-ngoai-le.txt)" \
