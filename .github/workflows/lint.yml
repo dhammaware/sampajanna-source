@@ -1,0 +1,29 @@
+# SPDX-FileCopyrightText: 2026 Ujudhammo
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Sampajañña - lint "điều cấm" (tools/ci/lint-dieu-cam.sh). Chạy nhanh, không dựng gì, không giữ khoá.
+name: lint
+
+on:
+  push:
+    branches: [main]
+    paths: ['core/**', 'platform/**', 'app/**', 'tests/**', 'tools/**', 'installer/**', '.github/workflows/lint.yml']
+  pull_request:
+    paths: ['core/**', 'platform/**', 'app/**', 'tests/**', 'tools/**', 'installer/**', '.github/workflows/lint.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dieu-cam:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Thử chính lint (mỗi vi phạm cố ý phải làm lint đỏ)
+        run: bash tools/ci/test-lint.sh
+      - name: Lint mã nguồn
+        run: bash tools/ci/lint-dieu-cam.sh
