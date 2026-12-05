@@ -4,7 +4,6 @@
 # Mỗi ngoại lệ phải có ngày gỡ (bước trong kế hoạch). Thêm ngoại lệ mới cần Sư duyệt.
 
 # Mã cũ có trước lint (05/12/2026). Lõi còn tự dịch câu chữ; đặc tả: lõi chỉ trả mã, chữ ở app/i18n (A3).
-C6 core/src/calibration.cpp    # gỡ ở S3: lõi trả mã, app/i18n dịch
 C6 core/src/health.cpp         # gỡ ở S3: lõi trả mã, app/i18n dịch
 C6 core/src/hub.cpp            # tên và mô tả trong tờ khai Hub; gỡ ở S9 (tờ khai theo kPages)
 

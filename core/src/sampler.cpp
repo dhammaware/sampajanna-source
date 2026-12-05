@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright (C) 2026 Ujudhammo. See LICENSE.
 #include "sampajanna/sampler.h"
+#include "sampajanna/fsutil.h"
+#include "sampajanna/hub.h"
+#include "sampajanna/history.h"
 #include <atomic>
 #include <thread>
 
@@ -15,6 +18,12 @@ struct Sampler::Shared {
     bool done = false;
     int intervalMs = 2000;
     std::atomic<bool> stopped{false};
+    // trạng thái máy móc (may.ini): dùng chung giữa luồng Sampler và markCleanExit()
+    std::mutex stateM;
+    KvFile may{"may", 1};
+    RunInfo run;
+    EngineState st;
+    bool mayReady = false;
 };
 
 Sampler::Sampler(Deps deps, OnView onView) : sh_(std::make_shared<Shared>()), deps_(std::move(deps)), onView_(std::move(onView)) {}
@@ -26,6 +35,29 @@ void Sampler::post(const Command& c) { sh_->box.post(c); }
 std::shared_ptr<const View> Sampler::latest() const { std::lock_guard<std::mutex> lk(sh_->m); return sh_->latest; }
 
 int Sampler::currentIntervalMs() const { std::lock_guard<std::mutex> lk(sh_->m); return sh_->intervalMs; }
+
+namespace {
+
+// Gửi một lần ghi may.ini (đã tuần tự hoá); tệp do bản mới hơn ghi thì không ghi.
+void submitState(Writer* w, const std::string& path, const KvFile& kv, bool urgent) {
+    if (!w || path.empty() || kv.newerThanKnown()) return;
+    Writer::Job j; j.kind = Writer::Job::WriteAtomic; j.path = path; j.data = kv.serialize();
+    j.minIntervalSec = 60; j.urgent = urgent;
+    w->submit(j);
+}
+
+} // namespace
+
+void Sampler::markCleanExit() {
+    if (!deps_.engine || !deps_.clock) return;
+    std::lock_guard<std::mutex> lk(sh_->stateM);
+    if (!sh_->mayReady) return;
+    sh_->run.cleanExit = true;
+    sh_->run.beat = deps_.clock->nowUnix();
+    runTo(sh_->run, sh_->may);
+    stateTo(sh_->st, sh_->may);
+    submitState(deps_.writer, deps_.paths.may, sh_->may, true);
+}
 
 void Sampler::start(const Config& cfg0) {
     if (started_) return;
@@ -43,6 +75,79 @@ void Sampler::start(const Config& cfg0) {
         int consecutiveFails = 0;
         const Clock& clock = *d.clock;
         int64_t nextAt = clock.steadyMs();   // đọc ngay lần đầu
+        int64_t nextTimerAt = clock.steadyMs() + 60000;
+        Snapshot lastSnap;
+        bool haveSnap = false;
+
+        // ---- Engine (tuỳ chọn)
+        std::unique_ptr<Engine> engine;
+        std::shared_ptr<History> hist;
+        bool alertsWritable = true;
+        auto applyEffects = [&](const Effects& e) {
+            if (!engine) return;
+            const int64_t now = clock.nowUnix();
+            for (const auto& l : e.log) if (d.log) d.log->log(l);
+            if (d.writer && !d.paths.alerts.empty() && alertsWritable) {
+                for (const auto& ev : e.alertEvents) {
+                    Writer::Job j; j.kind = Writer::Job::AppendLine; j.path = d.paths.alerts; j.data = alertEventLine(ev);
+                    d.writer->submit(j);
+                }
+            }
+            if (e.historyPoint && d.writer && hist) {
+                DayPoint p = *e.historyPoint;
+                Writer::Job j; j.kind = Writer::Job::Func; j.path = d.paths.pin;
+                std::shared_ptr<History> h = hist;
+                j.fn = [h, p] { return h->addPoint(p) || true; };   // đã có dòng ngày ấy không phải lỗi ghi
+                d.writer->submit(j);
+            }
+            if (e.statusDirty && d.writer && !d.paths.statusDir.empty()) {
+                Writer::Job j; j.kind = Writer::Job::Func; j.path = d.paths.statusDir + "/sampajanna.json";
+                const std::string dir = d.paths.statusDir; const Verdict v = e.verdict;
+                j.fn = [dir, v, now] { return writeStatusIfChanged(dir, v, now) || true; };
+                d.writer->submit(j);
+            }
+            if (e.stateDirty) {
+                std::lock_guard<std::mutex> lk(sh->stateM);
+                sh->st = engine->state();
+                sh->run.beat = now;
+                runTo(sh->run, sh->may);
+                stateTo(sh->st, sh->may);
+                submitState(d.writer, d.paths.may, sh->may, e.stateUrgent);
+            }
+            if (d.onNotify) for (const auto& n : e.notify) d.onNotify(n);
+        };
+        if (d.engine) {
+            KvFile may("may", 1);
+            may.load(d.paths.may);
+            EngineState st = stateFrom(may);
+            const RunInfo prev = runFrom(may);
+            AlertStore store(d.paths.alerts);
+            store.load();
+            alertsWritable = !store.newerThanApp();
+            engine.reset(new Engine(cfg, st, store.data().alerts, clock));
+            hist.reset(new History(d.paths.pin));
+            if (d.writer && alertsWritable && !fsx::exists(d.paths.alerts)) {
+                Writer::Job j; j.kind = Writer::Job::WriteAtomic; j.path = d.paths.alerts; j.data = alertFileHeader();
+                d.writer->submit(j);
+            }
+            const Effects e0 = engine->onStartup(prev);
+            {
+                std::lock_guard<std::mutex> lk(sh->stateM);
+                sh->may = may;
+                sh->st = engine->state();
+                sh->run = RunInfo();
+                sh->run.start = sh->run.beat = clock.nowUnix();
+                sh->run.bootTime = clock.bootTime();
+                sh->run.cleanExit = false;       // đặt lại thành true khi thoát êm
+                sh->run.valid = true;
+                runTo(sh->run, sh->may);
+                stateTo(sh->st, sh->may);
+                sh->mayReady = true;
+                submitState(d.writer, d.paths.may, sh->may, true);
+            }
+            applyEffects(e0);
+        }
+
         auto interval = [&]() -> int {
             const SampleTimes st = sampleTimes(cfg.sampleLevel);
             int ms = (visible ? st.openSec : st.bgSec) * 1000;
@@ -52,22 +157,61 @@ void Sampler::start(const Config& cfg0) {
         };
         auto publishInterval = [&] { std::lock_guard<std::mutex> lk(sh->m); sh->intervalMs = interval(); };
         publishInterval();
+
+        auto publish = [&](const Snapshot& snap, const Effects* e) {
+            auto v = std::make_shared<View>();
+            v->seq = ++seq; v->at = clock.steadyMs(); v->snap = snap; v->health = health;
+            if (d.writer) v->data = d.writer->health();
+            if (engine) {
+                v->verdict = e ? e->verdict : Verdict();
+                if (!e) v->verdict = sh->latest ? sh->latest->verdict : Verdict();
+                v->top5 = engine->top(5); v->top30 = engine->top(30);
+                v->active = engine->activeAlerts(); v->recent = engine->recentAlerts();
+                v->cal = engine->state().cal; v->drift = engine->state().drift;
+                v->calibrationSuggested = engine->calibrationSuggested();
+            }
+            { std::lock_guard<std::mutex> lk(sh->m); sh->latest = v; }
+            if (onView) onView(v);
+        };
+
         bool quit = false;
         while (!quit && !sh->stopped.load()) {
+            bool changed = false;
             for (const Command& c : sh->box.drain()) {
                 switch (c.kind) {
-                case Command::SetConfig: cfg = c.config; publishInterval(); break;
+                case Command::SetConfig:
+                    cfg = c.config; publishInterval();
+                    if (engine) { applyEffects(engine->setConfig(cfg)); changed = true; }
+                    break;
                 case Command::SetVisible:
                     visible = c.flag; publishInterval();
                     if (visible) nextAt = clock.steadyMs();   // mở cửa sổ: đọc ngay, không chờ hết nhịp
                     break;
                 case Command::RefreshNow: nextAt = clock.steadyMs(); break;
+                case Command::CalibrationStart:
+                    if (engine && haveSnap && kCalibrationUi == CalUi::Full) { applyEffects(engine->calibrationStart(lastSnap.battery)); changed = true; }
+                    break;
+                case Command::CalibrationCancel:
+                    if (engine) { applyEffects(engine->calibrationCancel()); changed = true; }
+                    break;
+                case Command::MarkAlertsSeen:
+                    if (engine) { applyEffects(engine->markAlertsSeen()); changed = true; }
+                    break;
                 case Command::Shutdown: quit = true; break;
-                default: break;               // các lệnh còn lại do Engine/UpdateChecker xử lý ở bước sau
+                default: break;               // CheckUpdateNow: UpdateChecker (S11)
                 }
             }
             if (quit || sh->stopped.load()) break;
+            if (changed && haveSnap) {
+                std::shared_ptr<const View> cur; { std::lock_guard<std::mutex> lk(sh->m); cur = sh->latest; }
+                Effects e; e.verdict = cur ? cur->verdict : Verdict();
+                publish(lastSnap, &e);
+            }
             const int64_t now = clock.steadyMs();
+            if (engine && now >= nextTimerAt) {
+                nextTimerAt = now + 60000;
+                applyEffects(engine->onTimer());
+            }
             if (now >= nextAt && reader) {
                 const int64_t t0 = now;
                 Snapshot snap;
@@ -80,14 +224,14 @@ void Sampler::start(const Config& cfg0) {
                 if (ok) {
                     consecutiveFails = 0;
                     health.lastReadMs = t1;
-                    auto v = std::make_shared<View>();
-                    v->seq = ++seq; v->at = t1; v->snap = std::move(snap); v->health = health;
-                    if (d.writer) v->data = d.writer->health();
-                    {
-                        std::lock_guard<std::mutex> lk(sh->m);
-                        sh->latest = v;
+                    lastSnap = snap; haveSnap = true;
+                    if (engine) {
+                        const Effects e = engine->onSample(snap);
+                        applyEffects(e);
+                        publish(snap, &e);
+                    } else {
+                        publish(snap, nullptr);
                     }
-                    if (onView) onView(v);
                 } else {
                     ++health.failedReads;
                     if (++consecutiveFails >= 3) {
@@ -117,7 +261,7 @@ bool Sampler::stop(std::chrono::milliseconds joinTimeout) {
     sh_->box.post(c);
     std::unique_lock<std::mutex> lk(sh_->m);
     const bool ok = sh_->doneCv.wait_for(lk, joinTimeout, [this] { return sh_->done; });
-    if (!ok) sh_->stopped.store(true);   // đọc treo: bỏ luồng, nó thoát khi đọc xong mà không chạm gì
+    if (!ok) sh_->stopped.store(true);   // đọc treo: bỏ luồng, nó thoát khi đọc xong mà không chạm gì nữa
     return ok;
 }
 

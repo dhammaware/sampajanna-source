@@ -110,7 +110,7 @@ int main(int argc, char** argv) {
     if (!p.isSet(bg)) w.show();
 
     // Máy tắt hay đăng xuất cũng là thoát êm, không tính là máy sập vì pin.
-    QObject::connect(&app, &QGuiApplication::commitDataRequest, [](QSessionManager&) { QSettings().setValue("cleanExit", true); });
+    QObject::connect(&app, &QGuiApplication::commitDataRequest, [&w](QSessionManager&) { w.markCleanExit(); });
     // Không có Hub và không có khay thì đóng cửa sổ là thoát; có một trong hai thì tiếp tục theo dõi ở nền.
     QObject::connect(&app, &QApplication::lastWindowClosed, &app, [&] {
         if (!sj::hubInstalled() && !QSystemTrayIcon::isSystemTrayAvailable()) app.quit();

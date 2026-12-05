@@ -71,6 +71,8 @@ bool Writer::exec(const Job& j) {
         return fsx::makeDirs(fsx::parent(j.path)) && fsx::appendLine(j.path, j.data, false);
     case Job::AppendLineDurable:
         return fsx::makeDirs(fsx::parent(j.path)) && fsx::appendLine(j.path, j.data, true);
+    case Job::Func:
+        return j.fn ? j.fn() : false;
     case Job::Remove:
         fsx::removeFile(j.path);
         return true;

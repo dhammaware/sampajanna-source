@@ -119,13 +119,10 @@ QString pillStyle(Level l) {
 QString gb(uint64_t b, int d = 1) { return num(double(b) / 1e9, d) + " GB"; }
 QString src(Source s) { return QString::fromUtf8(sourceLabel(s, lang())); }
 
-// Lý do dừng hiệu chuẩn: lõi ghi tiếng Việt; dịch sang tiếng Anh khi cần.
-QString abortText(const std::string& why) {
-    if (lang() == Lang::Vi) return QString::fromStdString(why);
-    if (why.find("trước khi nghỉ") != std::string::npos) return "Charged before the 3-hour rest was over.";
-    if (why.find("bước 4") != std::string::npos) return "Charging was interrupted in step 4.";
-    if (why.empty() || why.find("Người dùng") != std::string::npos) return "Cancelled.";
-    return QString::fromStdString(why);
+// Lý do dừng hiệu chuẩn: lõi trả mã, chữ nằm ở i18n.
+QString abortText(AbortReason r) {
+    static const char* keys[] = {"cal.abort.0", "cal.abort.1", "cal.abort.2", "cal.abort.3", "cal.abort.4", "cal.abort.5"};
+    return T(keys[std::clamp(int(r), 0, 5)]);
 }
 
 void openBatterySettings() {
@@ -163,8 +160,6 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), info_(makeReader(
     setLang(l == "vi" ? Lang::Vi : l == "en" ? Lang::En : systemLang());
     themeMode_ = ThemeMode(st.value("theme", 0).toInt());
     notify_ = st.value("notify", true).toBool();
-    loadCal();
-    checkDriftAtStart();
     machineText_ = QString::fromStdString(info_->machineModel() + "\n" + info_->osName()).trimmed();
 
     setWindowTitle(QString::fromUtf8("Sampajañña"));
@@ -176,7 +171,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), info_(makeReader(
     // Số đo do luồng Sampler đọc; giao diện chỉ nhận View. Bộ đếm giờ riêng báo khi số đo đã cũ.
     service_ = new Service(this);
     connect(service_, &Service::viewChanged, this, &MainWindow::onView);
-    service_->start(Config());
+    Config cfg; cfg.notifyEnabled = notify_;
+    service_->start(cfg);
+    connect(service_, &Service::notifyRequested, this, &MainWindow::onNotify);
     service_->setVisible(false);   // cửa sổ chưa hiện; showEvent đặt lại thành dày
     staleTimer_ = new QTimer(this);
     connect(staleTimer_, &QTimer::timeout, this, &MainWindow::checkStale);
@@ -195,49 +192,12 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), info_(makeReader(
         });
         tray_->show();
     }
-    connect(qApp, &QApplication::aboutToQuit, this, [this] { QSettings().setValue("cleanExit", true); service_->stop(); });
+    connect(qApp, &QApplication::aboutToQuit, this, [this] { service_->markCleanExit(); service_->stop(); });
 }
 
 MainWindow::~MainWindow() = default;
 
-// ---------- Trạng thái lưu giữa các lần chạy ----------
-void MainWindow::loadCal() {
-    QSettings st; st.beginGroup("cal");
-    CalState c;
-    c.step = CalStep(st.value("step", 0).toInt());
-    c.stepStart = st.value("stepStart", 0).toLongLong();
-    c.fullSince = st.value("fullSince", -1).toLongLong();
-    c.fullWhBefore = st.value("fullWhBefore", 0.0).toDouble();
-    c.fullWhAfter = st.value("fullWhAfter", 0.0).toDouble();
-    c.lastDone = st.value("lastDone", 0).toLongLong();
-    c.abortReason = st.value("abortReason").toString().toStdString();
-    cal_ = Calibration(c);
-    drift_ = QSettings().value("drift", false).toBool();
-}
-
-void MainWindow::saveCal() {
-    const CalState& c = cal_.state();
-    QSettings st; st.beginGroup("cal");
-    st.setValue("step", int(c.step));
-    st.setValue("stepStart", qlonglong(c.stepStart));
-    st.setValue("fullSince", qlonglong(c.fullSince));
-    st.setValue("fullWhBefore", c.fullWhBefore);
-    st.setValue("fullWhAfter", c.fullWhAfter);
-    st.setValue("lastDone", qlonglong(c.lastDone));
-    st.setValue("abortReason", QString::fromStdString(c.abortReason));
-    st.endGroup();
-    QSettings().setValue("drift", drift_);
-}
-
-void MainWindow::checkDriftAtStart() {
-    // Lần trước không thoát êm khi đang dùng pin và còn báo >= 8%: có thể máy tắt vì số % lệch.
-    QSettings st;
-    const bool clean = st.value("cleanExit", true).toBool();
-    const double lastPct = st.value("lastPercent", -1.0).toDouble();
-    const bool lastOnBattery = !st.value("lastOnAc", true).toBool();
-    if (lastPct >= 0 && lastOnBattery && gaugeDrift(lastPct, !clean, -1, -1, 0x7fffffff)) drift_ = true;
-    st.setValue("cleanExit", false);
-}
+void MainWindow::markCleanExit() { if (service_) service_->markCleanExit(); }
 
 // ---------- Giao diện ----------
 void MainWindow::applyTheme() {
@@ -266,6 +226,8 @@ void MainWindow::buildUi() {
     tabs_->addTab(pageConfig(), T("tab.config"));
     tabs_->addTab(pageReminders(), T("tab.reminders"));
     tabs_->setCurrentIndex(cur);
+    // Mở trang Nhắc việc (Cảnh báo) là đã xem.
+    connect(tabs_, &QTabWidget::currentChanged, this, [this](int i) { if (i == 4 && service_) service_->markAlertsSeen(); });
     v->addWidget(tabs_, 1);
     setCentralWidget(root);
     refresh();
@@ -319,12 +281,8 @@ QWidget* MainWindow::pageBattery() {
     auto* br = new QHBoxLayout;
     calStart_ = new QPushButton(T("cal.start")); calStart_->setProperty("primary", true);
     calCancel_ = new QPushButton(T("cal.cancel"));
-    connect(calStart_, &QPushButton::clicked, this, [this] {
-        cal_.start(QDateTime::currentSecsSinceEpoch(), snap_.battery); saveCal(); refreshCalibration();
-    });
-    connect(calCancel_, &QPushButton::clicked, this, [this] {
-        cal_.cancel("Người dùng huỷ."); saveCal(); refreshCalibration();
-    });
+    connect(calStart_, &QPushButton::clicked, this, [this] { service_->calibrationStart(); });
+    connect(calCancel_, &QPushButton::clicked, this, [this] { service_->calibrationCancel(); });
     br->addWidget(calStart_); br->addWidget(calCancel_); br->addStretch();
     cb->addLayout(br);
 
@@ -376,7 +334,10 @@ QWidget* MainWindow::pageConfig() {
     });
 
     auto* nt = new QCheckBox(T("cfg.notify")); nt->setChecked(notify_);
-    connect(nt, &QCheckBox::toggled, this, [this](bool on) { notify_ = on; QSettings().setValue("notify", on); });
+    connect(nt, &QCheckBox::toggled, this, [this](bool on) {
+        notify_ = on; QSettings().setValue("notify", on);
+        Config c; c.notifyEnabled = on; service_->applyConfig(c);
+    });
     b->addWidget(nt);
 
     auto* clr = new QPushButton(T("cfg.clear"));
@@ -418,54 +379,28 @@ void MainWindow::checkStale() {
 void MainWindow::onView() {
     auto v = service_->view();
     if (!v) return;
+    view_ = v;
     snap_ = v->snap;
+    verdict_ = v->verdict;
     haveSnap_ = true;
     stale_ = false;
-    const int64_t now = snap_.unixTime ? snap_.unixTime : QDateTime::currentSecsSinceEpoch();
-    const auto& b = snap_.battery;
-    const bool hot = (snap_.thermal.cpuC && *snap_.thermal.cpuC >= 85) || (snap_.thermal.osLevel && *snap_.thermal.osLevel >= 1) ||
-                     (snap_.thermal.perfPercent && *snap_.thermal.perfPercent < 90);
     for (const auto& p : snap_.procs) if (p.gpuPercent > 0) { gpuSeen_ = true; break; }
-    top_.add(now, snap_.procs, hot);
-    auto t = top_.top(1);
-    verdict_ = evaluate(snap_, t.empty() ? "" : t[0].app, lang());
-    writeStatusIfChanged(statusDir(), verdict_, now);
-
-    QSettings st;
-    if (b.present && b.percent) {
-        if (prevPercent_ >= 0 && gaugeDrift(0, false, prevPercent_, *b.percent, int(now - prevTime_))) drift_ = true;
-        prevPercent_ = *b.percent; prevTime_ = now;
-        st.setValue("lastPercent", *b.percent);
-        st.setValue("lastOnAc", b.onAc.valueOr(true));
-        // Số ngày cắm sạc liên tục.
-        if (b.onAc.valueOr(false)) { if (!st.contains("pluggedSince")) st.setValue("pluggedSince", qlonglong(now)); }
-        else st.remove("pluggedSince");
-        const CalStep before = cal_.state().step;
-        cal_.update(now, b);
-        if (cal_.state().step != before) {
-            if (cal_.state().step == CalStep::Done) drift_ = false;
-            saveCal();
-        }
-        // Mỗi ngày một điểm lịch sử.
-        const QString today = QDateTime::fromSecsSinceEpoch(now).date().toString(Qt::ISODate);
-        if (st.value("histDay").toString() != today && b.fullWh && b.designWh) {
-            history_.addDay(today.toStdString(), b);
-            st.setValue("histDay", today);
-        }
-    }
-    st.setValue("drift", drift_);
-    notifyIfNeeded(verdict_);
     if (isVisible()) refresh();
 }
 
-void MainWindow::notifyIfNeeded(const Verdict& v) {
-    // Báo khi mức xấu đi; tối đa một lần mỗi giờ. Có Hub thì Hub báo qua kênh trạng thái.
-    const int64_t now = QDateTime::currentSecsSinceEpoch();
-    const bool worse = int(v.level) > int(lastNotified_);
-    if (v.level == Level::Tot) lastNotified_ = Level::Tot;
-    if (!notify_ || !tray_ || !worse || now - lastNotifyTime_ < 3600) return;
-    tray_->showMessage(T(v.level == Level::Nong ? "notif.hot" : "notif.check"), QString::fromStdString(v.sentence), appIcon());
-    lastNotified_ = v.level; lastNotifyTime_ = now;
+// Thông báo do Engine đã lọc (giờ yên tĩnh, chống lặp, bật/tắt). Có Hub thì Hub báo qua kênh trạng thái.
+void MainWindow::onNotify(int kind, int severity, const QString& evidence, bool isSummary) {
+    Q_UNUSED(isSummary);
+    if (!tray_) return;
+    QString title, body;
+    if (AlertKind(kind) == AlertKind::CalibrationAdvice) {
+        title = T("notif.cal");
+        body = T(evidence.startsWith("low") ? "notif.cal.low" : "notif.cal.save");
+    } else {
+        title = T(Severity(severity) == Severity::Critical ? "notif.hot" : "notif.check");
+        body = QString::fromStdString(sentenceFor(verdict_, lang()));
+    }
+    tray_->showMessage(title, body, appIcon());
 }
 
 // ---------- Cập nhật giao diện ----------
@@ -485,7 +420,7 @@ void MainWindow::refresh() {
     } else {
         pill_->setText(T((QString("lvl.") + levelCode(verdict_.level)).toLatin1().constData()));
         pill_->setStyleSheet(pillStyle(verdict_.level));
-        sentence_->setText(QString::fromStdString(verdict_.sentence));
+        sentence_->setText(QString::fromStdString(sentenceFor(verdict_, lang())));
     }
 
     // Ô Pin
@@ -541,7 +476,8 @@ void MainWindow::refresh() {
 
 void MainWindow::fillTable(QTableWidget* t, size_t n, bool full) {
     if (!t) return;
-    const auto rows = top_.top(n);
+    static const std::vector<AppLoad> none;
+    const auto& rows = view_ ? (n <= 5 ? view_->top5 : view_->top30) : none;
     const QStringList heads = full ? QStringList{T("col.app"), "CPU", "GPU", "RAM", T("col.io"), T("col.weight")}
                                    : QStringList{T("col.app"), "CPU", "RAM", T("col.weight")};
     t->setColumnCount(heads.size()); t->setHorizontalHeaderLabels(heads);
@@ -573,7 +509,8 @@ void MainWindow::fillTable(QTableWidget* t, size_t n, bool full) {
 
 void MainWindow::refreshCalibration() {
     if (!calNote_) return;
-    const CalState& c = cal_.state();
+    const CalState c = view_ ? view_->cal : CalState();
+    const bool suggested = view_ && view_->calibrationSuggested;
     const int active = c.step == CalStep::ChargeFull ? 0 : c.step == CalStep::Discharge ? 1 : c.step == CalStep::Rest ? 2
                      : c.step == CalStep::Recharge ? 3 : -1;
     for (int i = 0; i < 4; ++i) {
@@ -583,14 +520,14 @@ void MainWindow::refreshCalibration() {
         calSteps_[i]->setStyleSheet(style);
     }
     const bool running = active >= 0;
-    calStart_->setVisible(!running);
+    // macOS: chỉ lời giải thích, không có nút Bắt đầu (giả định G-7).
+    calStart_->setVisible(!running && kCalibrationUi == CalUi::Full);
     calCancel_->setVisible(running);
-    const int64_t now = QDateTime::currentSecsSinceEpoch();
     QString note;
     if (c.step == CalStep::Done)
         note = T("cal.done") + " " + num(c.fullWhBefore, 1) + QString::fromUtf8(" → ") + num(c.fullWhAfter, 1) + " Wh";
     else if (c.step == CalStep::Aborted) note = T("cal.aborted") + " " + abortText(c.abortReason);
-    else if (!running) note = cal_.shouldSuggest(now, drift_) ? T("cal.why") : T("cal.notneeded");
+    else if (!running) note = suggested ? T("cal.why") : T("cal.notneeded");
     calNote_->setText(note);
     calStart_->setEnabled(snap_.battery.present);
 }
@@ -599,15 +536,16 @@ void MainWindow::refreshReminders() {
     if (!remList_) return;
     while (auto* it = remList_->takeAt(0)) { delete it->widget(); delete it; }
     QStringList items;
-    QSettings st;
-    if (st.contains("pluggedSince")) {
-        const qint64 days = (QDateTime::currentSecsSinceEpoch() - st.value("pluggedSince").toLongLong()) / 86400;
-        if (days >= 3) items << T("rem.plugged").arg(days);
+    // Nhắc việc suy ra từ cảnh báo đang mở của Engine, không tự quyết ở giao diện.
+    if (view_) for (const auto& a : view_->active) {
+        const QString ev = QString::fromStdString(a.evidence);
+        if (a.kind == AlertKind::LongPlugged) {
+            const int at = ev.indexOf("days=");
+            items << T("rem.plugged").arg(at >= 0 ? ev.mid(at + 5).toInt() : 3);
+        } else if (a.kind == AlertKind::CalibrationAdvice) items << T("rem.cal");
+        else if (a.kind == AlertKind::DiskFull) items << T("rem.disk");
+        else if (a.kind == AlertKind::BatteryWorn) items << T("rem.wear");
     }
-    if (cal_.shouldSuggest(QDateTime::currentSecsSinceEpoch(), drift_)) items << T("rem.cal");
-    const auto& ld = snap_.load;
-    if (ld.diskFree && ld.diskTotal && *ld.diskTotal > 0 && double(*ld.diskFree) / double(*ld.diskTotal) < 0.10) items << T("rem.disk");
-    if (auto hp = batteryHealthPercent(snap_.battery); hp && *hp < 70) items << T("rem.wear");
     if (items.isEmpty()) items << T("rem.none");
     for (const auto& s : items) remList_->addWidget(label(QString::fromUtf8("• ") + s));
 }

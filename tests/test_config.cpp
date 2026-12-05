@@ -111,7 +111,7 @@ static void testConfig() {
 static void testState() {
     EngineState s;
     s.lastPercent = 63.5; s.lastOnAc = false; s.pluggedSince = 1700000000; s.drift = true; s.histDay = "2026-12-05";
-    s.cal.step = CalStep::Rest; s.cal.stepStart = 1700000100; s.cal.fullSince = -1; s.cal.fullWhBefore = 49.6; s.cal.abortReason = "x";
+    s.cal.step = CalStep::Rest; s.cal.stepStart = 1700000100; s.cal.fullSince = -1; s.cal.fullWhBefore = 49.6; s.cal.abortReason = AbortReason::ChargedDuringRest; s.cal.reachedLow = true;
     s.lastNotify = 1700000200; s.notifyDay = "2026-12-05"; s.notifyDayCount = 2;
     s.upd.outcome = UpdateOutcome::Available; s.upd.lastOk = 5; s.upd.dismissedVersion = "0.4.1"; s.upd.consecutiveFailures = 3;
     KvFile kv("may", 1);

@@ -16,12 +16,21 @@ const char* sourceLabel(Source s, Lang lang = Lang::Vi);  // nhãn nguồn số 
 
 std::optional<double> batteryHealthPercent(const Battery& b);  // fullWh / designWh * 100
 
+enum class VerdictCode : unsigned char { Good, CpuHot, CpuWarm, Throttling, OsHot, OsWarm, BatteryWorn, DiskAlmostFull, RamAlmostFull };
+
 struct Verdict {
     Level level = Level::Tot;
-    std::string sentence;   // ví dụ: "CPU 86 °C, đang giảm xung."
+    VerdictCode code = VerdictCode::Good;
+    std::optional<double> a, b;     // số để ghép câu (°C, %, ...)
+    std::string topApp;             // tên ứng dụng nặng nhất, chỉ để hiển thị trên máy
+    std::string sentence;           // câu tiếng Việt cho kênh Hub (bản cũ); giao diện ghép bằng sentenceFor
 };
 
-// topApp: tên ứng dụng nặng nhất (có thể rỗng).
+// Tình trạng tức thời từ một mẫu, không độ trễ (Engine dùng bảng quy tắc có độ trễ cho quyết định thật).
+Verdict instantVerdict(const Snapshot& s, const std::string& topApp);
+// Câu hiển thị từ mã và số.
+std::string sentenceFor(const Verdict& v, Lang lang);
+// Bản cũ: instantVerdict kèm câu.
 Verdict evaluate(const Snapshot& s, const std::string& topApp, Lang lang = Lang::Vi);
 
 } // namespace sj

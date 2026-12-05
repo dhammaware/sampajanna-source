@@ -12,7 +12,7 @@ bool Calibration::shouldSuggest(int64_t now, bool drift) const {
 }
 
 void Calibration::start(int64_t now, const Battery& b) {
-    st_.abortReason.clear();
+    st_.abortReason = AbortReason::None; st_.reachedLow = false;
     st_.fullSince = -1;
     st_.fullWhBefore = b.fullWh.valueOr(0);
     st_.fullWhAfter = 0;
@@ -20,12 +20,21 @@ void Calibration::start(int64_t now, const Battery& b) {
     update(now, b);
 }
 
-void Calibration::cancel(const std::string& why) {
+void Calibration::cancel(AbortReason why) {
     st_.step = CalStep::Aborted;
     st_.abortReason = why;
 }
 
+void Calibration::onRestartedDuringDischarge(int64_t lastBeat, double lastPercent) {
+    if (st_.step != CalStep::Discharge) return;
+    if (lastPercent >= 0 && lastPercent <= 10.0) { st_.reachedLow = true; go(CalStep::Rest, lastBeat); }
+    else cancel(AbortReason::ShutdownEarly);
+}
+
 void Calibration::update(int64_t now, const Battery& b) {
+    const bool running = st_.step == CalStep::ChargeFull || st_.step == CalStep::Discharge ||
+                         st_.step == CalStep::Rest || st_.step == CalStep::Recharge;
+    if (running && !b.present) { cancel(AbortReason::BatteryGone); return; }
     if (!b.present || !b.percent) return;
     const double pct = *b.percent;
     const bool ac = b.onAc.valueOr(b.charging.valueOr(false));
@@ -43,16 +52,17 @@ void Calibration::update(int64_t now, const Battery& b) {
         if (ac && pct > kHibernatePercent + 1) {
             // cắm sạc giữa chừng: chưa huỷ, chờ rút ra lại; giao diện nhắc
         } else if (pct <= kHibernatePercent + 0.5) {
+            st_.reachedLow = true;
             go(CalStep::Rest, now);
         }
         break;
     case CalStep::Rest:
         if (now - st_.stepStart >= kRestSec) go(CalStep::Recharge, now);
-        else if (ac && pct > kHibernatePercent + 3) cancel("Máy được sạc trước khi nghỉ đủ 3 giờ.");
+        else if (ac && pct > kHibernatePercent + 3) cancel(AbortReason::ChargedDuringRest);
         break;
     case CalStep::Recharge:
         if (!ac && pct < 99.5 && now - st_.stepStart > 600) {
-            cancel("Sạc bị ngắt giữa chừng ở bước 4.");
+            cancel(AbortReason::ChargeInterrupted);
         } else if (ac && pct >= 99.5) {
             st_.fullWhAfter = b.fullWh.valueOr(0);
             st_.lastDone = now;

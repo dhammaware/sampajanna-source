@@ -155,15 +155,20 @@ bool History::compact(const std::string& today, int keepDays) {
 }
 
 bool History::addDay(const std::string& date, const Battery& b, int keepDays) {
-    if (!b.fullWh || !b.designWh || !validDate(date)) return false;
-    const HistoryData d = loadData();
-    if (d.newerThanApp) return false;
-    for (const auto& p : d.points) if (p.date == date) return false;   // mỗi ngày một dòng
+    if (!b.fullWh || !b.designWh) return false;
     DayPoint np;
     np.date = date; np.fullWh = *b.fullWh; np.designWh = *b.designWh;
     np.cycles = b.cycles.valueOr(-1);
     np.estimated = (b.fullWh.quality == Quality::Estimated || b.designWh.quality == Quality::Estimated) ? 1 : 0;
-    if (np.fullWh <= 0 || np.designWh <= 0) return false;
+    return addPoint(np, keepDays);
+}
+
+bool History::addPoint(const DayPoint& np, int keepDays) {
+    const std::string& date = np.date;
+    if (!validDate(date) || np.fullWh <= 0 || np.designWh <= 0) return false;
+    const HistoryData d = loadData();
+    if (d.newerThanApp) return false;
+    for (const auto& p : d.points) if (p.date == date) return false;   // mỗi ngày một dòng
     const long today = daysFromDate(date);
     bool needCompact = d.fileVersion != kVersion || d.tailDamaged || d.skippedLines > 0;
     for (const auto& p : d.points) if (today - daysFromDate(p.date) > keepDays + kPinCompactSlackDays) { needCompact = true; break; }

@@ -23,10 +23,16 @@ public:
     std::shared_ptr<const View> view() const;       // bản mới nhất (có thể rỗng trước mẫu đầu)
     void setVisible(bool visible);                  // cửa sổ mở: lấy mẫu dày; ẩn: thưa
     void applyConfig(const Config& cfg);
+    void calibrationStart();
+    void calibrationCancel();
+    void markAlertsSeen();
+    void markCleanExit();                           // dấu thoát êm, ghi ngay
     bool stale() const;                             // số đo đã cũ hơn ngưỡng (03 mục 3.4)
     Writer& writer() { return *writer_; }
 signals:
     void viewChanged();                             // không mang dữ liệu; gọi view() để lấy bản mới nhất
+    // Thông báo đã qua bộ lọc của Engine (bật/tắt, giờ yên tĩnh, chống lặp). kind: AlertKind, severity: Severity.
+    void notifyRequested(int kind, int severity, QString evidence, bool isSummary);
 private:
     std::unique_ptr<Writer> writer_;
     std::unique_ptr<Sampler> sampler_;

@@ -35,7 +35,7 @@ static void testHealth() {
     CHECK(evaluate(s, "").level == Level::Tot);
     s.thermal.cpuC = 86; s.thermal.perfPercent = 62; s.load.cpuPercent = 71;
     auto v = evaluate(s, "Google Chrome");
-    CHECK(v.level == Level::CanXem);
+    CHECK(v.level == Level::CanXem && v.code == VerdictCode::Throttling && v.a && *v.a == 86);
     CHECK(v.sentence.find("86 °C") != std::string::npos);
     CHECK(v.sentence.find("giảm xung") != std::string::npos);
     CHECK(v.sentence.find("Google Chrome") != std::string::npos);
@@ -122,7 +122,7 @@ static void testHub() {
     auto dir = fsx::join(fsx::tempDir(), "sj-test-status-\xc3\xb1");   // tên có dấu: kiểm đường dẫn UTF-8
     fsx::removeFile(fsx::join(dir, "sampajanna.json"));
     std::printf("  thư mục thử: %s\n", dir.c_str());
-    Verdict v{Level::CanXem, "CPU 86 °C."};
+    Verdict v; v.level = Level::CanXem; v.code = VerdictCode::CpuWarm; v.sentence = "CPU 86 °C.";
     CHECK(writeStatusIfChanged(dir, v, 1764736800));
     CHECK(!writeStatusIfChanged(dir, v, 1764736900));         // không đổi: không ghi
     v.level = Level::Nong;

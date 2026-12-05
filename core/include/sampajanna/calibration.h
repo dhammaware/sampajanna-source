@@ -15,6 +15,15 @@
 namespace sj {
 
 enum class CalStep { Idle, ChargeFull, Discharge, Rest, Recharge, Done, Aborted };
+enum class AbortReason : unsigned char { None, UserCancelled, ChargedDuringRest, ChargeInterrupted, ShutdownEarly, BatteryGone };
+
+// Giao diện hiệu chuẩn theo hệ (giả định G-7): macOS chỉ hiện lời giải thích, không có nút Bắt đầu.
+enum class CalUi { Full, InfoOnly };
+#if defined(__APPLE__)
+constexpr CalUi kCalibrationUi = CalUi::InfoOnly;
+#else
+constexpr CalUi kCalibrationUi = CalUi::Full;
+#endif
 
 struct CalState {
     CalStep step = CalStep::Idle;
@@ -23,7 +32,8 @@ struct CalState {
     double fullWhBefore = 0;      // sức chứa đầy trước khi hiệu chuẩn
     double fullWhAfter = 0;
     int64_t lastDone = 0;         // lần hiệu chuẩn xong gần nhất
-    std::string abortReason;
+    AbortReason abortReason = AbortReason::None;
+    bool reachedLow = false;      // đã chạm mức pin thấp ở bước 2 (để xử lý máy tắt giữa chừng)
 };
 
 class Calibration {
@@ -39,7 +49,9 @@ public:
     // Có nên đề nghị không: số % lệch và đã quá 90 ngày từ lần trước.
     bool shouldSuggest(int64_t now, bool gaugeDriftDetected) const;
     void start(int64_t now, const Battery& b);
-    void cancel(const std::string& why);
+    void cancel(AbortReason why);
+    // Máy khởi động lại khi đang xả (A6): đủ thấp thì coi là đã tới đáy, không thì dừng.
+    void onRestartedDuringDischarge(int64_t lastBeat, double lastPercent);
     void update(int64_t now, const Battery& b); // gọi mỗi lần đọc số liệu
 private:
     void go(CalStep s, int64_t now) { st_.step = s; st_.stepStart = now; }

@@ -5,8 +5,13 @@
 // View: ảnh chụp bất biến mà Sampler công bố cho giao diện (đặc tả 01 mục 6). Bản S7 chỉ có số đo và sức khoẻ
 // của Sampler; Verdict, cảnh báo, hiệu chuẩn thêm khi có Engine (S8).
 #pragma once
+#include "sampajanna/alerts.h"
+#include "sampajanna/calibration.h"
 #include "sampajanna/datahealth.h"
+#include "sampajanna/health.h"
+#include "sampajanna/top.h"
 #include "sampajanna/types.h"
+#include <vector>
 #include <cstdint>
 
 namespace sj {
@@ -24,6 +29,12 @@ struct View {
     Snapshot snap;
     SamplerHealth health;
     DataHealth data;
+    // do Engine điền (chỉ khi Sampler chạy với Engine)
+    Verdict verdict;
+    std::vector<AppLoad> top5, top30;
+    std::vector<Alert> active, recent;
+    CalState cal;
+    bool drift = false, calibrationSuggested = false;
 };
 
 // Số đo đã cũ? Giao diện gọi bằng bộ đếm giờ riêng: không bao giờ trả lời "Tốt" từ số cũ (đặc tả 03 mục 3.4).
