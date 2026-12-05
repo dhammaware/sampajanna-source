@@ -18,7 +18,7 @@ khop() { # $1 = mẫu ERE; các tham số còn lại = tệp
   local mau="$1"; shift
   local f
   for f in "$@"; do
-    awk -v pat="$mau" -v f="$f" '{ s=$0; i=index(s,"//"); if (i>0) s=substr(s,1,i-1); if (s ~ pat) printf "%s:%d:%s\n", f, NR, $0 }' "$f"
+    PAT="$mau" F="$f" awk '{ s=$0; pat=ENVIRON["PAT"]; f=ENVIRON["F"]; i=index(s,"//"); if (i>0) s=substr(s,1,i-1); if (s ~ pat) printf "%s:%d:%s\n", f, NR, $0 }' "$f"
   done
 }
 
@@ -58,7 +58,7 @@ quy_tac C7 "QSettings ngoài mô-đun di cư (nếu có lý do thì ghi vào lin
 
 # C4. Thông tin cá nhân (kho công khai)
 if [ ${#TEP_TAT_CA[@]} -gt 0 ]; then
-  kq="$(khop '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}' "${TEP_TAT_CA[@]}" | grep -Ev '@dhammaware\.org' | loc_ngoai_le C4)"
+  kq="$(khop '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z][A-Za-z]+' "${TEP_TAT_CA[@]}" | grep -Ev '@dhammaware\.org' | loc_ngoai_le C4)"
   [ -n "$kq" ] && bao C4 "địa chỉ email ngoài @dhammaware.org" "$kq"
   kq="$(khop '(/home/[a-z]|/Users/[A-Za-z]|[A-Za-z]:\\\\Users\\\\|[A-Za-z]:/Users/)' "${TEP_TAT_CA[@]}" | loc_ngoai_le C4)"
   [ -n "$kq" ] && bao C4 "đường dẫn tuyệt đối của một người dùng" "$kq"
