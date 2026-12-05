@@ -1,0 +1,38 @@
+// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Copyright (C) 2026 Ujudhammo. See LICENSE.
+//
+// Service: cầu nối Qt giữa luồng giao diện và Sampler/Writer (đặc tả 01 mục 8.1). Giao diện không đọc cảm biến,
+// không ghi đĩa; chỉ nhận View bất biến.
+#pragma once
+#include "sampajanna/sampler.h"
+#include "sampajanna/writer.h"
+#include <QObject>
+#include <atomic>
+#include <memory>
+
+namespace sj {
+
+class Service : public QObject {
+    Q_OBJECT
+public:
+    explicit Service(QObject* parent = nullptr);
+    ~Service() override;
+    void start(const Config& cfg);
+    void stop();                                    // thoát không quá 4 giây: Sampler 1,5 giây, Writer 2 giây
+    std::shared_ptr<const View> view() const;       // bản mới nhất (có thể rỗng trước mẫu đầu)
+    void setVisible(bool visible);                  // cửa sổ mở: lấy mẫu dày; ẩn: thưa
+    void applyConfig(const Config& cfg);
+    bool stale() const;                             // số đo đã cũ hơn ngưỡng (03 mục 3.4)
+    Writer& writer() { return *writer_; }
+signals:
+    void viewChanged();                             // không mang dữ liệu; gọi view() để lấy bản mới nhất
+private:
+    std::unique_ptr<Writer> writer_;
+    std::unique_ptr<Sampler> sampler_;
+    std::shared_ptr<std::atomic<bool>> pending_ = std::make_shared<std::atomic<bool>>(false);
+    std::shared_ptr<std::atomic<bool>> alive_ = std::make_shared<std::atomic<bool>>(true);
+    bool started_ = false;
+};
+
+} // namespace sj

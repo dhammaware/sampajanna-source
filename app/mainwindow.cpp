@@ -157,7 +157,7 @@ QIcon MainWindow::appIcon() {
     return icon;
 }
 
-MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), reader_(makeReader()), history_(History::defaultPath()) {
+MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), info_(makeReader()), history_(History::defaultPath()) {
     QSettings st;
     const QString l = st.value("lang").toString();
     setLang(l == "vi" ? Lang::Vi : l == "en" ? Lang::En : systemLang());
@@ -165,7 +165,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), reader_(makeReade
     notify_ = st.value("notify", true).toBool();
     loadCal();
     checkDriftAtStart();
-    machineText_ = QString::fromStdString(reader_->machineModel() + "\n" + reader_->osName()).trimmed();
+    machineText_ = QString::fromStdString(info_->machineModel() + "\n" + info_->osName()).trimmed();
 
     setWindowTitle(QString::fromUtf8("Sampajañña"));
     setWindowIcon(appIcon());
@@ -173,10 +173,14 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), reader_(makeReade
     applyTheme();
     buildUi();
 
-    timer_ = new QTimer(this);
-    connect(timer_, &QTimer::timeout, this, &MainWindow::sample);
-    timer_->start(2000);
-    QTimer::singleShot(0, this, &MainWindow::sample);
+    // Số đo do luồng Sampler đọc; giao diện chỉ nhận View. Bộ đếm giờ riêng báo khi số đo đã cũ.
+    service_ = new Service(this);
+    connect(service_, &Service::viewChanged, this, &MainWindow::onView);
+    service_->start(Config());
+    service_->setVisible(false);   // cửa sổ chưa hiện; showEvent đặt lại thành dày
+    staleTimer_ = new QTimer(this);
+    connect(staleTimer_, &QTimer::timeout, this, &MainWindow::checkStale);
+    staleTimer_->start(5000);
 
     // Có Hub thì Hub giữ biểu tượng ở khay; không có Hub thì ứng dụng tự giữ.
     if (!hubInstalled() && QSystemTrayIcon::isSystemTrayAvailable()) {
@@ -191,7 +195,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), reader_(makeReade
         });
         tray_->show();
     }
-    connect(qApp, &QApplication::aboutToQuit, this, [] { QSettings().setValue("cleanExit", true); });
+    connect(qApp, &QApplication::aboutToQuit, this, [this] { QSettings().setValue("cleanExit", true); service_->stop(); });
 }
 
 MainWindow::~MainWindow() = default;
@@ -404,9 +408,19 @@ void MainWindow::openPage(const QString& name) {
 }
 
 // ---------- Đọc số liệu ----------
-void MainWindow::sample() {
-    snap_ = reader_->read();
+void MainWindow::checkStale() {
+    const bool s = service_->stale();
+    if (s == stale_) return;
+    stale_ = s;
+    if (isVisible()) refresh();
+}
+
+void MainWindow::onView() {
+    auto v = service_->view();
+    if (!v) return;
+    snap_ = v->snap;
     haveSnap_ = true;
+    stale_ = false;
     const int64_t now = snap_.unixTime ? snap_.unixTime : QDateTime::currentSecsSinceEpoch();
     const auto& b = snap_.battery;
     const bool hot = (snap_.thermal.cpuC && *snap_.thermal.cpuC >= 85) || (snap_.thermal.osLevel && *snap_.thermal.osLevel >= 1) ||
@@ -463,9 +477,16 @@ void MainWindow::refresh() {
     if (!haveSnap_) return;
     const auto& b = snap_.battery; const auto& th = snap_.thermal; const auto& ld = snap_.load;
 
-    pill_->setText(T((QString("lvl.") + levelCode(verdict_.level)).toLatin1().constData()));
-    pill_->setStyleSheet(pillStyle(verdict_.level));
-    sentence_->setText(QString::fromStdString(verdict_.sentence));
+    if (stale_) {
+        // Số đo cũ: không bao giờ nói "Tốt" từ số cũ (đặc tả 03 mục 3.4).
+        pill_->setText(T("stale"));
+        pill_->setStyleSheet(pillStyle(Level::CanXem));
+        sentence_->setText(T("stale.sub"));
+    } else {
+        pill_->setText(T((QString("lvl.") + levelCode(verdict_.level)).toLatin1().constData()));
+        pill_->setStyleSheet(pillStyle(verdict_.level));
+        sentence_->setText(QString::fromStdString(verdict_.sentence));
+    }
 
     // Ô Pin
     if (!b.present) { tileVal_[0]->setText(T("nobattery")); tileSub_[0]->clear(); }
@@ -592,8 +613,8 @@ void MainWindow::refreshReminders() {
 }
 
 // ---------- Sự kiện cửa sổ ----------
-void MainWindow::showEvent(QShowEvent* e) { QMainWindow::showEvent(e); if (timer_) timer_->setInterval(2000); refresh(); }
-void MainWindow::hideEvent(QHideEvent* e) { QMainWindow::hideEvent(e); if (timer_) timer_->setInterval(30000); }
+void MainWindow::showEvent(QShowEvent* e) { QMainWindow::showEvent(e); if (service_) service_->setVisible(true); refresh(); }
+void MainWindow::hideEvent(QHideEvent* e) { QMainWindow::hideEvent(e); if (service_) service_->setVisible(false); }
 
 void MainWindow::closeEvent(QCloseEvent* e) {
     // Có biểu tượng ở khay thì đóng cửa sổ chỉ ẩn đi, ứng dụng vẫn theo dõi ở nền.

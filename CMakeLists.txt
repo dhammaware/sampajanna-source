@@ -18,8 +18,10 @@ endif()
 # Lõi: không phụ thuộc Qt, dùng chung cho ba hệ.
 add_library(sj_core STATIC
   core/src/health.cpp core/src/top.cpp core/src/calibration.cpp core/src/hub.cpp core/src/history.cpp core/src/fsutil.cpp core/src/snapshot.cpp core/src/result.cpp core/src/logger.cpp
-  core/src/clock.cpp core/src/kvfile.cpp core/src/config.cpp core/src/state.cpp core/src/paths.cpp core/src/migrate.cpp core/src/alerts.cpp)
+  core/src/clock.cpp core/src/kvfile.cpp core/src/config.cpp core/src/state.cpp core/src/paths.cpp core/src/migrate.cpp core/src/alerts.cpp core/src/mailbox.cpp core/src/writer.cpp core/src/sampler.cpp)
 target_include_directories(sj_core PUBLIC core/include)
+find_package(Threads REQUIRED)
+target_link_libraries(sj_core PUBLIC Threads::Threads)
 
 if(WIN32)
   add_library(sj_reader STATIC platform/windows/reader_win.cpp)
@@ -90,6 +92,16 @@ else()
 endif()
 add_test(NAME store COMMAND sj_store_tests)
 
+# Thử luồng: MailBox, Writer, Sampler (S7)
+add_executable(sj_thread_tests tests/test_threads.cpp)
+target_link_libraries(sj_thread_tests PRIVATE sj_core)
+if(MSVC)
+  target_compile_options(sj_thread_tests PRIVATE /W4 /utf-8)
+else()
+  target_compile_options(sj_thread_tests PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME threads COMMAND sj_thread_tests)
+
 # Thử ghi tệp an toàn (S2): biên dịch riêng fsutil.cpp với SJ_TESTING để có móc thử lỗi.
 # Bản phát hành (sj_core) không có móc này.
 add_library(sj_fsx_t STATIC core/src/fsutil.cpp)
@@ -126,7 +138,7 @@ else()
 endif()
 if(SJ_HAVE_QT)
   set(CMAKE_AUTOMOC ON)
-  set(SJ_APP_SRC app/main.cpp app/mainwindow.cpp app/mainwindow.h app/i18n.cpp app/theme.cpp)
+  set(SJ_APP_SRC app/main.cpp app/mainwindow.cpp app/mainwindow.h app/service.cpp app/service.h app/i18n.cpp app/theme.cpp)
   if(WIN32)
     list(APPEND SJ_APP_SRC app/sampajanna.rc)
   elseif(APPLE)
