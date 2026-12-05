@@ -14,6 +14,10 @@ const char* sourceLabel(Source s, Lang lang) {
     case Source::AcpiZone: return vi ? "vùng nhiệt ACPI" : "ACPI thermal zone";
     case Source::OsThermalState: return vi ? "mức nhiệt của hệ điều hành" : "system thermal state";
     case Source::OsCounters: return vi ? "bộ đếm hệ điều hành" : "system counters";
+    case Source::OsPowerApi: return vi ? "số nguồn điện do hệ điều hành báo" : "power status from the system";
+    case Source::SysInfo: return vi ? "thông tin hệ thống" : "system information";
+    case Source::StorageApi: return vi ? "thuộc tính thiết bị lưu trữ" : "storage device properties";
+    case Source::Derived: return vi ? "tính từ số khác" : "derived from other values";
     case Source::None: break;
     }
     return vi ? "máy không báo" : "not reported";

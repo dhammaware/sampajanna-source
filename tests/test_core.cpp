@@ -21,7 +21,8 @@ using namespace sj;
 
 static Battery bat(double pct, bool ac, double full = 49.6, double design = 57.0) {
     Battery b; b.present = true; b.percent = pct; b.onAc = ac; b.charging = ac && pct < 100;
-    b.fullWh = full; b.designWh = design; b.source = Source::BatteryGauge; return b;
+    b.fullWh = Reading<double>::measured(full, Source::BatteryGauge);
+    b.designWh = Reading<double>::measured(design, Source::BatteryGauge); return b;
 }
 
 static void testHealth() {
@@ -159,10 +160,10 @@ static void testReaderRuns() {
     auto s1 = r->read();
     auto s2 = r->read();
     CHECK(s2.unixTime > 0);
-    CHECK(s2.load.ramTotal.has_value());
+    CHECK(s2.load.ramTotal.has());
     CHECK(!s2.procs.empty());
     std::printf("đọc thử: %zu tiến trình, RAM %.1f GB, pin %s\n", s2.procs.size(),
-                double(s2.load.ramTotal.value_or(0)) / 1e9, s2.battery.present ? "có" : "không có");
+                double(s2.load.ramTotal.valueOr(0)) / 1e9, s2.battery.present ? "có" : "không có");
 }
 
 int main() {

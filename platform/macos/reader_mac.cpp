@@ -9,6 +9,7 @@
 //   Tải: host_statistics, host_statistics64, statfs.
 //   Tiến trình: proc_listpids, proc_pid_rusage, proc_name; GPU theo ứng dụng qua IORegistry (gpu_mac.cpp).
 #include "sampajanna/reader.h"
+#include "sampajanna/snapshot.h"
 #include "cpu_temp_mac.h"
 #include "gpu_mac.h"
 #include <algorithm>
@@ -49,23 +50,28 @@ void readBattery(Battery& b) {
     CFMutableDictionaryRef props = nullptr;
     if (IORegistryEntryCreateCFProperties(svc, &props, kCFAllocatorDefault, 0) == KERN_SUCCESS && props) {
         b.present = cfBool(props, "BatteryInstalled").value_or(true);
-        b.source = Source::BatteryGauge;
+        constexpr Source G = Source::BatteryGauge;
         const double v = cfInt(props, "Voltage").value_or(0) / 1000.0;   // mV -> V
         auto mAh = [&](const char* k) -> std::optional<double> {
             auto x = cfInt(props, k);
             if (!x || v <= 0) return std::nullopt;
             return double(*x) / 1000.0 * v;   // mAh × V = Wh (xấp xỉ theo điện áp hiện tại)
         };
-        b.designWh = mAh("DesignCapacity");
-        b.fullWh = mAh("AppleRawMaxCapacity");
-        if (!b.fullWh) b.fullWh = mAh("NominalChargeCapacity");
-        b.nowWh = mAh("AppleRawCurrentCapacity");
-        if (b.fullWh && b.nowWh && *b.fullWh > 0) b.percent = *b.nowWh / *b.fullWh * 100.0;
-        if (auto c = cfInt(props, "CycleCount")) b.cycles = int(*c);
-        if (auto t = cfInt(props, "Temperature")) b.tempC = double(*t) / 100.0;
-        if (auto a = cfInt(props, "Amperage"); a && v > 0) b.rateW = double(*a) / 1000.0 * v;
-        b.onAc = cfBool(props, "ExternalConnected");
-        b.charging = cfBool(props, "IsCharging");
+        // Wh tính từ mAh × điện áp hiện tại: ước tính
+        auto est = [&](const std::optional<double>& x) {
+            return x ? Reading<double>::estimated(*x, G) : Reading<double>();
+        };
+        b.designWh = est(mAh("DesignCapacity"));
+        b.fullWh = est(mAh("AppleRawMaxCapacity"));
+        if (!b.fullWh) b.fullWh = est(mAh("NominalChargeCapacity"));
+        b.nowWh = est(mAh("AppleRawCurrentCapacity"));
+        if (b.fullWh && b.nowWh && *b.fullWh > 0)
+            b.percent = Reading<double>::estimated(*b.nowWh / *b.fullWh * 100.0, Source::Derived);
+        if (auto c = cfInt(props, "CycleCount")) b.cycles = Reading<int>::measured(int(*c), G);
+        if (auto t = cfInt(props, "Temperature")) b.tempC = Reading<double>::measured(double(*t) / 100.0, G);
+        if (auto a = cfInt(props, "Amperage"); a && v > 0) b.rateW = Reading<double>::estimated(double(*a) / 1000.0 * v, G);
+        if (auto x = cfBool(props, "ExternalConnected")) b.onAc = Reading<bool>::measured(*x, G);
+        if (auto x = cfBool(props, "IsCharging")) b.charging = Reading<bool>::measured(*x, G);
         CFRelease(props);
     }
     IOObjectRelease(svc);
@@ -83,11 +89,12 @@ public:
         uint64_t lvl = 0;
         if (thermTok_ && notify_get_state(thermTok_, &lvl) == NOTIFY_STATUS_OK) {
             // 0 nominal, 1 moderate, 2 heavy, 3 trapping, 4 sleeping -> 0..3
-            s.thermal.osLevel = int(lvl > 3 ? 3 : lvl);
+            s.thermal.osLevel = Reading<int>::measured(int(lvl > 3 ? 3 : lvl), Source::OsThermalState);
         }
-        if (auto c = macCpuTemp()) { s.thermal.cpuC = c; s.thermal.cpuSource = Source::CpuSensor; }
+        if (auto c = macCpuTemp()) s.thermal.cpuC = Reading<double>::measured(*c, Source::CpuSensor);
         readLoad(s.load);
         readProcs(s);
+        finalizeSnapshot(s);
         return s;
     }
     std::string osName() override { return "macOS"; }
@@ -104,7 +111,7 @@ private:
         if (host_statistics(mach_host_self(), HOST_CPU_LOAD_INFO, (host_info_t)&c, &cnt) == KERN_SUCCESS) {
             const uint64_t idle = c.cpu_ticks[CPU_STATE_IDLE];
             const uint64_t total = idle + c.cpu_ticks[CPU_STATE_USER] + c.cpu_ticks[CPU_STATE_SYSTEM] + c.cpu_ticks[CPU_STATE_NICE];
-            if (prevTotal_ && total > prevTotal_) l.cpuPercent = 100.0 * (1.0 - double(idle - prevIdle_) / double(total - prevTotal_));
+            if (prevTotal_ && total > prevTotal_) l.cpuPercent = Reading<double>::measured(100.0 * (1.0 - double(idle - prevIdle_) / double(total - prevTotal_)), Source::OsCounters);
             prevIdle_ = idle; prevTotal_ = total;
         }
         uint64_t mem = 0; size_t n = sizeof mem;
@@ -116,10 +123,14 @@ private:
         if (mem && host_statistics64(mach_host_self(), HOST_VM_INFO64, (host_info64_t)&vm, &cnt) == KERN_SUCCESS) {
             // "đã dùng" theo cách Activity Monitor: app + wired + nén
             const uint64_t used = (uint64_t(vm.internal_page_count) - vm.purgeable_count + vm.wire_count + vm.compressor_page_count) * page;
-            l.ramTotal = mem; l.ramUsed = used < mem ? used : mem;
+            l.ramTotal = Reading<uint64_t>::measured(mem, Source::OsCounters);
+            l.ramUsed = Reading<uint64_t>::measured(used < mem ? used : mem, Source::OsCounters);
         }
         struct statfs fs{};
-        if (statfs("/", &fs) == 0) { l.diskTotal = uint64_t(fs.f_blocks) * fs.f_bsize; l.diskFree = uint64_t(fs.f_bavail) * fs.f_bsize; }
+        if (statfs("/", &fs) == 0) {
+            l.diskTotal = Reading<uint64_t>::measured(uint64_t(fs.f_blocks) * fs.f_bsize, Source::OsCounters, kLimSystemDriveOnly);
+            l.diskFree = Reading<uint64_t>::measured(uint64_t(fs.f_bavail) * fs.f_bsize, Source::OsCounters, kLimSystemDriveOnly);
+        }
     }
     void readProcs(Snapshot& s) {
         int n = proc_listpids(PROC_ALL_PIDS, 0, nullptr, 0);
@@ -139,7 +150,7 @@ private:
             const pid_t pid = pids[size_t(i)];
             if (pid <= 0) continue;
             rusage_info_v4 ru{};
-            if (proc_pid_rusage(pid, RUSAGE_INFO_V4, (rusage_info_t*)&ru) != 0) continue;
+            if (proc_pid_rusage(pid, RUSAGE_INFO_V4, (rusage_info_t*)&ru) != 0) { s.procLimits |= kLimProcsSkipped; continue; }
             ProcSample p;
             p.pid = uint32_t(pid);
             char name[2 * MAXCOMLEN + 1] = {0};

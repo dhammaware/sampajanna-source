@@ -422,9 +422,9 @@ void MainWindow::sample() {
         if (prevPercent_ >= 0 && gaugeDrift(0, false, prevPercent_, *b.percent, int(now - prevTime_))) drift_ = true;
         prevPercent_ = *b.percent; prevTime_ = now;
         st.setValue("lastPercent", *b.percent);
-        st.setValue("lastOnAc", b.onAc.value_or(true));
+        st.setValue("lastOnAc", b.onAc.valueOr(true));
         // Số ngày cắm sạc liên tục.
-        if (b.onAc.value_or(false)) { if (!st.contains("pluggedSince")) st.setValue("pluggedSince", qlonglong(now)); }
+        if (b.onAc.valueOr(false)) { if (!st.contains("pluggedSince")) st.setValue("pluggedSince", qlonglong(now)); }
         else st.remove("pluggedSince");
         const CalStep before = cal_.state().step;
         cal_.update(now, b);
@@ -471,11 +471,11 @@ void MainWindow::refresh() {
     if (!b.present) { tileVal_[0]->setText(T("nobattery")); tileSub_[0]->clear(); }
     else {
         tileVal_[0]->setText(b.percent ? num(*b.percent, 0) + "%" : T("na"));
-        QString s = b.charging.value_or(false) ? T("charging") : b.onAc.value_or(false) ? T("onac") : T("discharging");
+        QString s = b.charging.valueOr(false) ? T("charging") : b.onAc.valueOr(false) ? T("onac") : T("discharging");
         if (b.rateW) s += QString::fromUtf8(" · ") + num(std::abs(*b.rateW), 1) + " W";
         tileSub_[0]->setText(s);
     }
-    tileVal_[0]->setToolTip(src(b.source));
+    tileVal_[0]->setToolTip(src(b.percent.source));
     // Ô Sức khoẻ pin
     if (auto hp = batteryHealthPercent(b)) {
         tileVal_[1]->setText(num(*hp, 0) + "%");
@@ -484,12 +484,12 @@ void MainWindow::refresh() {
         if (b.fullWh && b.designWh) s += "\n" + num(*b.fullWh, 1) + " / " + num(*b.designWh, 1) + " Wh " + T("design");
         tileSub_[1]->setText(s);
     } else { tileVal_[1]->setText(b.present ? T("na") : QString::fromUtf8("—")); tileSub_[1]->clear(); }
-    tileVal_[1]->setToolTip(src(b.source));
+    tileVal_[1]->setToolTip(src(b.fullWh.source));
     // Ô Nhiệt độ: CPU nếu có, không thì vùng nhiệt ACPI, không thì mức hệ điều hành.
     QString tv, ts; Source tsrc = Source::None;
-    if (th.cpuC) { tv = "CPU " + num(*th.cpuC, 0) + QString::fromUtf8(" °C"); tsrc = th.cpuSource; }
-    else if (th.zoneC) { tv = num(*th.zoneC, 0) + QString::fromUtf8(" °C"); tsrc = Source::AcpiZone; }
-    else if (th.osLevel) { static const char* lv[] = {"lvl.tot", "lvl.can-xem", "lvl.nong", "lvl.nong"}; tv = T(lv[std::clamp(*th.osLevel, 0, 3)]); tsrc = Source::OsThermalState; }
+    if (th.cpuC) { tv = "CPU " + num(*th.cpuC, 0) + QString::fromUtf8(" °C"); tsrc = th.cpuC.source; }
+    else if (th.zoneC) { tv = num(*th.zoneC, 0) + QString::fromUtf8(" °C"); tsrc = th.zoneC.source; }
+    else if (th.osLevel) { static const char* lv[] = {"lvl.tot", "lvl.can-xem", "lvl.nong", "lvl.nong"}; tv = T(lv[std::clamp(*th.osLevel, 0, 3)]); tsrc = th.osLevel.source; }
     else tv = T("na");
     if (th.perfPercent) ts = T("speed") + " " + num(*th.perfPercent, 0) + "%";
     if (b.tempC) ts += (ts.isEmpty() ? "" : QString::fromUtf8(" · ")) + T("battery.temp") + " " + num(*b.tempC, 0) + QString::fromUtf8(" °C");
@@ -510,7 +510,7 @@ void MainWindow::refresh() {
             d = "<b>" + (b.percent ? num(*b.percent, 0) + "%" : T("na")) + "</b> · " + tileSub_[0]->text();
             if (b.fullWh && b.designWh) d += QString::fromUtf8(" · ") + num(*b.fullWh, 1) + " / " + num(*b.designWh, 1) + " Wh";
             if (b.cycles) d += QString::fromUtf8(" · ") + QString::number(*b.cycles) + " " + T("cycles");
-            d += "<br><span style='color:" + g_pal.tx2.name() + "'>" + src(b.source) + "</span>";
+            d += "<br><span style='color:" + g_pal.tx2.name() + "'>" + src(b.percent.source) + "</span>";
         }
         battDetail_->setText(d);
     }

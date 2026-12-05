@@ -14,7 +14,7 @@ bool Calibration::shouldSuggest(int64_t now, bool drift) const {
 void Calibration::start(int64_t now, const Battery& b) {
     st_.abortReason.clear();
     st_.fullSince = -1;
-    st_.fullWhBefore = b.fullWh.value_or(0);
+    st_.fullWhBefore = b.fullWh.valueOr(0);
     st_.fullWhAfter = 0;
     go(CalStep::ChargeFull, now);
     update(now, b);
@@ -28,7 +28,7 @@ void Calibration::cancel(const std::string& why) {
 void Calibration::update(int64_t now, const Battery& b) {
     if (!b.present || !b.percent) return;
     const double pct = *b.percent;
-    const bool ac = b.onAc.value_or(b.charging.value_or(false));
+    const bool ac = b.onAc.valueOr(b.charging.valueOr(false));
 
     switch (st_.step) {
     case CalStep::ChargeFull:
@@ -54,7 +54,7 @@ void Calibration::update(int64_t now, const Battery& b) {
         if (!ac && pct < 99.5 && now - st_.stepStart > 600) {
             cancel("Sạc bị ngắt giữa chừng ở bước 4.");
         } else if (ac && pct >= 99.5) {
-            st_.fullWhAfter = b.fullWh.value_or(0);
+            st_.fullWhAfter = b.fullWh.valueOr(0);
             st_.lastDone = now;
             go(CalStep::Done, now);
         }
