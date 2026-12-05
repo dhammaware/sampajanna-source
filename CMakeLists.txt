@@ -18,7 +18,7 @@ endif()
 # Lõi: không phụ thuộc Qt, dùng chung cho ba hệ.
 add_library(sj_core STATIC
   core/src/health.cpp core/src/top.cpp core/src/calibration.cpp core/src/hub.cpp core/src/history.cpp core/src/fsutil.cpp core/src/snapshot.cpp core/src/result.cpp core/src/logger.cpp
-  core/src/clock.cpp core/src/kvfile.cpp core/src/config.cpp core/src/state.cpp core/src/paths.cpp core/src/migrate.cpp)
+  core/src/clock.cpp core/src/kvfile.cpp core/src/config.cpp core/src/state.cpp core/src/paths.cpp core/src/migrate.cpp core/src/alerts.cpp)
 target_include_directories(sj_core PUBLIC core/include)
 
 if(WIN32)
@@ -79,6 +79,16 @@ else()
   target_compile_options(sj_config_tests PRIVATE -Wall -Wextra)
 endif()
 add_test(NAME config COMMAND sj_config_tests)
+
+# Thử pin.csv bản 2 và canh-bao.csv (S6)
+add_executable(sj_store_tests tests/test_store.cpp)
+target_link_libraries(sj_store_tests PRIVATE sj_core)
+if(MSVC)
+  target_compile_options(sj_store_tests PRIVATE /W4 /utf-8)
+else()
+  target_compile_options(sj_store_tests PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME store COMMAND sj_store_tests)
 
 # Thử ghi tệp an toàn (S2): biên dịch riêng fsutil.cpp với SJ_TESTING để có móc thử lỗi.
 # Bản phát hành (sj_core) không có móc này.
