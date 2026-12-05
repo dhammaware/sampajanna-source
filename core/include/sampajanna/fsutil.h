@@ -15,6 +15,9 @@ bool readAll(const std::string& path, std::string& out);
 bool writeAll(const std::string& path, const std::string& data);
 bool replace(const std::string& from, const std::string& to); // đổi tên, thay tệp đích một lần
 bool removeFile(const std::string& path);
+long fileSize(const std::string& path);                      // byte, hoặc -1 nếu không có tệp
+// Xoay vòng nhật ký: đổi tên path thành backup (thay bản cũ). Trả false nếu path không có hoặc đổi lỗi.
+bool rotateFile(const std::string& path, const std::string& backup);
 
 // Ghi tệp an toàn (đặc tả 02 mục 7). Mã ứng dụng dùng hai hàm này, không gọi writeAll rồi replace.
 // writeAtomic: ghi vào "<tệp>.tmp" cùng thư mục, đẩy xuống đĩa, rồi thay tệp đích một lần. Mất điện
