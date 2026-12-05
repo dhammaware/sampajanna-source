@@ -43,7 +43,15 @@ bool migrateFromLegacy(const std::map<std::string, std::string>& legacy, KvFile&
         else if (k == "cal/fullWhBefore") putIfAbsent(state, "cal.full_wh_before", v);
         else if (k == "cal/fullWhAfter") putIfAbsent(state, "cal.full_wh_after", v);
         else if (k == "cal/lastDone") putIfAbsent(state, "cal.last_done", v);
-        else if (k == "cal/abortReason") putIfAbsent(state, "cal.abort_reason", v);
+        else if (k == "cal/abortReason") {
+            // chuỗi tiếng Việt của bản cũ thành mã (dùng khoá byte UTF-8 để lõi không chứa chữ có dấu)
+            const std::string& t = v;
+            int code = 0;
+            if (t.find("\xC6\xB0\xE1\xBB\x9B" "c 4") != std::string::npos) code = 3;       // "buoc 4": sac bi ngat
+            else if (t.find("c khi ngh") != std::string::npos) code = 2;                           // sac truoc khi nghi du
+            else if (!t.empty()) code = 1;
+            putIfAbsent(state, "cal.abort_reason", std::to_string(code));
+        }
         // khoá khác (kích thước cửa sổ, v.v.) ở lại QSettings
     }
     state.setInt("mig.qsettings", 1);

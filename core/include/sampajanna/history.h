@@ -36,6 +36,8 @@ public:
     std::vector<DayPoint> load() const { return loadData().points; }
     // Thêm điểm cho ngày 'date' nếu chưa có. Trả true nếu đã thêm và ghi được.
     bool addDay(const std::string& date, const Battery& b, int keepDays = kPinKeepDays);
+    // Như addDay nhưng từ điểm đã dựng sẵn (Engine).
+    bool addPoint(const DayPoint& p, int keepDays = kPinKeepDays);
     // Ghi lại nguyên tử cả tệp (bản 2), cắt điểm cũ hơn keepDays tính tới ngày 'today'.
     bool compact(const std::string& today, int keepDays = kPinKeepDays);
     void clear();

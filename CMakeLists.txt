@@ -18,7 +18,7 @@ endif()
 # Lõi: không phụ thuộc Qt, dùng chung cho ba hệ.
 add_library(sj_core STATIC
   core/src/health.cpp core/src/top.cpp core/src/calibration.cpp core/src/hub.cpp core/src/history.cpp core/src/fsutil.cpp core/src/snapshot.cpp core/src/result.cpp core/src/logger.cpp
-  core/src/clock.cpp core/src/kvfile.cpp core/src/config.cpp core/src/state.cpp core/src/paths.cpp core/src/migrate.cpp core/src/alerts.cpp core/src/mailbox.cpp core/src/writer.cpp core/src/sampler.cpp)
+  core/src/clock.cpp core/src/kvfile.cpp core/src/config.cpp core/src/state.cpp core/src/paths.cpp core/src/migrate.cpp core/src/quiet.cpp core/src/pages.cpp core/src/engine.cpp core/src/alerts.cpp core/src/mailbox.cpp core/src/writer.cpp core/src/sampler.cpp)
 target_include_directories(sj_core PUBLIC core/include)
 find_package(Threads REQUIRED)
 target_link_libraries(sj_core PUBLIC Threads::Threads)
@@ -91,6 +91,16 @@ else()
   target_compile_options(sj_store_tests PRIVATE -Wall -Wextra)
 endif()
 add_test(NAME store COMMAND sj_store_tests)
+
+# Thử Engine (S8)
+add_executable(sj_engine_tests tests/test_engine.cpp)
+target_link_libraries(sj_engine_tests PRIVATE sj_core)
+if(MSVC)
+  target_compile_options(sj_engine_tests PRIVATE /W4 /utf-8)
+else()
+  target_compile_options(sj_engine_tests PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME engine COMMAND sj_engine_tests)
 
 # Thử luồng: MailBox, Writer, Sampler (S7)
 add_executable(sj_thread_tests tests/test_threads.cpp)

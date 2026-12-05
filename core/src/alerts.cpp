@@ -73,6 +73,18 @@ std::string sanitizeEvidence(const std::string& e) {
     return out;
 }
 
+std::string alertEventLine(const AlertEvent& e) {
+    switch (e.type) {
+    case AlertEvent::Open: return eventLine(e.t, "mo", e.id, alertKindCode(e.kind), severityCode(e.severity), sanitizeEvidence(e.evidence));
+    case AlertEvent::Raise: return eventLine(e.t, "nang", e.id, alertKindCode(e.kind), severityCode(e.severity), sanitizeEvidence(e.evidence));
+    case AlertEvent::Close: return eventLine(e.t, "dong", e.id, "", "", "");
+    case AlertEvent::Seen: return eventLine(e.t, "doc", e.id, "", "", "");
+    }
+    return std::string();
+}
+
+std::string alertFileHeader() { return kHeader; }
+
 Alert* AlertStore::find(uint32_t id) {
     for (auto& a : data_.alerts) if (a.id == id) return &a;
     return nullptr;

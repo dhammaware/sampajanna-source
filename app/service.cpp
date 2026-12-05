@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright (C) 2026 Ujudhammo. See LICENSE.
 #include "service.h"
+#include "sampajanna/fsutil.h"
+#include "sampajanna/hub.h"
+#include "sampajanna/paths.h"
 #include <QMetaObject>
 #include <QTimer>
 
@@ -22,6 +25,19 @@ void Service::start(const Config& cfg) {
     d.makeReader = [] { return makeReader(); };
     d.clock = &clock();
     d.writer = writer_.get();
+    d.engine = true;
+    d.paths.alerts = fsx::join(dataDir(), "canh-bao.csv");
+    d.paths.pin = History::defaultPath();
+    d.paths.may = fsx::join(dataDir(), "may.ini");
+    d.paths.statusDir = statusDir();
+    // Thông báo từ luồng Sampler sang luồng giao diện.
+    d.onNotify = [this, alive = alive_](const NotifyRequest& n) {
+        if (!alive->load()) return;
+        const int kind = int(n.kind), sev = int(n.severity); const QString ev = QString::fromStdString(n.evidence); const bool sum = n.isSummary;
+        QMetaObject::invokeMethod(this, [this, alive, kind, sev, ev, sum] {
+            if (alive->load()) emit notifyRequested(kind, sev, ev, sum);
+        }, Qt::QueuedConnection);
+    };
     // OnView chạy trên luồng Sampler: chuyển sang luồng giao diện, gộp tín hiệu đến dồn.
     auto pending = pending_; auto alive = alive_;
     sampler_.reset(new Sampler(d, [this, pending, alive](std::shared_ptr<const View>) {
@@ -55,6 +71,11 @@ void Service::applyConfig(const Config& cfg) {
     Command c; c.kind = Command::SetConfig; c.config = cfg;
     sampler_->post(c);
 }
+
+void Service::calibrationStart() { if (sampler_) { Command c; c.kind = Command::CalibrationStart; sampler_->post(c); } }
+void Service::calibrationCancel() { if (sampler_) { Command c; c.kind = Command::CalibrationCancel; sampler_->post(c); } }
+void Service::markAlertsSeen() { if (sampler_) { Command c; c.kind = Command::MarkAlertsSeen; sampler_->post(c); } }
+void Service::markCleanExit() { if (sampler_) sampler_->markCleanExit(); }
 
 bool Service::stale() const {
     if (!sampler_) return false;

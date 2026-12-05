@@ -3,6 +3,7 @@
 // Copyright (C) 2026 Ujudhammo. See LICENSE.
 // Thử luồng (S7): S-1 nhịp và không đọc chồng, S-2 đọc treo, S-3 thoát, S-4 MailBox, S-5 Writer.
 #include "sampajanna/fsutil.h"
+#include "sampajanna/state.h"
 #include "sampajanna/sampler.h"
 #include <atomic>
 #include <cstdio>
@@ -26,7 +27,7 @@ private:
 
 struct FakeReader : Reader {
     std::atomic<int>* reads; std::atomic<int>* inRead; std::atomic<int>* overlap;
-    std::atomic<bool>* block; bool throws = false;
+    std::atomic<bool>* block; bool throws = false; double hot = 0;
     Snapshot read() override {
         if (++*inRead > 1) ++*overlap;
         ++*reads;
@@ -34,6 +35,7 @@ struct FakeReader : Reader {
         --*inRead;
         if (throws) throw 1;
         Snapshot s; s.unixTime = 100 + *reads;
+        if (hot > 0) s.thermal.cpuC = Reading<double>::measured(hot, Source::CpuSensor);
         return s;
     }
 };
@@ -206,8 +208,60 @@ static void testSamplerThrows() {
     CHECK(s.stop(milliseconds(1500)));
 }
 
+// Sampler + Engine: Verdict vào View, cảnh báo ghi qua Writer, dấu chạy và dấu thoát êm
+static void testSamplerEngine() {
+    static SystemClock clk;
+    const std::string d = tmpdir();
+    const std::string alerts = fsx::join(d, "eng_canh-bao.csv"), pin = fsx::join(d, "eng_pin.csv"), may = fsx::join(d, "eng_may.ini");
+    fsx::removeFile(alerts); fsx::removeFile(pin); fsx::removeFile(may);
+    std::atomic<int> reads{0}, inRead{0}, overlap{0};
+    FakeReader proto; proto.reads = &reads; proto.inRead = &inRead; proto.overlap = &overlap; proto.block = nullptr; proto.hot = 97;
+    std::atomic<int> notified{0};
+    {
+        Writer w(clk);
+        Sampler::Deps dp = depsFor(proto, &clk, 20, 400);
+        dp.writer = &w; dp.engine = true;
+        dp.paths.alerts = alerts; dp.paths.pin = pin; dp.paths.may = may;
+        dp.onNotify = [&](const NotifyRequest&) { ++notified; };
+        Sampler s(dp, nullptr);
+        s.start(Config());
+        sleepMs(300);
+        auto v = s.latest();
+        CHECK(v && v->verdict.level == Level::Nong && v->verdict.code == VerdictCode::CpuHot && v->active.size() == 1);
+        CHECK(notified.load() == 1);                                  // đúng một thông báo cho một cảnh báo
+        s.post([] { Command c; c.kind = Command::MarkAlertsSeen; return c; }());
+        sleepMs(100);
+        CHECK(s.latest()->active.size() == 1 && s.latest()->active[0].seen);
+        s.markCleanExit();
+        CHECK(s.stop(milliseconds(1500)));
+        CHECK(w.drain(milliseconds(2000)));
+    }
+    std::string text; fsx::readAll(alerts, text);
+    CHECK(text.find("# sj-canh-bao 1") == 0 && text.find(",mo,1,nhiet-cao,nghiem-trong,cpuC=97.0") != std::string::npos && text.find(",doc,1,") != std::string::npos);
+    KvFile kv("may", 1); kv.load(may);
+    const RunInfo r = runFrom(kv);
+    CHECK(r.valid && r.cleanExit && r.start > 0);
+    // lần chạy sau thấy dấu thoát êm; cảnh báo cũ còn mở được nạp lại và không mở trùng
+    {
+        Writer w(clk);
+        Sampler::Deps dp = depsFor(proto, &clk, 20, 400);
+        dp.writer = &w; dp.engine = true;
+        dp.paths.alerts = alerts; dp.paths.pin = pin; dp.paths.may = may;
+        Sampler s(dp, nullptr);
+        s.start(Config());
+        sleepMs(200);
+        CHECK(s.latest() && s.latest()->active.size() == 1 && s.latest()->active[0].id == 1);
+        CHECK(s.stop(milliseconds(1500)));
+        w.drain(milliseconds(2000));
+    }
+    std::string again; fsx::readAll(alerts, again);
+    size_t opens = 0, pos = 0;
+    while ((pos = again.find(",mo,", pos)) != std::string::npos) { ++opens; pos += 4; }
+    CHECK(opens == 1);
+}
+
 int main() {
-    testMailBox(); testWriter(); testSamplerRhythm(); testSamplerStall(); testSamplerThrows();
+    testMailBox(); testWriter(); testSamplerRhythm(); testSamplerStall(); testSamplerThrows(); testSamplerEngine();
     std::printf("%d/%d kiểm đạt\n", total - fails, total);
     return fails ? 1 : 0;
 }

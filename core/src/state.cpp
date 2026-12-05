@@ -22,7 +22,8 @@ EngineState stateFrom(const KvFile& kv) {
     s.cal.fullWhBefore = kv.getDouble("cal.full_wh_before", 0, 0, 10000);
     s.cal.fullWhAfter = kv.getDouble("cal.full_wh_after", 0, 0, 10000);
     s.cal.lastDone = kv.getInt("cal.last_done", 0, 0, kBig);
-    s.cal.abortReason = kv.get("cal.abort_reason");
+    s.cal.abortReason = AbortReason(kv.getInt("cal.abort_reason", 0, 0, int64_t(AbortReason::BatteryGone)));
+    s.cal.reachedLow = kv.getBool("cal.reached_low", false);
     s.lastNotify = kv.getInt("alert.last_notify", 0, 0, kBig);
     s.notifyDay = kv.get("alert.day");
     s.notifyDayCount = int(kv.getInt("alert.day_count", 0, 0, 100000));
@@ -48,7 +49,8 @@ void stateTo(const EngineState& s, KvFile& kv) {
     kv.setDouble("cal.full_wh_before", s.cal.fullWhBefore);
     kv.setDouble("cal.full_wh_after", s.cal.fullWhAfter);
     kv.setInt("cal.last_done", s.cal.lastDone);
-    kv.set("cal.abort_reason", s.cal.abortReason);
+    kv.setInt("cal.abort_reason", int64_t(s.cal.abortReason));
+    kv.setBool("cal.reached_low", s.cal.reachedLow);
     kv.setInt("alert.last_notify", s.lastNotify);
     kv.set("alert.day", s.notifyDay);
     kv.setInt("alert.day_count", s.notifyDayCount);

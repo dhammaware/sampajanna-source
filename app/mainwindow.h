@@ -33,6 +33,7 @@ class MainWindow : public QMainWindow {
 public:
     explicit MainWindow(QWidget* parent = nullptr);
     ~MainWindow() override;
+    void markCleanExit();   // dấu thoát êm khi máy tắt hay đăng xuất
     void openPage(const QString& name);   // "tong-quan", "pin", "ung-dung", "cau-hinh", "nhac-viec"
     static QIcon appIcon();
 
@@ -46,15 +47,12 @@ private:
     void buildUi();
     void applyTheme();
     void onView();
+    void onNotify(int kind, int severity, const QString& evidence, bool isSummary);
     void checkStale();
     void refresh();
     void refreshCalibration();
     void refreshReminders();
     void fillTable(QTableWidget* t, size_t n, bool full);
-    void notifyIfNeeded(const Verdict& v);
-    void loadCal();
-    void saveCal();
-    void checkDriftAtStart();
     QWidget* pageOverview();
     QWidget* pageBattery();
     QWidget* pageApps();
@@ -64,20 +62,14 @@ private:
     std::unique_ptr<Reader> info_;   // chỉ để hỏi tên máy và hệ điều hành một lần; số đo do Sampler đọc
     Service* service_ = nullptr;
     bool stale_ = false;
-    TopTracker top_{600};
     History history_;
-    Calibration cal_;
     Snapshot snap_;
+    std::shared_ptr<const View> view_;
     Verdict verdict_;
     bool haveSnap_ = false;
-    bool drift_ = false;
     bool gpuSeen_ = false;   // máy có báo GPU theo ứng dụng không (Windows 10+, macOS chip Apple)
-    double prevPercent_ = -1;
-    int64_t prevTime_ = 0;
     ThemeMode themeMode_ = ThemeMode::Auto;
     bool notify_ = true;
-    Level lastNotified_ = Level::Tot;
-    int64_t lastNotifyTime_ = 0;
     QString machineText_;
 
     QTimer* staleTimer_ = nullptr;

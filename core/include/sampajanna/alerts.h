@@ -45,6 +45,18 @@ struct Alert {
 // Làm sạch bằng chứng: chỉ giữ ký tự cho phép, cắt còn 120 byte (không bao giờ có dấu phẩy, ngoặc kép, xuống dòng).
 std::string sanitizeEvidence(const std::string& evidence);
 
+// Một sự kiện của cảnh báo, do Engine sinh ra và ghi nối vào canh-bao.csv.
+struct AlertEvent {
+    enum Type : uint8_t { Open, Raise, Close, Seen } type = Open;
+    int64_t t = 0;
+    uint32_t id = 0;
+    AlertKind kind = AlertKind::CpuHot;
+    Severity severity = Severity::Info;
+    std::string evidence;
+};
+std::string alertEventLine(const AlertEvent& e);   // một dòng CSV, không có '\n'
+std::string alertFileHeader();                      // hai dòng đầu tệp mới
+
 struct AlertData {
     std::vector<Alert> alerts;      // theo id tăng dần
     uint32_t nextId = 1;
