@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright (C) 2026 Ujudhammo. See LICENSE.
 #include "sampajanna/history.h"
+#include "sampajanna/paths.h"
 #include <cstdlib>
 #include <ctime>
 #include "sampajanna/fsutil.h"
@@ -10,17 +11,7 @@
 
 namespace sj {
 
-std::string History::defaultPath() {
-    auto env = [](const char* k) { return fsx::env(k); };
-#if defined(_WIN32)
-    return env("LOCALAPPDATA") + "\\DhammaWare\\sampajanna\\pin.csv";
-#elif defined(__APPLE__)
-    return env("HOME") + "/Library/Application Support/DhammaWare/sampajanna/pin.csv";
-#else
-    std::string x = env("XDG_DATA_HOME");
-    return (x.empty() ? env("HOME") + "/.local/share" : x) + "/dhammaware/sampajanna/pin.csv";
-#endif
-}
+std::string History::defaultPath() { return fsx::join(dataDir(), "pin.csv"); }
 
 // Số thực luôn dùng dấu chấm, bất kể ngôn ngữ của máy (Qt đặt setlocale theo máy trên macOS/Linux).
 static double num(const std::string& f) {

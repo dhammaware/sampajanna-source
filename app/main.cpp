@@ -16,6 +16,10 @@
 #include <QLocalSocket>
 #include <QSessionManager>
 #include <QSettings>
+#include <map>
+#include <string>
+#include "sampajanna/migrate.h"
+#include "sampajanna/paths.h"
 #include <QSystemTrayIcon>
 #include <QTimer>
 
@@ -32,6 +36,14 @@ int main(int argc, char** argv) {
     QApplication::setApplicationDisplayName(QString::fromUtf8("Sampajañña"));
     QApplication::setApplicationVersion(QStringLiteral(SJ_VERSION));
     QApplication::setQuitOnLastWindowClosed(false);
+
+    // Di cư một lần từ QSettings sang cau-hinh.ini và may.ini (không đụng QSettings gốc, bản cũ vẫn chạy được).
+    {
+        std::map<std::string, std::string> legacy;
+        QSettings old;
+        for (const QString& k : old.allKeys()) legacy[k.toStdString()] = old.value(k).toString().toStdString();
+        sj::migrateLegacyAtStartup(sj::dataDir(), legacy);
+    }
 
     QCommandLineParser p;
     p.addHelpOption();

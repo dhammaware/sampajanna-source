@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright (C) 2026 Ujudhammo. See LICENSE.
 #include "sampajanna/health.h"
+#include "sampajanna/thresholds.h"
 #include <cstdio>
 
 namespace sj {
@@ -54,19 +55,19 @@ Verdict evaluate(const Snapshot& s, const std::string& topApp, Lang lang) {
     auto L = [vi](const char* a, const char* b) { return std::string(vi ? a : b); };
     Verdict v;
     const auto& t = s.thermal;
-    const bool busy = s.load.cpuPercent && *s.load.cpuPercent >= 50;
-    const bool throttled = t.perfPercent && *t.perfPercent < 85 && busy;
+    const bool busy = s.load.cpuPercent && *s.load.cpuPercent >= thr::kBusyCpu;
+    const bool throttled = t.perfPercent && *t.perfPercent < thr::kThrottlePerf && busy;
     const std::string because = topApp.empty() ? "" :
         " " + topApp + L(" là nguyên nhân chính trong 10 phút qua.", " is the main cause over the last 10 minutes.");
 
-    if ((t.cpuC && *t.cpuC >= 95) || (t.osLevel && *t.osLevel >= 2)) {
+    if ((t.cpuC && *t.cpuC >= thr::kCpuCriticalC) || (t.osLevel && *t.osLevel >= 2)) {
         v.level = Level::Nong;
         v.sentence = t.cpuC ? "CPU " + fmt1(*t.cpuC) + L(" °C, máy đang nóng.", " °C, the computer is hot.")
                             : L("Hệ điều hành báo máy đang nóng.", "The system reports the computer is hot.");
         v.sentence += because;
         return v;
     }
-    if ((t.cpuC && *t.cpuC >= 85) || throttled || (t.osLevel && *t.osLevel == 1)) {
+    if ((t.cpuC && *t.cpuC >= thr::kCpuWatchC) || throttled || (t.osLevel && *t.osLevel == 1)) {
         v.level = Level::CanXem;
         if (t.cpuC) v.sentence = "CPU " + fmt1(*t.cpuC) + " °C" + (throttled ? L(", đang giảm xung.", ", throttling.") : std::string("."));
         else if (throttled) v.sentence = L("CPU đang giảm xung (", "CPU is throttling (") + fmt1(*t.perfPercent) + L("% tốc độ).", "% speed).");
@@ -74,20 +75,20 @@ Verdict evaluate(const Snapshot& s, const std::string& topApp, Lang lang) {
         v.sentence += because;
         return v;
     }
-    if (auto h = batteryHealthPercent(s.battery); h && *h < 70) {
+    if (auto h = batteryHealthPercent(s.battery); h && *h < thr::kBatteryWornPct) {
         v.level = Level::CanXem;
         v.sentence = L("Pin còn ", "Battery holds ") + fmt1(*h) +
                      L("% sức chứa thiết kế, nên tính chuyện thay pin.", "% of its design capacity; consider replacing it.");
         return v;
     }
     if (s.load.diskFree && s.load.diskTotal && *s.load.diskTotal > 0 &&
-        double(*s.load.diskFree) / double(*s.load.diskTotal) < 0.05) {
+        double(*s.load.diskFree) / double(*s.load.diskTotal) < thr::kDiskWatchFrac) {
         v.level = Level::CanXem;
         v.sentence = L("Ổ hệ thống gần đầy.", "The system drive is almost full.");
         return v;
     }
     if (s.load.ramUsed && s.load.ramTotal && *s.load.ramTotal > 0 &&
-        double(*s.load.ramUsed) / double(*s.load.ramTotal) > 0.92) {
+        double(*s.load.ramUsed) / double(*s.load.ramTotal) > thr::kRamWatchFrac) {
         v.level = Level::CanXem;
         v.sentence = L("RAM gần hết.", "Memory is almost full.") + because;
         return v;
