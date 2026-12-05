@@ -11,6 +11,7 @@
 #include "sampajanna/logger.h"
 #include "sampajanna/mailbox.h"
 #include "sampajanna/reader.h"
+#include "sampajanna/update.h"
 #include "sampajanna/view.h"
 #include "sampajanna/writer.h"
 #include <functional>
@@ -31,6 +32,11 @@ public:
         // Engine: bật khi engine = true. Mọi lần ghi đi qua writer; statusDir rỗng thì không ghi kênh Hub.
         bool engine = false;
         struct Paths { std::string alerts, pin, may, statusDir; } paths;
+        // Kiểm bản mới (S11): chỉ chạy khi có http, updateGate = true và Config::updateEnabled. Bản phát hành để
+        // updateGate theo kUpdateCheckEnabled (tắt); bản thử đặt true.
+        HttpClient* http = nullptr;
+        bool updateGate = kUpdateCheckEnabled;
+        std::string version, platformKey;
         std::function<void(const NotifyRequest&)> onNotify;   // gọi trên luồng Sampler
     };
     using OnView = std::function<void(std::shared_ptr<const View>)>;   // gọi trên luồng Sampler

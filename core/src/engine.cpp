@@ -418,6 +418,14 @@ Effects Engine::setConfig(const Config& c) {
     return e;
 }
 
+Effects Engine::setUpdate(const UpdateState& u) {
+    Effects e;
+    st_.upd = u;
+    e.stateDirty = true;
+    e.verdict = verdictNow();
+    return e;
+}
+
 Effects Engine::calibrationStart(const Battery& b) {
     Effects e;
     const int64_t now = clk_.nowUnix();

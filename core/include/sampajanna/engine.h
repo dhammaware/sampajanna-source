@@ -55,6 +55,7 @@ public:
     Effects calibrationStart(const Battery& b);
     Effects calibrationCancel();
     Effects markAlertsSeen();
+    Effects setUpdate(const UpdateState& u);     // kết quả kiểm bản mới (S11): chỉ đổi may.ini, không đụng Hub
 
     const EngineState& state() const { return st_; }
     const Config& config() const { return cfg_; }

@@ -34,6 +34,14 @@ EngineState stateFrom(const KvFile& kv) {
     s.upd.nextAt = kv.getInt("upd.next_at", 0, 0, kBig);
     s.upd.consecutiveFailures = int(kv.getInt("upd.failures", 0, 0, 1000));
     s.upd.latestVersion = kv.get("upd.latest_version");
+    s.upd.url = kv.get("upd.url");
+    s.upd.sha256 = kv.get("upd.sha256");
+    s.upd.notes = kv.get("upd.notes");
+    // Giá trị lạ trong tệp (sửa tay hay hỏng): bỏ cả cụm, đợi lần kiểm kế.
+    if (s.upd.url.compare(0, 23, "https://dhammaware.org/") != 0 || s.upd.sha256.size() != 64) {
+        s.upd.url.clear(); s.upd.sha256.clear(); s.upd.notes.clear();
+        if (s.upd.outcome == UpdateOutcome::Available) { s.upd.outcome = UpdateOutcome::Never; s.upd.latestVersion.clear(); }
+    }
     return s;
 }
 
@@ -61,6 +69,9 @@ void stateTo(const EngineState& s, KvFile& kv) {
     kv.setInt("upd.next_at", s.upd.nextAt);
     kv.setInt("upd.failures", s.upd.consecutiveFailures);
     kv.set("upd.latest_version", s.upd.latestVersion);
+    kv.set("upd.url", s.upd.url);
+    kv.set("upd.sha256", s.upd.sha256);
+    kv.set("upd.notes", s.upd.notes);
 }
 
 RunInfo runFrom(const KvFile& kv) {

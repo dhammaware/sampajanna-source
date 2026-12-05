@@ -5,6 +5,7 @@
 #include "sampajanna/fsutil.h"
 #include "sampajanna/state.h"
 #include "sampajanna/sampler.h"
+#include "sampajanna/update.h"
 #include <atomic>
 #include <cstdio>
 #include <thread>
@@ -280,8 +281,61 @@ static void testSamplerEngine() {
     CHECK(opens == 1);
 }
 
+// S11: nối kiểm bản mới vào Sampler. Cổng tắt hoặc công tắc tắt thì không gọi mạng lần nào (T-Net-1).
+struct CountHttp : HttpClient {
+    std::atomic<int> calls{0};
+    HttpResult get(const std::string&, const HttpOptions&) override {
+        ++calls;
+        HttpResult r; r.status = 200;
+        r.body = "{\"sampajanna\":{\"version\":\"9.0.0\",\"url\":\"https://dhammaware.org/download/sampajanna/9.0.0/x.msi\",\"sha256\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"}}";
+        return r;
+    }
+};
+
+static void testSamplerUpdate() {
+    static SystemClock clk;
+    const std::string d = tmpdir();
+    std::atomic<int> reads{0}, inRead{0}, overlap{0};
+    FakeReader proto; proto.reads = &reads; proto.inRead = &inRead; proto.overlap = &overlap; proto.block = nullptr; proto.hot = 20;
+    auto run = [&](const char* tag, bool gate, bool enabled, CountHttp& http, bool wantFlush) {
+        const std::string may = fsx::join(d, std::string("upd_") + tag + "_may.ini");
+        fsx::removeFile(may);
+        Writer w(clk);
+        Sampler::Deps dp = depsFor(proto, &clk, 20, 400);
+        dp.writer = &w; dp.engine = true;
+        dp.paths.alerts = fsx::join(d, std::string("upd_") + tag + "_cb.csv"); dp.paths.pin = fsx::join(d, std::string("upd_") + tag + "_pin.csv"); dp.paths.may = may;
+        dp.http = &http; dp.updateGate = gate; dp.version = "0.1.0"; dp.platformKey = "sampajanna-win-x64";
+        Config cfg; cfg.updateEnabled = enabled;
+        Sampler s(dp, nullptr);
+        s.start(cfg);
+        sleepMs(150);
+        s.post([] { Command c; c.kind = Command::CheckUpdateNow; return c; }());
+        sleepMs(250);
+        std::shared_ptr<const View> v = s.latest();
+        if (wantFlush) {
+            CHECK(v && v->update.outcome == UpdateOutcome::Available && v->update.latestVersion == "9.0.0" && UpdateChecker::shouldShow(v->update));
+            CHECK(v && v->update.nextAt > clk.nowUnix() + 6 * 86400);   // thành công: lịch 7 ngày
+        } else {
+            CHECK(v && v->update.outcome == UpdateOutcome::Never);
+        }
+        s.markCleanExit();
+        CHECK(s.stop(milliseconds(1500)));
+        w.drain(milliseconds(2000));
+        return may;
+    };
+    CountHttp off; run("gate", false, true, off, false);
+    CHECK(off.calls.load() == 0);                                  // cổng phát hành tắt: không một lần gọi
+    CountHttp sw; run("sw", true, false, sw, false);
+    CHECK(sw.calls.load() == 0);                                   // công tắc người dùng tắt: không một lần gọi
+    CountHttp on; const std::string may = run("on", true, true, on, true);
+    CHECK(on.calls.load() == 1);
+    KvFile kv("may", 1); kv.load(may);
+    const EngineState es = stateFrom(kv);                          // kết quả đã nhớ qua lần chạy sau
+    CHECK(es.upd.outcome == UpdateOutcome::Available && es.upd.sha256.size() == 64 && es.upd.url.find("https://dhammaware.org/") == 0);
+}
+
 int main() {
-    testMailBox(); testWriter(); testSamplerRhythm(); testSamplerStall(); testSamplerThrows(); testSamplerEngine();
+    testMailBox(); testWriter(); testSamplerRhythm(); testSamplerStall(); testSamplerThrows(); testSamplerEngine(); testSamplerUpdate();
     std::printf("%d/%d kiểm đạt\n", total - fails, total);
     return fails ? 1 : 0;
 }
