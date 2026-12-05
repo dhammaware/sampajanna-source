@@ -122,6 +122,23 @@ bool replace(const std::string& from, const std::string& to) {
 #endif
 }
 
+long fileSize(const std::string& p) {
+#if defined(_WIN32)
+    WIN32_FILE_ATTRIBUTE_DATA d;
+    if (!GetFileAttributesExW(W(p).c_str(), GetFileExInfoStandard, &d)) return -1;
+    return long((static_cast<unsigned long long>(d.nFileSizeHigh) << 32) | d.nFileSizeLow);
+#else
+    struct stat st;
+    if (stat(p.c_str(), &st) != 0) return -1;
+    return long(st.st_size);
+#endif
+}
+
+bool rotateFile(const std::string& path, const std::string& backup) {
+    if (!exists(path)) return false;
+    return replace(path, backup);
+}
+
 bool removeFile(const std::string& p) {
 #if defined(_WIN32)
     return DeleteFileW(W(p).c_str()) != 0 || !exists(p);
