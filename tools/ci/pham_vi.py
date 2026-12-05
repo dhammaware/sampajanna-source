@@ -19,7 +19,7 @@ In ra GITHUB_OUTPUT: `matrix` (JSON include), `co` (true nếu có hệ phải d
 import fnmatch, hashlib, json, os, subprocess, sys, urllib.parse, urllib.request
 
 SHARED = ["core", "app", "res", "tools", "CMakeLists.txt", "LICENSE", "THIRD-PARTY-NOTICES.txt"]
-IGNORE = ["*.md", "build*/*"]
+IGNORE = ["*.md", "build*/*", "tools/ci/*.sh", "tools/ci/lint-*.txt"]  # lint không phải mã dựng: có workflow riêng (lint.yml)
 KEY_VERSION = "sj-dung-lai-1"
 
 # Mỗi workflow: hệ → (đường dẫn riêng, thông số ma trận). Thêm hệ hay chip: thêm một dòng.

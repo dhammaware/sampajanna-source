@@ -3,6 +3,10 @@
 cmake_minimum_required(VERSION 3.16)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "Sàn macOS")
 project(Sampajanna VERSION 0.1.0 LANGUAGES CXX)
+# macOS: gọi API mới hơn sàn 10.13 mà không kiểm phiên bản là lỗi biên dịch (đặc tả 06 mục 3.6, G-14).
+if(APPLE)
+  add_compile_options(-Werror=unguarded-availability-new)
+endif()
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 

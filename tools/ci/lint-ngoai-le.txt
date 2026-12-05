@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: 2026 Ujudhammo
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Ngoại lệ của tools/ci/lint-dieu-cam.sh. Mỗi dòng: <mã quy tắc> <đường dẫn> # lý do.
+# Mỗi ngoại lệ phải có ngày gỡ (bước trong kế hoạch). Thêm ngoại lệ mới cần Sư duyệt.
+
+# Mã cũ có trước lint (05/12/2026). Lõi còn tự dịch câu chữ; đặc tả: lõi chỉ trả mã, chữ ở app/i18n (A3).
+C6 core/src/calibration.cpp    # gỡ ở S3: lõi trả mã, app/i18n dịch
+C6 core/src/health.cpp         # gỡ ở S3: lõi trả mã, app/i18n dịch
+C6 core/src/hub.cpp            # tên và mô tả trong tờ khai Hub; gỡ ở S9 (tờ khai theo kPages)
+
+# QSettings dùng khắp app; đặc tả thay bằng may.ini qua KvFile (02 mục 8).
+C7 app/main.cpp                # gỡ ở S5
+C7 app/mainwindow.cpp          # gỡ ở S5/S15
+C7 app/theme.cpp               # đọc chủ đề Windows từ sổ đăng ký (NativeFormat), không phải cấu hình của ta; gỡ ở S15 nếu có đường khác
