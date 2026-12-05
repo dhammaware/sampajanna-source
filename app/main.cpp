@@ -4,7 +4,7 @@
 //
 // Sampajañña: ứng dụng sức khoẻ máy, gắn vào DhammaWare Hub.
 //   sampajanna                    mở cửa sổ
-//   sampajanna --trang ung-dung   mở thẳng trang (tong-quan, pin, ung-dung, cau-hinh, nhac-viec); Hub dùng
+//   sampajanna --trang may       mở thẳng trang (tong-quan, may, pin, canh-bao, cai-dat; còn nhận ung-dung, nhac-viec, cau-hinh); Hub dùng
 //   sampajanna --nen              chạy nền, không mở cửa sổ (khởi động cùng máy)
 // Chỉ chạy một bản: lần mở sau báo cho bản đang chạy qua kênh cục bộ trong máy (QLocalServer,
 // ống có tên trên Windows, socket tệp trên macOS/Linux), không qua mạng.
@@ -48,7 +48,7 @@ int main(int argc, char** argv) {
     QCommandLineParser p;
     p.addHelpOption();
     p.addVersionOption();
-    QCommandLineOption page("trang", "tong-quan | pin | ung-dung | cau-hinh | nhac-viec", "trang");
+    QCommandLineOption page("trang", "tong-quan | may | pin | canh-bao | cai-dat (bí danh cũ: ung-dung, nhac-viec, cau-hinh)", "trang");
     QCommandLineOption bg("nen", "background");
     p.addOption(page); p.addOption(bg);
     // Không dùng p.process(): gặp tham số lạ nó in lỗi rồi thoát ngay. Khi mở bằng Finder, Launchpad

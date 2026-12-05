@@ -5,7 +5,7 @@
 
 # Mã cũ có trước lint (05/12/2026). Lõi còn tự dịch câu chữ; đặc tả: lõi chỉ trả mã, chữ ở app/i18n (A3).
 C6 core/src/health.cpp         # gỡ ở S3: lõi trả mã, app/i18n dịch
-C6 core/src/hub.cpp            # tên và mô tả trong tờ khai Hub; gỡ ở S9 (tờ khai theo kPages)
+C6 core/src/hub.cpp            # tên và mô tả trong tờ khai Hub: chữ Hub hiển thị nguyên văn (S9 đã bỏ phần lệnh cứng)
 
 # QSettings dùng khắp app; đặc tả thay bằng may.ini qua KvFile (02 mục 8).
 C7 app/main.cpp                # gỡ ở S5

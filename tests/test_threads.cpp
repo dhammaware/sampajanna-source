@@ -217,11 +217,13 @@ static void testSamplerEngine() {
     std::atomic<int> reads{0}, inRead{0}, overlap{0};
     FakeReader proto; proto.reads = &reads; proto.inRead = &inRead; proto.overlap = &overlap; proto.block = nullptr; proto.hot = 97;
     std::atomic<int> notified{0};
+    const std::string statusDir1 = fsx::join(d, "eng_trang-thai");
+    fsx::removeFile(fsx::join(statusDir1, "sampajanna.json"));
     {
         Writer w(clk);
         Sampler::Deps dp = depsFor(proto, &clk, 20, 400);
         dp.writer = &w; dp.engine = true;
-        dp.paths.alerts = alerts; dp.paths.pin = pin; dp.paths.may = may;
+        dp.paths.alerts = alerts; dp.paths.pin = pin; dp.paths.may = may; dp.paths.statusDir = statusDir1;
         dp.onNotify = [&](const NotifyRequest&) { ++notified; };
         Sampler s(dp, nullptr);
         s.start(Config());
@@ -235,6 +237,10 @@ static void testSamplerEngine() {
         s.markCleanExit();
         CHECK(s.stop(milliseconds(1500)));
         CHECK(w.drain(milliseconds(2000)));
+    }
+    {   // kênh Hub: cảnh báo nóng đã ra kênh; khoá mới chưa bật nên không có cap
+        std::string hubText; fsx::readAll(fsx::join(statusDir1, "sampajanna.json"), hubText);
+        CHECK(hubText.find("\"muc\": \"nong\"") != std::string::npos && hubText.find("\"cap\"") == std::string::npos);
     }
     std::string text; fsx::readAll(alerts, text);
     CHECK(text.find("# sj-canh-bao 1") == 0 && text.find(",mo,1,nhiet-cao,nghiem-trong,cpuC=97.0") != std::string::npos && text.find(",doc,1,") != std::string::npos);

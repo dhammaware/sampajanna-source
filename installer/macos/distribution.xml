@@ -20,9 +20,15 @@
   </volume-check>
   <choices-outline>
     <line choice="app" />
+    <line choice="hub" />
   </choices-outline>
   <choice id="app" title="Sampajañña" enabled="false" selected="true">
     <pkg-ref id="org.dhammaware.sampajanna" />
   </choice>
+  <!-- Tờ khai Hub: ẩn, luôn cài (đặc tả 05 mục 6.2). Gỡ ứng dụng thì gỡ cả tờ khai (S13). -->
+  <choice id="hub" visible="false" enabled="false" selected="true">
+    <pkg-ref id="org.dhammaware.sampajanna.hub-member" />
+  </choice>
   <pkg-ref id="org.dhammaware.sampajanna" version="SJ_VERSION" onConclusion="none">sampajanna-app.pkg</pkg-ref>
+  <pkg-ref id="org.dhammaware.sampajanna.hub-member" version="SJ_VERSION" onConclusion="none">sampajanna-hub.pkg</pkg-ref>
 </installer-gui-script>

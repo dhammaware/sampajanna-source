@@ -122,11 +122,13 @@ static void testHub() {
     auto dir = fsx::join(fsx::tempDir(), "sj-test-status-\xc3\xb1");   // tên có dấu: kiểm đường dẫn UTF-8
     fsx::removeFile(fsx::join(dir, "sampajanna.json"));
     std::printf("  thư mục thử: %s\n", dir.c_str());
+    // Kênh trạng thái: thử chi tiết ở tests/test_hub.cpp (H-1..H-5); ở đây chỉ kiểm đường dẫn có dấu.
     Verdict v; v.level = Level::CanXem; v.code = VerdictCode::CpuWarm; v.sentence = "CPU 86 °C.";
-    CHECK(writeStatusIfChanged(dir, v, 1764736800));
-    CHECK(!writeStatusIfChanged(dir, v, 1764736900));         // không đổi: không ghi
+    HubChannel ch(dir, false);
+    CHECK(ch.update(hubStatusFrom(v, std::nullopt, false, 0, Lang::Vi), 1764736800));
+    CHECK(!ch.update(hubStatusFrom(v, std::nullopt, false, 0, Lang::Vi), 1764736900));   // không đổi: không ghi
     v.level = Level::Nong;
-    CHECK(writeStatusIfChanged(dir, v, 1764737000));
+    CHECK(ch.update(hubStatusFrom(v, std::nullopt, false, 0, Lang::Vi), 1764737000));
     std::string got;
     CHECK(fsx::readAll(fsx::join(dir, "sampajanna.json"), got));
     CHECK(got.find("\"muc\": \"nong\"") != std::string::npos);

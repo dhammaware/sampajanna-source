@@ -4,6 +4,7 @@
 #include "mainwindow.h"
 #include "i18n.h"
 #include "sampajanna/hub.h"
+#include "sampajanna/pages.h"
 #include <QApplication>
 #include <QCheckBox>
 #include <QCloseEvent>
@@ -171,8 +172,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), info_(makeReader(
     // Số đo do luồng Sampler đọc; giao diện chỉ nhận View. Bộ đếm giờ riêng báo khi số đo đã cũ.
     service_ = new Service(this);
     connect(service_, &Service::viewChanged, this, &MainWindow::onView);
-    Config cfg; cfg.notifyEnabled = notify_;
-    service_->start(cfg);
+    service_->start(currentConfig());
     connect(service_, &Service::notifyRequested, this, &MainWindow::onNotify);
     service_->setVisible(false);   // cửa sổ chưa hiện; showEvent đặt lại thành dày
     staleTimer_ = new QTimer(this);
@@ -321,6 +321,7 @@ QWidget* MainWindow::pageConfig() {
         const QString code = langBox->currentData().toString();
         QSettings().setValue("lang", code);
         setLang(code == "vi" ? Lang::Vi : Lang::En);
+        service_->applyConfig(currentConfig());   // câu ở kênh Hub theo ngôn ngữ đã chọn
         QTimer::singleShot(0, this, &MainWindow::buildUi);   // dựng lại sau khi thoát khỏi tín hiệu
     });
 
@@ -336,7 +337,7 @@ QWidget* MainWindow::pageConfig() {
     auto* nt = new QCheckBox(T("cfg.notify")); nt->setChecked(notify_);
     connect(nt, &QCheckBox::toggled, this, [this](bool on) {
         notify_ = on; QSettings().setValue("notify", on);
-        Config c; c.notifyEnabled = on; service_->applyConfig(c);
+        service_->applyConfig(currentConfig());
     });
     b->addWidget(nt);
 
@@ -362,10 +363,30 @@ QWidget* MainWindow::pageReminders() {
     return scrollWrap(w);
 }
 
+// Cấu hình đang dùng, gửi sang Sampler: chỉ những gì giao diện đang giữ (thông báo, ngôn ngữ).
+Config MainWindow::currentConfig() const {
+    Config c;
+    c.notifyEnabled = notify_;
+    c.lang = lang() == Lang::En ? "en" : "vi";
+    return c;
+}
+
+// Mã trang của Hub và dòng lệnh (đặc tả 04 mục 5): bí danh cũ vẫn mở được; mã lạ hay trang chưa có mở Tổng quan.
 void MainWindow::openPage(const QString& name) {
-    static const QStringList pages = {"tong-quan", "pin", "ung-dung", "cau-hinh", "nhac-viec"};
-    const int i = pages.indexOf(name);
-    if (i >= 0) tabs_->setCurrentIndex(i);
+    if (name.isEmpty()) return;               // không nói trang nào thì giữ trang đang mở
+    PageId id = PageId::Overview;
+    pageFromCode(name.toStdString(), id);
+    // Thứ tự thẻ hiện nay: Tổng quan, Pin, Máy, Cài đặt, Cảnh báo (S15 dựng lại theo PageId).
+    int tab = 0;
+    switch (id) {
+    case PageId::Overview: tab = 0; break;
+    case PageId::Battery: tab = 1; break;
+    case PageId::Machine: tab = 2; break;
+    case PageId::Settings: tab = 3; break;
+    case PageId::Alerts: tab = 4; break;
+    case PageId::Checks: tab = 0; break;
+    }
+    tabs_->setCurrentIndex(tab);
 }
 
 // ---------- Đọc số liệu ----------
@@ -392,6 +413,8 @@ void MainWindow::onView() {
 void MainWindow::onNotify(int kind, int severity, const QString& evidence, bool isSummary) {
     Q_UNUSED(isSummary);
     if (!tray_) return;
+    // Hub đang chạy và đã xác nhận hiện thông báo từ kênh thì nhường (tránh trùng); không chắc thì tự báo.
+    if (!appShouldNotify(hubProcess())) return;
     QString title, body;
     if (AlertKind(kind) == AlertKind::CalibrationAdvice) {
         title = T("notif.cal");

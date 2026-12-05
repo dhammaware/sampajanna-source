@@ -12,6 +12,7 @@
 #include "sampajanna/config.h"
 #include "sampajanna/health.h"
 #include "sampajanna/history.h"
+#include "sampajanna/hub.h"
 #include "sampajanna/logger.h"
 #include "sampajanna/state.h"
 #include "sampajanna/top.h"
@@ -58,6 +59,7 @@ public:
     const EngineState& state() const { return st_; }
     const Config& config() const { return cfg_; }
     std::vector<Alert> activeAlerts() const;
+    HubStatus hubStatus() const;            // điều nói với Hub: không có tên ứng dụng (đặc tả 04 mục 2.3)
     std::vector<Alert> recentAlerts(int days = 30) const;   // đã đóng trong số ngày đó
     bool calibrationSuggested() const;
     std::vector<AppLoad> top(size_t n) const { return top_.top(n); }
@@ -87,6 +89,7 @@ private:
     int64_t prevTime_ = 0;
     std::string topApp_;
     Verdict lastVerdict_;
+    std::optional<Severity> lastMaxSev_;
 };
 
 } // namespace sj

@@ -47,6 +47,7 @@ private:
     void buildUi();
     void applyTheme();
     void onView();
+    Config currentConfig() const;
     void onNotify(int kind, int severity, const QString& evidence, bool isSummary);
     void checkStale();
     void refresh();

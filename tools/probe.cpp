@@ -64,6 +64,6 @@ int main(int argc, char** argv) {
                     double(t[i].ramBytes) / 1e9, t[i].ioBytesPerSec / 1e6, t[i].heatsMachine ? "  (làm nóng máy)" : "");
     auto v = evaluate(s, t.empty() ? "" : t[0].app);
     std::printf("Tình trạng: %s — %s\n", levelCode(v.level), v.sentence.c_str());
-    if (json) std::printf("%s", statusJson(v, s.unixTime).c_str());
+    if (json) std::printf("%s", statusJson(hubStatusFrom(v, std::nullopt, false, 0, Lang::Vi), s.unixTime).c_str());
     return 0;
 }

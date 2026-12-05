@@ -18,6 +18,9 @@ const PageInfo& pageInfo(PageId id) {
     return kPages[0];
 }
 
+size_t pageCount() { return sizeof kPages / sizeof kPages[0]; }
+const PageInfo& pageAt(size_t i) { return kPages[i < pageCount() ? i : 0]; }
+
 bool pageFromCode(const std::string& code, PageId& out) {
     out = PageId::Overview;
     PageId found = PageId::Overview;
