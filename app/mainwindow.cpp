@@ -3,6 +3,7 @@
 // Copyright (C) 2026 Ujudhammo. See LICENSE.
 #include "mainwindow.h"
 #include "i18n.h"
+#include "infobutton.h"
 #include "sampajanna/hub.h"
 #include "sampajanna/pages.h"
 #include <QApplication>
@@ -314,7 +315,7 @@ QWidget* MainWindow::pageConfig() {
     langBox->addItem(QString::fromUtf8("Tiếng Việt"), "vi");
     langBox->addItem("English", "en");
     langBox->setCurrentIndex(lang() == Lang::Vi ? 0 : 1);
-    auto* r1 = new QHBoxLayout; r1->addWidget(new QLabel(T("cfg.lang"))); r1->addStretch(); r1->addWidget(langBox);
+    auto* r1 = new QHBoxLayout; r1->addWidget(new QLabel(T("cfg.lang"))); r1->addStretch(); r1->addWidget(withInfo(langBox, "lang"));
     b->addLayout(r1);
     connect(langBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this, langBox](int) {
         const QString code = langBox->currentData().toString();
@@ -327,7 +328,7 @@ QWidget* MainWindow::pageConfig() {
     auto* themeBox = new QComboBox;
     themeBox->addItems({T("cfg.auto"), T("cfg.light"), T("cfg.dark")});
     themeBox->setCurrentIndex(int(themeMode_));
-    auto* r2 = new QHBoxLayout; r2->addWidget(new QLabel(T("cfg.theme"))); r2->addStretch(); r2->addWidget(themeBox);
+    auto* r2 = new QHBoxLayout; r2->addWidget(new QLabel(T("cfg.theme"))); r2->addStretch(); r2->addWidget(withInfo(themeBox, "theme"));
     b->addLayout(r2);
     connect(themeBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int i) {
         themeMode_ = ThemeMode(i); QSettings().setValue("theme", i); applyTheme(); refresh();
@@ -338,12 +339,12 @@ QWidget* MainWindow::pageConfig() {
         notify_ = on; QSettings().setValue("notify", on);
         service_->applyConfig(currentConfig());
     });
-    b->addWidget(nt);
+    b->addWidget(withInfo(nt, "notify"));
 
     auto* clr = new QPushButton(T("cfg.clear"));
     auto* done = label(QString(), "sub");
     connect(clr, &QPushButton::clicked, this, [this, done] { history_.clear(); done->setText(T("cfg.cleared")); refresh(); });
-    auto* r3 = new QHBoxLayout; r3->addWidget(clr); r3->addWidget(done, 1); b->addLayout(r3);
+    auto* r3 = new QHBoxLayout; r3->addWidget(withInfo(clr, "clear")); r3->addWidget(done, 1); b->addLayout(r3);
 
     QVBoxLayout* m;
     v->addWidget(box(T("cfg.machine"), &m));
