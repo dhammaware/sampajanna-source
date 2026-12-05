@@ -114,6 +114,7 @@ static void testState() {
     s.cal.step = CalStep::Rest; s.cal.stepStart = 1700000100; s.cal.fullSince = -1; s.cal.fullWhBefore = 49.6; s.cal.abortReason = AbortReason::ChargedDuringRest; s.cal.reachedLow = true;
     s.lastNotify = 1700000200; s.notifyDay = "2026-12-05"; s.notifyDayCount = 2;
     s.upd.outcome = UpdateOutcome::Available; s.upd.lastOk = 5; s.upd.dismissedVersion = "0.4.1"; s.upd.consecutiveFailures = 3;
+    s.upd.latestVersion = "0.4.2"; s.upd.url = "https://dhammaware.org/download/sampajanna/0.4.2/x.msi"; s.upd.sha256 = std::string(64, 'a');
     KvFile kv("may", 1);
     stateTo(s, kv);
     KvFile back("may", 1);
@@ -122,7 +123,9 @@ static void testState() {
     CHECK(t.lastPercent == 63.5 && !t.lastOnAc && t.pluggedSince == 1700000000 && t.drift && t.histDay == "2026-12-05");
     CHECK(t.cal.step == CalStep::Rest && t.cal.stepStart == 1700000100 && t.cal.fullSince == -1 && t.cal.fullWhBefore == 49.6);
     CHECK(t.lastNotify == 1700000200 && t.notifyDayCount == 2 && t.notifyDay == "2026-12-05");
-    CHECK(t.upd.outcome == UpdateOutcome::Available && t.upd.dismissedVersion == "0.4.1" && t.upd.consecutiveFailures == 3);
+    CHECK(t.upd.outcome == UpdateOutcome::Available && t.upd.dismissedVersion == "0.4.1" && t.upd.consecutiveFailures == 3 && t.upd.url == s.upd.url && t.upd.sha256 == s.upd.sha256);
+    // giá trị lạ trong tệp (url ngoài dhammaware.org): bỏ cụm, không báo bản mới
+    { KvFile bad("may", 1); stateTo(s, bad); bad.set("upd.url", "https://evil.example/x"); EngineState b = stateFrom(bad); CHECK(b.upd.outcome == UpdateOutcome::Never && b.upd.url.empty() && b.upd.latestVersion.empty()); }
     // giá trị sai về mặc định
     KvFile bad("may", 1);
     bad.parse("cal.step=99\nbat.last_percent=500\n");

@@ -158,7 +158,24 @@ void Sampler::start(const Config& cfg0) {
                 submitState(d.writer, d.paths.may, sh->may, true);
             }
             applyEffects(e0);
+            if (d.http && d.updateGate && engine->state().upd.nextAt == 0)
+                applyEffects(engine->setUpdate([&] { UpdateState u = engine->state().upd; u.nextAt = UpdateChecker::firstCheckAt(clock.nowUnix()); return u; }()));
         }
+        std::unique_ptr<UpdateChecker> updater;
+        if (d.http && d.updateGate && engine) updater.reset(new UpdateChecker(*d.http, clock, d.version, d.platformKey));
+        // Một lần kiểm; chạy ở luồng này, tối đa 15 giây (HttpOptions). Tắt công tắc thì không gọi lần nào.
+        auto doUpdate = [&](bool manual) -> bool {
+            if (!updater || !cfg.updateEnabled) return false;
+            const UpdateState before = engine->state().upd;
+            const UpdateState after = updater->check(manual, before);
+            if (d.log && after.outcome != UpdateOutcome::Available && after.outcome != UpdateOutcome::UpToDate) {
+                LogLine l; l.t = clock.nowUnix(); l.level = LogLevel::Info; l.code = ErrCode::NetUnreachable; l.area = "update";
+                l.detail = "outcome=" + std::to_string(int(after.outcome)) + " fails=" + std::to_string(after.consecutiveFailures);
+                d.log->log(l);
+            }
+            applyEffects(engine->setUpdate(after));
+            return true;
+        };
 
         auto interval = [&]() -> int {
             const SampleTimes st = sampleTimes(cfg.sampleLevel);
@@ -187,6 +204,7 @@ void Sampler::start(const Config& cfg0) {
                 v->active = engine->activeAlerts(); v->recent = engine->recentAlerts();
                 v->cal = engine->state().cal; v->drift = engine->state().drift;
                 v->calibrationSuggested = engine->calibrationSuggested();
+                v->update = engine->state().upd;
             }
             { std::lock_guard<std::mutex> lk(sh->m); sh->latest = v; }
             if (onView) onView(v);
@@ -216,7 +234,10 @@ void Sampler::start(const Config& cfg0) {
                     if (engine) { applyEffects(engine->markAlertsSeen()); changed = true; }
                     break;
                 case Command::Shutdown: quit = true; break;
-                default: break;               // CheckUpdateNow: UpdateChecker (S11)
+                case Command::CheckUpdateNow:
+                    if (doUpdate(true)) changed = true;
+                    break;
+                default: break;
                 }
             }
             if (quit || sh->stopped.load()) break;
@@ -230,6 +251,16 @@ void Sampler::start(const Config& cfg0) {
                 nextTimerAt = now + 60000;
                 applyEffects(engine->onTimer());
                 submitStatus();   // nhịp sống
+                // Kiểm tự động khi đến hạn; không kiểm lúc pin dưới 20% mà không cắm sạc (đặc tả 04 mục 7.6).
+                if (updater && UpdateChecker::dueAt(engine->state().upd, clock.nowUnix())) {
+                    const bool lowOnBattery = haveSnap && lastSnap.battery.percent.v && *lastSnap.battery.percent.v < 20.0 &&
+                                              lastSnap.battery.onAc.v && !*lastSnap.battery.onAc.v;
+                    if (!lowOnBattery && doUpdate(false) && haveSnap) {
+                        std::shared_ptr<const View> cur; { std::lock_guard<std::mutex> lk(sh->m); cur = sh->latest; }
+                        Effects ev; ev.verdict = cur ? cur->verdict : Verdict();
+                        publish(lastSnap, &ev);
+                    }
+                }
             }
             if (now >= nextAt && reader) {
                 const int64_t t0 = now;

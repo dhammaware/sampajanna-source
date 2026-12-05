@@ -6,6 +6,7 @@
 // không ghi đĩa; chỉ nhận View bất biến.
 #pragma once
 #include "sampajanna/sampler.h"
+#include "sampajanna/update.h"
 #include "sampajanna/writer.h"
 #include <QObject>
 #include <atomic>
@@ -26,6 +27,7 @@ public:
     void calibrationStart();
     void calibrationCancel();
     void markAlertsSeen();
+    void checkUpdateNow();                          // S11: giao diện (S15) gọi; cổng kUpdateCheckEnabled tắt thì không làm gì
     void markCleanExit();                           // dấu thoát êm, ghi ngay
     bool stale() const;                             // số đo đã cũ hơn ngưỡng (03 mục 3.4)
     Writer& writer() { return *writer_; }
@@ -35,6 +37,7 @@ signals:
     void notifyRequested(int kind, int severity, QString evidence, bool isSummary);
 private:
     std::unique_ptr<Writer> writer_;
+    std::unique_ptr<HttpClient> http_;               // sống lâu hơn sampler_ (khai báo trước nên huỷ sau)
     std::unique_ptr<Sampler> sampler_;
     std::shared_ptr<std::atomic<bool>> pending_ = std::make_shared<std::atomic<bool>>(false);
     std::shared_ptr<std::atomic<bool>> alive_ = std::make_shared<std::atomic<bool>>(true);

@@ -30,6 +30,19 @@ void Service::start(const Config& cfg) {
     d.paths.pin = History::defaultPath();
     d.paths.may = fsx::join(dataDir(), "may.ini");
     d.paths.statusDir = statusDir();
+    // Kiểm bản mới (S11): d.updateGate mặc định theo kUpdateCheckEnabled (tắt ở bản phát hành).
+    http_ = makeHttpClient();
+    d.http = http_.get();
+    d.version = SJ_VERSION;
+#if defined(Q_OS_WIN)
+    d.platformKey = "sampajanna-win-x64";
+#elif defined(Q_OS_MACOS) && defined(__aarch64__)
+    d.platformKey = "sampajanna-mac-arm64";
+#elif defined(Q_OS_MACOS)
+    d.platformKey = "sampajanna-mac-x64";
+#else
+    d.platformKey = "sampajanna";
+#endif
     // Thông báo từ luồng Sampler sang luồng giao diện.
     d.onNotify = [this, alive = alive_](const NotifyRequest& n) {
         if (!alive->load()) return;
@@ -74,6 +87,7 @@ void Service::applyConfig(const Config& cfg) {
 
 void Service::calibrationStart() { if (sampler_) { Command c; c.kind = Command::CalibrationStart; sampler_->post(c); } }
 void Service::calibrationCancel() { if (sampler_) { Command c; c.kind = Command::CalibrationCancel; sampler_->post(c); } }
+void Service::checkUpdateNow() { if (sampler_) { Command c; c.kind = Command::CheckUpdateNow; sampler_->post(c); } }
 void Service::markAlertsSeen() { if (sampler_) { Command c; c.kind = Command::MarkAlertsSeen; sampler_->post(c); } }
 void Service::markCleanExit() { if (sampler_) sampler_->markCleanExit(); }
 

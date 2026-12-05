@@ -20,6 +20,7 @@ struct UpdateState {
     int64_t lastTry = 0, lastOk = 0, nextAt = 0;
     int consecutiveFailures = 0;
     std::string latestVersion;          // khi Available
+    std::string url, sha256, notes;     // khi Available (đã kiểm: url thuộc dhammaware.org, sha256 64 hex)
     std::string dismissedVersion;       // người dùng đã ẩn nhắc cho bản này
 };
 

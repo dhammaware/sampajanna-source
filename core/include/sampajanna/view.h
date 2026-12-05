@@ -9,6 +9,7 @@
 #include "sampajanna/calibration.h"
 #include "sampajanna/datahealth.h"
 #include "sampajanna/health.h"
+#include "sampajanna/state.h"
 #include "sampajanna/static_info.h"
 #include "sampajanna/top.h"
 #include "sampajanna/types.h"
@@ -36,6 +37,7 @@ struct View {
     std::vector<AppLoad> top5, top30;
     std::vector<Alert> active, recent;
     CalState cal;
+    UpdateState update;                       // kết quả kiểm bản mới; giao diện hỏi UpdateChecker::shouldShow
     std::shared_ptr<const StaticInfo> info;   // đọc một lần; có từ View đầu tiên nếu Reader dựng được
     bool drift = false, calibrationSuggested = false;
 };
