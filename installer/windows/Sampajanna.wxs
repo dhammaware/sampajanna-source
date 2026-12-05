@@ -55,6 +55,7 @@
       <Directory Id="DhammaWareDir" Name="DhammaWare">
         <Directory Id="INSTALLFOLDER" Name="Sampajanna">
           <Directory Id="PawnIOModDir" Name="pawnio" />
+          <Directory Id="LicensesDir" Name="licenses" />
         </Directory>
       </Directory>
     </StandardDirectory>
@@ -76,6 +77,13 @@
         <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="Sampajañña" Description="Computer health"
                   WorkingDirectory="INSTALLFOLDER" Icon="Sampajanna.ico" Advertise="yes" />
       </Component>
+      <!-- Giấy phép và ghi công (đặc tả 05 mục 7): LICENSE, thông báo bên thứ ba, lời hứa mã nguồn Qt (LGPL). -->
+      <Component Directory="LicensesDir">
+        <File Id="LicenseTxt" Source="..\..\LICENSE" Name="LICENSE.txt" KeyPath="yes" />
+      </Component>
+      <Component Directory="LicensesDir">
+        <File Id="NoticesTxt" Source="..\..\THIRD-PARTY-NOTICES.txt" Name="THIRD-PARTY-NOTICES.txt" KeyPath="yes" />
+      </Component>
       <!-- Tờ khai cho Hub (quy ước "Chuẩn bị sẵn cho Hub"): ghi khi cài, xoá khi gỡ. -->
       <Component Directory="MembersDir">
         <File Id="Manifest" Source="$(Manifest)" Name="sampajanna.json" KeyPath="yes" />
@@ -90,8 +98,9 @@
         <File Id="SensorExe" Source="$(SensorExe)" Name="sj_sensor.exe" KeyPath="yes" />
         <ServiceInstall Name="SampajannaSensor" DisplayName="Sampajañña CPU temperature"
                         Description="Reads the CPU temperature through PawnIO for Sampajañña. Read-only; no network."
-                        Type="ownProcess" Start="auto" ErrorControl="normal" Account="LocalSystem" Vital="yes" />
-        <ServiceControl Id="SensorCtl" Name="SampajannaSensor" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+                        Type="ownProcess" Start="auto" ErrorControl="normal" Account="LocalSystem" Vital="no" />
+        <!-- Không Start="install": dịch vụ không khởi động được (PawnIO lỗi) mà bắt buộc thì cả bộ cài hỏng. Khởi động bằng StartSensor, bỏ qua lỗi. -->
+        <ServiceControl Id="SensorCtl" Name="SampajannaSensor" Stop="both" Remove="uninstall" Wait="yes" />
       </Component>
       <Component Directory="PawnIOModDir" Condition="INSTALLPAWNIO = 1">
         <File Source="$(PawnIODir)\IntelMSR.bin" KeyPath="yes" />
@@ -102,11 +111,15 @@
     </Feature>
 
     <!-- Cài PawnIO (trình cài chính thức, đã ký) trước khi bật dịch vụ. Gỡ Sampajañña không gỡ PawnIO,
-         vì phần mềm khác có thể đang dùng. -->
+         vì phần mềm khác có thể đang dùng. Return="ignore" và dịch vụ Vital="no": PawnIO lỗi (Secure Boot,
+         chính sách tổ chức) thì chỉ mất nhiệt độ CPU chính xác, bộ cài vẫn xong (đặc tả 05 mục 5). -->
     <Binary Id="PawnIOSetup" SourceFile="$(PawnIOSetup)" />
     <CustomAction Id="InstallPawnIO" BinaryRef="PawnIOSetup" ExeCommand="-install -silent"
-                  Execute="deferred" Impersonate="no" Return="check" />
+                  Execute="deferred" Impersonate="no" Return="ignore" />
+    <CustomAction Id="StartSensor" Directory="SystemFolder" ExeCommand="&quot;[SystemFolder]sc.exe&quot; start SampajannaSensor"
+                  Execute="deferred" Impersonate="no" Return="ignore" />
     <InstallExecuteSequence>
+      <Custom Action="StartSensor" After="StartServices" Condition="INSTALLPAWNIO = 1 AND NOT REMOVE" />
       <Custom Action="InstallPawnIO" Before="StartServices"
               Condition="INSTALLPAWNIO = 1 AND WIN10MAJOR AND NOT PAWNIO_INSTALLED AND NOT REMOVE" />
     </InstallExecuteSequence>

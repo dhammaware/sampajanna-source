@@ -173,6 +173,47 @@ jobs:
           "ANH-BAT-DAU"; [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\dist\chup-windows.png")); "ANH-KET-THUC"
           if ($app.HasExited) { "Ứng dụng đã thoát, mã $($app.ExitCode)"; exit 1 }
           "Ứng dụng đang chạy"; Stop-Process $app
+      - name: Thử gỡ (Windows)
+        shell: pwsh
+        run: |
+          $msi = Get-ChildItem dist\*.msi | Select-Object -First 1
+          $dir = "C:\Program Files\DhammaWare\Sampajanna"
+          foreach ($f in "$dir\licenses\LICENSE.txt", "$dir\licenses\THIRD-PARTY-NOTICES.txt", "C:\ProgramData\DhammaWare\members\sampajanna.json") {
+            if (-not (Test-Path $f)) { "THIẾU $f"; exit 1 }
+          }
+          Start-Sleep 2
+          $p = Start-Process msiexec -ArgumentList "/x `"$($msi.FullName)`" /qn /l*v `"$PWD\dist\go.log`"" -Wait -PassThru
+          "msiexec /x: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { exit 1 }
+          if (Test-Path "$dir\Sampajanna.exe") { "Còn Sampajanna.exe sau khi gỡ"; exit 1 }
+          if (Test-Path "C:\ProgramData\DhammaWare\members\sampajanna.json") { "Còn tờ khai Hub sau khi gỡ"; exit 1 }
+          "Gỡ sạch"
+      - name: Dựng trình cài PawnIO giả (luôn lỗi)
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory -Force dist\thu | Out-Null
+          Add-Type -TypeDefinition 'public static class P { public static int Main() { return 1; } }' -OutputAssembly dist\thu\fail.exe -OutputType ConsoleApplication
+          Test-Path dist\thu\fail.exe
+      - name: Thử PawnIO lỗi không làm hỏng bộ cài (Windows)
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          cd installer/windows
+          wix build -arch x64 -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext \
+            -d SjVersion=${{ steps.ver.outputs.v }} -d DeployDir=../../dist/app -d SensorExe=../../build/Release/sj_sensor.exe \
+            -d PawnIODir=../../dist/pawnio -d PawnIOSetup=../../dist/thu/fail.exe -d Manifest=../../dist/sampajanna.json \
+            Sampajanna.wxs SjUI.wxs -o ../../dist/thu/Sampajanna-pawnio-loi.msi
+      - name: Cài với INSTALLPAWNIO=1 khi trình cài PawnIO lỗi (Windows)
+        timeout-minutes: 8
+        shell: pwsh
+        run: |
+          $p = Start-Process msiexec -ArgumentList "/i `"$PWD\dist\thu\Sampajanna-pawnio-loi.msi`" INSTALLPAWNIO=1 /qn /l*v `"$PWD\dist\cai-pawnio-loi.log`"" -Wait -PassThru
+          "msiexec (PawnIO lỗi): $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { Get-Content dist\cai-pawnio-loi.log -Tail 60; exit 1 }
+          $dir = "C:\Program Files\DhammaWare\Sampajanna"
+          if (-not (Test-Path "$dir\Sampajanna.exe")) { "Không có ứng dụng sau khi cài"; exit 1 }
+          $p = Start-Process msiexec -ArgumentList "/x `"$PWD\dist\thu\Sampajanna-pawnio-loi.msi`" /qn" -Wait -PassThru
+          "msiexec /x: $($p.ExitCode)"; if ($p.ExitCode -ne 0) { exit 1 }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -180,6 +221,8 @@ jobs:
           path: |
             dist/chup-windows.png
             dist/cai-dat.log
+            dist/go.log
+            dist/cai-pawnio-loi.log
           retention-days: 14
       - uses: actions/upload-artifact@v4
         if: always()
@@ -233,7 +276,11 @@ jobs:
           shasum -a 256 dist/*.pkg
       - name: Thử cài và mở ứng dụng (macOS)
         run: |
+          # Ảnh chụp trước khi cài, để so với sau khi gỡ (T18: chỉ còn lại hai thư mục DhammaWare dùng chung).
+          { find /Applications -maxdepth 2 2>/dev/null; find "/Library/Application Support" -maxdepth 1 2>/dev/null; } | sort > truoc.txt
           sudo installer -pkg dist/*.pkg -target /
+          test -d "/Applications/Uninstall Sampajanna.app" || { echo "THIẾU bộ gỡ"; exit 1; }
+          codesign --verify --deep "/Applications/Uninstall Sampajanna.app"
           find /Applications/Sampajanna.app/Contents -maxdepth 3 | head -60
           test -e /Applications/Sampajanna.app/Contents/PlugIns/platforms/libqcocoa.dylib || { echo "THIẾU libqcocoa"; exit 1; }
           # Tờ khai Hub phải có mặt, đúng JSON, và mọi lệnh trỏ tới ứng dụng vừa cài (đặc tả 05 mục 6.2).
@@ -252,6 +299,32 @@ jobs:
           sleep 6
           pgrep -fl Sampajanna || { echo "Ứng dụng tắt khi có tham số -psn"; exit 1; }
           pkill Sampajanna || true
+          sleep 2
+          # Gỡ (đặc tả 05 mục 6.4, T18): dữ liệu, LaunchAgent, tờ khai, ứng dụng, bộ gỡ đều mất; thư mục cha còn.
+          U="/Applications/Uninstall Sampajanna.app/Contents/MacOS/uninstall"
+          mkdir -p "$HOME/Library/LaunchAgents" "$HOME/Library/Application Support/DhammaWare/sampajanna" "$HOME/Library/Application Support/DhammaWare/trang-thai"
+          echo x > "$HOME/Library/LaunchAgents/org.dhammaware.sampajanna.plist"
+          echo x > "$HOME/Library/Application Support/DhammaWare/sampajanna/pin.csv"
+          echo x > "$HOME/Library/Application Support/DhammaWare/trang-thai/sampajanna.json"
+          echo x > "$HOME/Library/Application Support/DhammaWare/trang-thai/ung-dung-khac.json"   # của ứng dụng khác: không được đụng
+          "$U" user keep
+          test -f "$HOME/Library/Application Support/DhammaWare/sampajanna/pin.csv" || { echo "Giữ dữ liệu mà lại mất"; exit 1; }
+          test ! -e "$HOME/Library/LaunchAgents/org.dhammaware.sampajanna.plist" || { echo "Còn LaunchAgent"; exit 1; }
+          "$U" user delete
+          test ! -e "$HOME/Library/Application Support/DhammaWare/sampajanna" || { echo "Còn dữ liệu sau khi chọn xoá"; exit 1; }
+          test ! -e "$HOME/Library/Application Support/DhammaWare/trang-thai/sampajanna.json" || { echo "Còn kênh Hub"; exit 1; }
+          test -f "$HOME/Library/Application Support/DhammaWare/trang-thai/ung-dung-khac.json" || { echo "Xoá nhầm tệp của ứng dụng khác"; exit 1; }
+          rm -f "$HOME/Library/Application Support/DhammaWare/trang-thai/ung-dung-khac.json"
+          sudo "$U" system self
+          { find /Applications -maxdepth 2 2>/dev/null; find "/Library/Application Support" -maxdepth 1 2>/dev/null; } | sort > sau.txt
+          test ! -e /Applications/Sampajanna.app || { echo "Còn ứng dụng"; exit 1; }
+          test ! -e "/Library/Application Support/DhammaWare/members/sampajanna.json" || { echo "Còn tờ khai Hub"; exit 1; }
+          pkgutil --pkgs | grep -q '^org.dhammaware.sampajanna' && { echo "Còn biên lai gói"; exit 1; }
+          find "/Library/Application Support/DhammaWare" -maxdepth 2 | sort
+          diff truoc.txt sau.txt || true
+          # Khác biệt cho phép: chỉ thư mục DhammaWare dùng chung (bộ cài tạo, bộ gỡ không xoá thư mục cha).
+          D=$(diff truoc.txt sau.txt | grep '^[<>]' | grep -v 'Application Support/DhammaWare$' || true)
+          test -z "$D" || { echo "Còn dấu vết ngoài hai thư mục chung:"; echo "$D"; exit 1; }
       - uses: actions/upload-artifact@v4
         if: always()
         with:

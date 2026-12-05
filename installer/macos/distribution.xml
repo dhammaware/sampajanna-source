@@ -21,6 +21,7 @@
   <choices-outline>
     <line choice="app" />
     <line choice="hub" />
+    <line choice="uninstaller" />
   </choices-outline>
   <choice id="app" title="Sampajañña" enabled="false" selected="true">
     <pkg-ref id="org.dhammaware.sampajanna" />
@@ -29,6 +30,11 @@
   <choice id="hub" visible="false" enabled="false" selected="true">
     <pkg-ref id="org.dhammaware.sampajanna.hub-member" />
   </choice>
+  <!-- Bo go: ung dung nho "Uninstall Sampajanna" (dac ta 05 muc 6.4), luon cai cung. -->
+  <choice id="uninstaller" visible="false" enabled="false" selected="true">
+    <pkg-ref id="org.dhammaware.sampajanna.uninstaller" />
+  </choice>
   <pkg-ref id="org.dhammaware.sampajanna" version="SJ_VERSION" onConclusion="none">sampajanna-app.pkg</pkg-ref>
   <pkg-ref id="org.dhammaware.sampajanna.hub-member" version="SJ_VERSION" onConclusion="none">sampajanna-hub.pkg</pkg-ref>
+  <pkg-ref id="org.dhammaware.sampajanna.uninstaller" version="SJ_VERSION" onConclusion="none">sampajanna-uninstaller.pkg</pkg-ref>
 </installer-gui-script>
