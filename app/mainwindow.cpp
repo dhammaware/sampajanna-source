@@ -149,7 +149,7 @@ QIcon MainWindow::appIcon() {
         QPainterPath p(QPointF(12, 34));
         for (QPointF q : {QPointF(22, 34), QPointF(26, 25), QPointF(32, 43), QPointF(37, 29), QPointF(40, 34), QPointF(52, 34)})
             p.lineTo(q);
-        g.setPen(QPen(QColor("#FF6A13"), 5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin)); g.setBrush(Qt::NoBrush);
+        g.setPen(QPen(QColor("#65C85C"), 5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin)); g.setBrush(Qt::NoBrush);
         g.drawPath(p);
         icon.addPixmap(pm);
     }
