@@ -163,6 +163,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), history_(History:
     themeMode_ = ThemeMode(st.value("theme", 0).toInt());
     skin_ = st.value("skin", 0).toInt() == 1 ? Skin::Temple : Skin::Default;
     notify_ = st.value("notify", true).toBool();
+    meditating_ = st.value("meditating", false).toBool();
 
     setWindowTitle(QString::fromUtf8("Sampajañña"));
     setWindowIcon(appIcon());
@@ -352,6 +353,11 @@ QWidget* MainWindow::pageConfig() {
     });
     b->addWidget(withInfo(nt, "notify"));
 
+    // Chế độ hành thiền (Sư duyệt mẫu 06/12/2026): tắt mọi tiếng báo và thông báo nổi; cảnh báo vẫn ghi ở trang Nhắc việc.
+    auto* med = new QCheckBox(T("cfg.meditate")); med->setChecked(meditating_);
+    connect(med, &QCheckBox::toggled, this, [this](bool on) { meditating_ = on; QSettings().setValue("meditating", on); });
+    b->addWidget(withInfo(med, "meditate"));
+
     auto* clr = new QPushButton(T("cfg.clear"));
     auto* done = label(QString(), "sub");
     connect(clr, &QPushButton::clicked, this, [this, done] { history_.clear(); done->setText(T("cfg.cleared")); refresh(); });
@@ -445,6 +451,7 @@ QString MainWindow::machineText() const {
 // Thông báo do Engine đã lọc (giờ yên tĩnh, chống lặp, bật/tắt). Có Hub thì Hub báo qua kênh trạng thái.
 void MainWindow::onNotify(int kind, int severity, const QString& evidence, bool isSummary) {
     Q_UNUSED(isSummary);
+    if (meditating_) return;   // chế độ hành thiền: im lặng hoàn toàn; cảnh báo vẫn nằm ở trang Nhắc việc
     if (!tray_) return;
     // Hub đang chạy và đã xác nhận hiện thông báo từ kênh thì nhường (tránh trùng); không chắc thì tự báo.
     if (!appShouldNotify(hubProcess())) return;
@@ -456,6 +463,8 @@ void MainWindow::onNotify(int kind, int severity, const QString& evidence, bool 
         title = T(Severity(severity) == Severity::Critical ? "notif.hot" : "notif.check");
         body = QString::fromStdString(sentenceFor(verdict_, lang()));
     }
+    // Quá nóng (mức nghiêm trọng) ngoài lúc hành thiền: thêm một tiếng báo (Sư dặn 06/12/2026).
+    if (Severity(severity) == Severity::Critical) QApplication::beep();
     tray_->showMessage(title, body, appIcon());
 }
 
