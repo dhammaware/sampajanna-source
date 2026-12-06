@@ -161,6 +161,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), history_(History:
     const QString l = st.value("lang").toString();
     setLang(l == "vi" ? Lang::Vi : l == "en" ? Lang::En : systemLang());
     themeMode_ = ThemeMode(st.value("theme", 0).toInt());
+    skin_ = st.value("skin", 0).toInt() == 1 ? Skin::Temple : Skin::Default;
     notify_ = st.value("notify", true).toBool();
 
     setWindowTitle(QString::fromUtf8("Sampajañña"));
@@ -202,7 +203,7 @@ void MainWindow::markCleanExit() { if (service_) service_->markCleanExit(); }
 // ---------- Giao diện ----------
 void MainWindow::applyTheme() {
     const bool dark = themeMode_ == ThemeMode::Dark || (themeMode_ == ThemeMode::Auto && systemIsDark());
-    g_pal = sj::palette(dark);
+    g_pal = sj::palette(dark, skin_);
     qApp->setStyleSheet(sj::styleSheet(g_pal));
 }
 
@@ -332,6 +333,16 @@ QWidget* MainWindow::pageConfig() {
     b->addLayout(r2);
     connect(themeBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int i) {
         themeMode_ = ThemeMode(i); QSettings().setValue("theme", i); applyTheme(); refresh();
+    });
+
+    // Kiểu giao diện: Mặc định hoặc Thiền viện; đổi được bất cứ lúc nào (Sư duyệt 06/12/2026).
+    auto* skinBox = new QComboBox;
+    skinBox->addItems({T("cfg.skin.default"), T("cfg.skin.temple")});
+    skinBox->setCurrentIndex(skin_ == Skin::Temple ? 1 : 0);
+    auto* rSkin = new QHBoxLayout; rSkin->addWidget(new QLabel(T("cfg.skin"))); rSkin->addStretch(); rSkin->addWidget(withInfo(skinBox, "skin"));
+    b->addLayout(rSkin);
+    connect(skinBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int i) {
+        skin_ = i == 1 ? Skin::Temple : Skin::Default; QSettings().setValue("skin", i); applyTheme(); refresh();
     });
 
     auto* nt = new QCheckBox(T("cfg.notify")); nt->setChecked(notify_);

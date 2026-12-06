@@ -4,6 +4,9 @@
 // Thử giao diện (offscreen): I-2 (khoá (i) đủ hai ngôn ngữ), I-5 (InfoButton), phần quét của I-1 trên trang thử.
 #include "../app/i18n.h"
 #include "../app/infobutton.h"
+#include "../app/theme.h"
+#include <cmath>
+#include <algorithm>
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
@@ -44,6 +47,28 @@ static void testKeys() {
         CHECK(hasKey((k.left(k.size() - 5) + ".title").toLatin1().constData()));
     }
     CHECK(hasKey("tip.open") && !tFor("tip.open", Lang::En).isEmpty());
+}
+
+// Skin Thiền viện: bốn bảng màu (sáng, tối, mỗi kiểu) đều đọc được: chữ đủ tương phản với nền, chữ trên nút nhấn cũng vậy.
+static double lum(const QColor& c) {
+    auto f = [](double v) { return v <= 0.03928 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4); };
+    return 0.2126 * f(c.redF()) + 0.7152 * f(c.greenF()) + 0.0722 * f(c.blueF());
+}
+static double contrast(const QColor& a, const QColor& b) {
+    const double x = lum(a), y = lum(b);
+    return (std::max(x, y) + 0.05) / (std::min(x, y) + 0.05);
+}
+static void testSkins() {
+    for (bool dark : {false, true}) {
+        const Palette d = palette(dark), t = palette(dark, Skin::Temple);
+        CHECK(d.bg != t.bg);
+        for (const Palette& p : {d, t}) {
+            CHECK(contrast(p.tx, p.bg) >= 7.0);
+            CHECK(contrast(p.tx2, p.bg) >= 4.5);
+            CHECK(contrast(p.onAc, p.ac) >= 4.5);
+        }
+    }
+    CHECK(hasKey("cfg.skin") && hasKey("tip.skin.body"));
 }
 
 // I-5: InfoButton
@@ -109,5 +134,6 @@ int main(int argc, char** argv) {
     QApplication app(argc, argv);
     testKeys(); testInfoButton();
     std::printf("%d/%d dat\n", total - fails, total);
+    testSkins();
     return fails ? 1 : 0;
 }

@@ -9,11 +9,18 @@
 
 namespace sj {
 
-Palette palette(bool d) {
+Palette palette(bool d, Skin skin) {
+    if (skin == Skin::Temple) {
+        // Tông cà phê, trầm; nhấn vàng y (tối) hoặc nâu gỗ (sáng). Màu lấy từ mẫu Thiền viện đã duyệt; chữ phụ ở nền sáng đậm hơn mẫu một chút (#5A4837) để đủ tương phản 4,5:1.
+        if (d) return {true, "#17110E", "#211915", "#E6DACA", "#B3A28E", "#40322A", "#2D221C", "#B79B72", "#2D221C",
+                       "#9CAE82", "#222A1B", "#CFA24F", "#33280F", "#E0766A", "#3A1C18", "#17110E"};
+        return {false, "#CDBFAA", "#DBCFBA", "#33261D", "#5A4837", "#AC9B81", "#D5C8B2", "#6B4F36", "#E5DBC8",
+                "#52703F", "#D9E0C6", "#8C5A1E", "#E8D5B0", "#A63A2E", "#E8C9C0", "#EFE6D6"};
+    }
     if (d) return {true, "#0D1117", "#151B23", "#F0F6FC", "#9198A1", "#3D444D", "#262C36", "#FF7A2E", "#2B1708",
-                   "#3FB950", "#12261A", "#D29922", "#2B2111", "#F85149", "#3C1618"};
+                   "#3FB950", "#12261A", "#D29922", "#2B2111", "#F85149", "#3C1618", "#0D1117"};
     return {false, "#FFFFFF", "#F6F8FA", "#1F2328", "#59636E", "#D1D9E0", "#E6EAEF", "#C2410C", "#FFF1E8",
-            "#1A7F37", "#DAFBE1", "#9A6700", "#FFF8C5", "#D1242F", "#FFEBE9"};
+            "#1A7F37", "#DAFBE1", "#9A6700", "#FFF8C5", "#D1242F", "#FFEBE9", "#FFFFFF"};
 }
 
 bool systemIsDark() {
@@ -60,7 +67,7 @@ QCheckBox { background: transparent; }
 QProgressBar { background: %6; border: none; border-radius: 3px; max-height: 6px; }
 QProgressBar::chunk { background: %7; border-radius: 3px; }
 )")
-        .arg(c(p.bg), c(p.bg2), c(p.tx), c(p.tx2), c(p.bd), c(p.bd2), c(p.ac), QString(p.dark ? "#0D1117" : "#FFFFFF"));
+        .arg(c(p.bg), c(p.bg2), c(p.tx), c(p.tx2), c(p.bd), c(p.bd2), c(p.ac), c(p.onAc));
 }
 
 } // namespace sj
