@@ -8,7 +8,7 @@ Chữ logo vẽ lại ngày 06/12/2026 (Sư chốt mẫu 7 và 8): chữ viết 
 |---|---|
 | Nền biểu tượng | `#0D1117` |
 | Viền biểu tượng (khỏi chìm trên nền tối) | `#57606A` |
-| Nét nhịp của biểu tượng | `#FF6A13` |
+| Nét nhịp của biểu tượng | `#65C85C` (trước 06/12/2026 là cam `#FF6A13`) |
 | Chữ trên nền sáng | `#0D1117` + `#E8590C` (jañña); sóng và đường kẻ `#4DB33F` |
 | Chữ trên nền tối | `#F0F6FC` + `#FF7A2E` (jañña); sóng và đường kẻ `#65C85C` |
 
