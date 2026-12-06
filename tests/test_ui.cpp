@@ -3,6 +3,7 @@
 // Copyright (C) 2026 Ujudhammo. See LICENSE.
 // Thử giao diện (offscreen): I-2 (khoá (i) đủ hai ngôn ngữ), I-5 (InfoButton), phần quét của I-1 trên trang thử.
 #include "../app/i18n.h"
+#include "../app/banner.h"
 #include "../app/infobutton.h"
 #include "../app/theme.h"
 #include <cmath>
@@ -129,11 +130,30 @@ static void testInfoButton() {
     setLang(Lang::Vi);
 }
 
+// Thanh trên cùng kiểu Thiền viện: ảnh nền có trong tài nguyên, bánh xe vẽ được, vùng cắt ảnh khớp tỷ lệ khung.
+static void testBanner() {
+    QPixmap photo(QStringLiteral(":/skin/temple-monks.jpg"));
+    CHECK(!photo.isNull());
+    const QSize target(900, 52);
+    const QRect c = HeaderBar::coverRect(photo.size(), target);
+    CHECK(c.isValid() && photo.rect().contains(c));
+    CHECK(std::abs(double(c.width()) / c.height() / (double(target.width()) / target.height()) - 1.0) < 0.02);
+    const QImage a = HeaderBar::wheel(30, QColor("#B79B72"), 0).toImage(), b = HeaderBar::wheel(30, QColor("#B79B72"), 22.5).toImage();
+    CHECK(!a.isNull() && a.width() == 60);
+    CHECK(a != b);   // quay 22,5° (nửa nan) thì ảnh phải đổi
+    HeaderBar bar; bar.resize(target);
+    bar.setSkin(Skin::Default, palette(true));
+    const QImage plain = bar.grab().toImage();
+    bar.setSkin(Skin::Temple, palette(true, Skin::Temple));
+    const QImage temple = bar.grab().toImage();
+    CHECK(plain != temple);
+}
+
 int main(int argc, char** argv) {
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QApplication app(argc, argv);
     testKeys(); testInfoButton();
     std::printf("%d/%d dat\n", total - fails, total);
-    testSkins();
+    testSkins(); testBanner();
     return fails ? 1 : 0;
 }

@@ -1,0 +1,5 @@
+<RCC>
+  <qresource prefix="/skin">
+    <file alias="temple-monks.jpg">skin/temple-monks.jpg</file>
+  </qresource>
+</RCC>
