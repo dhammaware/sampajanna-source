@@ -23,10 +23,12 @@ class QTimer;
 class QSystemTrayIcon;
 class QPushButton;
 class QVBoxLayout;
+class QHBoxLayout;
 
 namespace sj {
 
 class HistoryChart;
+class HeaderBar;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -46,6 +48,7 @@ protected:
 private:
     void buildUi();
     void applyTheme();
+    void updateBar();
     void onView();
     Config currentConfig() const;
     QString machineText() const;
@@ -70,6 +73,9 @@ private:
     bool haveSnap_ = false;
     bool gpuSeen_ = false;   // máy có báo GPU theo ứng dụng không (Windows 10+, macOS chip Apple)
     ThemeMode themeMode_ = ThemeMode::Auto;
+    HeaderBar* bar_ = nullptr;
+    QLabel* barIcon_ = nullptr;
+    QHBoxLayout* barLay_ = nullptr;
     Skin skin_ = Skin::Default;
     bool notify_ = true;
     QLabel* machineLbl_ = nullptr;

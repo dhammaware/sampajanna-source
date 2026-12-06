@@ -3,6 +3,7 @@
 // Copyright (C) 2026 Ujudhammo. See LICENSE.
 #include "mainwindow.h"
 #include "i18n.h"
+#include "banner.h"
 #include "infobutton.h"
 #include "sampajanna/hub.h"
 #include "sampajanna/pages.h"
@@ -205,6 +206,16 @@ void MainWindow::applyTheme() {
     const bool dark = themeMode_ == ThemeMode::Dark || (themeMode_ == ThemeMode::Auto && systemIsDark());
     g_pal = sj::palette(dark, skin_);
     qApp->setStyleSheet(sj::styleSheet(g_pal));
+    updateBar();
+}
+
+// Kiểu Thiền viện: thanh trên cùng có ảnh nền và bánh xe Pháp quay (do HeaderBar vẽ), nên ẩn biểu tượng nhỏ và chừa chỗ.
+void MainWindow::updateBar() {
+    if (!bar_) return;
+    const bool temple = skin_ == Skin::Temple;
+    bar_->setSkin(skin_, g_pal);
+    barIcon_->setVisible(!temple);
+    barLay_->setContentsMargins(temple ? 60 : 18, 10, 18, 10);
 }
 
 void MainWindow::buildUi() {
@@ -212,13 +223,17 @@ void MainWindow::buildUi() {
     auto* root = new QWidget;
     auto* v = new QVBoxLayout(root); v->setContentsMargins(0, 0, 0, 0); v->setSpacing(0);
 
-    auto* bar = new QFrame; bar->setObjectName("topbar");
-    auto* h = new QHBoxLayout(bar); h->setContentsMargins(18, 10, 18, 10); h->setSpacing(10);
-    auto* ic = new QLabel; ic->setPixmap(appIcon().pixmap(32, 32));
+    bar_ = new HeaderBar;
+    barLay_ = new QHBoxLayout(bar_); barLay_->setSpacing(10);
+    auto* h = barLay_;
+    barIcon_ = new QLabel; barIcon_->setPixmap(appIcon().pixmap(32, 32));
+    auto* ic = barIcon_;
     auto* name = new QLabel(QString::fromUtf8("Sampajañña")); name->setStyleSheet("font-size:18px; font-weight:600;");
     auto* sub = label(T("app.sub"), "sub");
-    h->addWidget(ic); h->addWidget(name); h->addWidget(sub); h->addStretch();
-    v->addWidget(bar);
+    h->addWidget(ic);
+    h->addWidget(name); h->addWidget(sub); h->addStretch();
+    v->addWidget(bar_);
+    updateBar();
 
     tabs_ = new QTabWidget; tabs_->setDocumentMode(true);
     tabs_->addTab(pageOverview(), T("tab.overview"));
