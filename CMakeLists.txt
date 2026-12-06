@@ -18,7 +18,7 @@ endif()
 # Lõi: không phụ thuộc Qt, dùng chung cho ba hệ.
 add_library(sj_core STATIC
   core/src/health.cpp core/src/top.cpp core/src/calibration.cpp core/src/hub.cpp core/src/history.cpp core/src/fsutil.cpp core/src/snapshot.cpp core/src/result.cpp core/src/logger.cpp
-  core/src/clock.cpp core/src/kvfile.cpp core/src/config.cpp core/src/state.cpp core/src/paths.cpp core/src/migrate.cpp core/src/quiet.cpp core/src/pages.cpp core/src/engine.cpp core/src/alerts.cpp core/src/mailbox.cpp core/src/writer.cpp core/src/sampler.cpp core/src/minijson.cpp core/src/update.cpp)
+  core/src/clock.cpp core/src/kvfile.cpp core/src/config.cpp core/src/state.cpp core/src/paths.cpp core/src/migrate.cpp core/src/quiet.cpp core/src/pages.cpp core/src/engine.cpp core/src/alerts.cpp core/src/mailbox.cpp core/src/writer.cpp core/src/sampler.cpp core/src/minijson.cpp core/src/update.cpp core/src/launchagent.cpp)
 target_include_directories(sj_core PUBLIC core/include)
 find_package(Threads REQUIRED)
 target_link_libraries(sj_core PUBLIC Threads::Threads)

@@ -29,6 +29,37 @@ else
   HUB=0
 fi
 
+# Bo go: "Uninstall Sampajanna.app" (lenh bash dong goi thanh ung dung, dac ta 05 muc 6.4). Cung cai vao /Applications;
+# tu xoa chinh no khi go xong. Ky ad-hoc nhu ung dung chinh.
+UN="$WORK/uninst/Uninstall Sampajanna.app"
+mkdir -p "$UN/Contents/MacOS" "$UN/Contents/Resources"
+cp "$HERE/uninstall.sh" "$UN/Contents/MacOS/uninstall"
+chmod +x "$UN/Contents/MacOS/uninstall"
+cp "$ROOT/res/logo/sampajanna.icns" "$UN/Contents/Resources/sampajanna.icns"
+cat > "$UN/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>Uninstall Sampajanna</string>
+<key>CFBundleDisplayName</key><string>Uninstall Sampajanna</string>
+<key>CFBundleIdentifier</key><string>org.dhammaware.sampajanna.uninstaller</string>
+<key>CFBundleExecutable</key><string>uninstall</string>
+<key>CFBundleIconFile</key><string>sampajanna.icns</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>$VER</string>
+<key>CFBundleVersion</key><string>$VER</string>
+<key>LSMinimumSystemVersion</key><string>10.13</string>
+<key>LSUIElement</key><true/>
+</dict></plist>
+PLIST
+codesign --force --deep --sign - "$UN"
+mkdir -p "$WORK/uninst-root"
+cp -R "$UN" "$WORK/uninst-root/"
+pkgbuild --analyze --root "$WORK/uninst-root" "$WORK/comp-un.plist"
+plutil -replace 0.BundleIsRelocatable -bool NO "$WORK/comp-un.plist"
+pkgbuild --root "$WORK/uninst-root" --component-plist "$WORK/comp-un.plist" --install-location /Applications \
+  --identifier org.dhammaware.sampajanna.uninstaller --version "$VER" "$WORK/pkgs/sampajanna-uninstaller.pkg"
+
 cp -R "$HERE/res/." "$WORK/res/"
 for l in en.lproj vi.lproj; do cp "$ROOT/LICENSE" "$WORK/res/$l/license.txt"; done
 sed "s/SJ_VERSION/$VER/" "$HERE/distribution.xml" > "$WORK/distribution.xml"
