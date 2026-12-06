@@ -11,13 +11,16 @@
 namespace sj {
 
 enum class ThemeMode { Auto, Light, Dark };
+// Kiểu giao diện: Mặc định (kiểu GitHub, Cloudflare) hoặc Thiền viện (tông cà phê, vàng y; Sư duyệt 06/12/2026).
+enum class Skin { Default, Temple };
 
 struct Palette {
     bool dark;
     QColor bg, bg2, tx, tx2, bd, bd2, ac, acbg, ok, okbg, wn, wnbg, bad, badbg;
+    QColor onAc;   // chữ trên nền màu nhấn (nút chính)
 };
 
-Palette palette(bool dark);
+Palette palette(bool dark, Skin skin = Skin::Default);
 bool systemIsDark();
 QString styleSheet(const Palette& p);
 

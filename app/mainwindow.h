@@ -70,6 +70,7 @@ private:
     bool haveSnap_ = false;
     bool gpuSeen_ = false;   // máy có báo GPU theo ứng dụng không (Windows 10+, macOS chip Apple)
     ThemeMode themeMode_ = ThemeMode::Auto;
+    Skin skin_ = Skin::Default;
     bool notify_ = true;
     QLabel* machineLbl_ = nullptr;
 

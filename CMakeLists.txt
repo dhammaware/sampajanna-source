@@ -193,7 +193,7 @@ if(SJ_HAVE_QT)
     target_compile_options(sampajanna PRIVATE /utf-8)
   endif()
   # Thử giao diện offscreen (I-2, I-5): chạy bằng ctest trên máy có Qt; CI Linux chạy riêng.
-  add_executable(sj_ui_tests tests/test_ui.cpp app/i18n.cpp app/infobutton.cpp app/infobutton.h)
+  add_executable(sj_ui_tests tests/test_ui.cpp app/i18n.cpp app/infobutton.cpp app/infobutton.h app/theme.cpp app/theme.h)
   target_link_libraries(sj_ui_tests PRIVATE sj_core Qt::Widgets)
   add_test(NAME ui COMMAND sj_ui_tests)
   if(MSVC)
