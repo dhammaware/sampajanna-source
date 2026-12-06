@@ -78,6 +78,7 @@ private:
     QHBoxLayout* barLay_ = nullptr;
     Skin skin_ = Skin::Default;
     bool notify_ = true;
+    bool meditating_ = false;   // chế độ hành thiền: tắt mọi tiếng và thông báo nổi
     QLabel* machineLbl_ = nullptr;
 
     QTimer* staleTimer_ = nullptr;
