@@ -147,7 +147,7 @@ void BatteryChart::paintEvent(QPaintEvent*) {
     toPoints(shown(0), r, 100.0, pts, ok);
     // Vùng cắm sạc: cột xanh lá nhạt theo từng ô
     const QVector<double>& cs = shown(1);
-    const double cw = r.width() / double(std::max(1, cs.size() - 1));
+    const double cw = r.width() / double(std::max(1, int(cs.size()) - 1));
     for (int i = 0; i < cs.size(); ++i) {
         if (std::isnan(cs[i]) || cs[i] <= 0.0) continue;
         g.fillRect(QRectF(r.left() + cw * i - cw / 2, r.top(), cw, r.height()), QColor(charge.red(), charge.green(), charge.blue(), int(70 * cs[i])));
