@@ -23,6 +23,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QProgressBar>
+#include <QScreen>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSettings>
@@ -177,8 +178,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), history_(History:
 
     setWindowTitle(QString::fromUtf8("Sampajañña"));
     setWindowIcon(appIcon());
-    resize(1100, 780);
-    setMinimumSize(980, 640);
+    // Cỡ theo mẫu; màn hình nhỏ hơn thì thu lại cho vừa.
+    const QSize room = QGuiApplication::primaryScreen() ? QGuiApplication::primaryScreen()->availableGeometry().size() - QSize(0, 32) : QSize(1100, 780);
+    setMinimumSize(QSize(900, 600).boundedTo(room));
+    resize(QSize(1100, 780).boundedTo(room));
     applyTheme();
     buildUi();
 
@@ -422,6 +425,7 @@ QWidget* MainWindow::pageOverview() {
     for (int i = 0; i < 5; ++i) {
         topName_[i] = new QLabel; topCpu_[i] = new QLabel; topRam_[i] = new QLabel;
         topName_[i]->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);   // tên dài thì cắt, không đẩy rộng khung
+        topName_[i]->setMinimumWidth(150);
         topRam_[i]->setProperty("sub", true);
         tg->addWidget(topName_[i], i + 1, 0); tg->addWidget(topCpu_[i], i + 1, 1); tg->addWidget(topRam_[i], i + 1, 2);
     }
@@ -840,7 +844,7 @@ void MainWindow::refreshOverview() {
         if (i >= int(rows.size())) { topName_[i]->clear(); topCpu_[i]->clear(); topRam_[i]->clear(); continue; }
         const auto& a = rows[size_t(i)];
         const QString name = QString("%1  %2").arg(i + 1).arg(QString::fromStdString(a.app));
-        topName_[i]->setText(topName_[i]->fontMetrics().elidedText(name, Qt::ElideRight, std::max(120, topName_[i]->width())));
+        topName_[i]->setText(topName_[i]->fontMetrics().elidedText(name, Qt::ElideRight, std::max(150, topName_[i]->width())));
         topName_[i]->setToolTip(QString::fromStdString(a.app));
         topName_[i]->setStyleSheet(a.heatsMachine ? "color:" + g_pal.bad.name() : QString());
         topCpu_[i]->setText("CPU " + num(a.cpuPercent, 0) + "%");
