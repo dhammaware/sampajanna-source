@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright (C) 2026 Ujudhammo. See LICENSE.
 //
-// Cửa sổ chính theo mẫu Sư duyệt 03/12/2026: thanh trên cùng, năm trang
-// (Tổng quan, Pin, Ứng dụng, Cấu hình, Nhắc việc). Đọc số liệu 2 giây một lần khi cửa sổ mở,
+// Cửa sổ chính theo khung Thiền viện Sư duyệt 06/12/2026: ảnh đầu, menu bên trái bảy mục, thanh trạng thái dưới cùng.
+// Đọc số liệu 2 giây một lần khi cửa sổ mở,
 // 30 giây một lần khi chạy nền.
 #pragma once
 #include "sampajanna/calibration.h"
@@ -14,13 +14,14 @@
 #include "sampajanna/top.h"
 #include "service.h"
 #include "theme.h"
+#include "widgets.h"
 #include <QElapsedTimer>
 #include <QMainWindow>
 #include <memory>
 
 class QDialog;
 class QLabel;
-class QTabWidget;
+class QStackedWidget;
 class QTableWidget;
 class QTimer;
 class QSystemTrayIcon;
@@ -39,7 +40,7 @@ public:
     explicit MainWindow(QWidget* parent = nullptr);
     ~MainWindow() override;
     void markCleanExit();   // dấu thoát êm khi máy tắt hay đăng xuất
-    void openPage(const QString& name);   // "tong-quan", "pin", "ung-dung", "cau-hinh", "nhac-viec"
+    void openPage(const QString& name);   // mã trang của core/pages (tong-quan, may, pin, canh-bao, cai-dat...)
     static QIcon appIcon();
 
 protected:
@@ -68,6 +69,11 @@ private:
     void refreshCalibration();
     void refreshReminders();
     void fillTable(QTableWidget* t, size_t n, bool full);
+    QWidget* sideBar();
+    QWidget* pageSoon(const char* titleKey, const char* textKey);
+    void goTo(int page);
+    void record();                      // thêm số mới vào đường nhỏ và biểu đồ
+    void refreshOverview();
     QWidget* pageOverview();
     QWidget* pageBattery();
     QWidget* pageApps();
@@ -86,6 +92,9 @@ private:
     HeaderBar* bar_ = nullptr;
     QLabel* barIcon_ = nullptr;
     QHBoxLayout* barLay_ = nullptr;
+    QLabel* wordmark_ = nullptr;
+    QLabel* motto_ = nullptr;
+    QLabel* plainName_ = nullptr;
     Skin skin_ = Skin::Default;
     bool notify_ = true;
     bool meditating_ = false;   // chế độ hành thiền: tắt mọi tiếng và thông báo nổi
@@ -105,12 +114,27 @@ private:
 
     QTimer* staleTimer_ = nullptr;
     QSystemTrayIcon* tray_ = nullptr;
-    QTabWidget* tabs_ = nullptr;
-    QLabel* pill_ = nullptr;
+    QStackedWidget* stack_ = nullptr;
+    QPushButton* nav_[7] = {};
     QLabel* sentence_ = nullptr;
+    QLabel* stateTitle_ = nullptr;
+    QLabel* stateIcon_ = nullptr;
+    QLabel* footDot_ = nullptr;
+    QLabel* footText_ = nullptr;
+    QLabel* tileIcon_[4] = {};
+    QLabel* tileName_[4] = {};
     QLabel* tileVal_[4] = {};
     QLabel* tileSub_[4] = {};
-    QTableWidget* top5_ = nullptr;
+    Sparkline* spark_[4] = {};
+    QLabel* khandhaIcon_[5] = {};
+    TrendChart* trend_ = nullptr;
+    QLabel* trendTitle_ = nullptr;
+    QLabel* topName_[5] = {};
+    QLabel* topCpu_[5] = {};
+    QLabel* topRam_[5] = {};
+    std::deque<TrendPoint> trendData_;
+    std::deque<double> sparkData_[4];
+    int trendHours_ = 1;
     QTableWidget* apps_ = nullptr;
     QLabel* battDetail_ = nullptr;
     HistoryChart* chart_ = nullptr;

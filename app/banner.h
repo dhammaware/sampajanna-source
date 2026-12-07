@@ -2,15 +2,12 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright (C) 2026 Ujudhammo. See LICENSE.
 //
-// Thanh trên cùng. Kiểu Mặc định: nền phẳng như cũ. Kiểu Thiền viện (Sư duyệt mẫu 06/12/2026):
-// ảnh các sư đi giữa rừng làm nền, phủ màu nền cho chữ dễ đọc, bánh xe Pháp tám nan quay chậm
-// (một vòng 120 giây) thay biểu tượng. Bánh xe chỉ quay khi cửa sổ đang hiện.
+// Thanh trên cùng. Kiểu Mặc định: nền phẳng. Kiểu Thiền viện (Sư duyệt mẫu 06/12/2026): ảnh núi rừng và chùa
+// trong sương làm nền, cao 150 px. Bánh xe Pháp quay nằm ở chân menu (DhammaWheel trong widgets).
 #pragma once
 #include "theme.h"
 #include <QFrame>
 #include <QPixmap>
-
-class QTimer;
 
 namespace sj {
 
@@ -31,8 +28,6 @@ private:
     Skin skin_ = Skin::Default;
     Palette pal_{};
     QPixmap photo_;
-    double angle_ = 0;
-    QTimer* spin_ = nullptr;
 };
 
 } // namespace sj

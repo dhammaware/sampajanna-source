@@ -4,22 +4,17 @@
 #include "banner.h"
 #include <QPainter>
 #include <QPainterPath>
-#include <QTimer>
 #include <QtMath>
 
 namespace sj {
 
 HeaderBar::HeaderBar(QWidget* parent) : QFrame(parent) {
     setObjectName("topbar");
-    spin_ = new QTimer(this);
-    spin_->setInterval(1000);   // mỗi giây xoay 3°: đủ mượt cho vòng quay chậm, gần như không tốn máy
-    connect(spin_, &QTimer::timeout, this, [this] { angle_ = std::fmod(angle_ + 3.0, 360.0); update(); });
 }
 
 void HeaderBar::setSkin(Skin s, const Palette& p) {
     skin_ = s; pal_ = p;
-    if (s == Skin::Temple && photo_.isNull()) photo_.load(QStringLiteral(":/skin/temple-monks.jpg"));
-    if (isVisible()) { if (s == Skin::Temple) spin_->start(); else spin_->stop(); }
+    if (s == Skin::Temple && photo_.isNull()) photo_.load(QStringLiteral(":/skin/temple-hills.jpg"));
     update();
 }
 
@@ -48,22 +43,17 @@ QPixmap HeaderBar::wheel(int size, const QColor& color, double degrees) {
 void HeaderBar::paintEvent(QPaintEvent* e) {
     QFrame::paintEvent(e);   // nền và đường viền từ stylesheet
     if (skin_ != Skin::Temple) return;
-    QPainter p(this); p.setRenderHint(QPainter::SmoothPixmapTransform);
-    const QRect r = rect().adjusted(0, 3, 0, -1);   // chừa lằn 3px mép trên và đường viền dưới
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setRenderHint(QPainter::SmoothPixmapTransform);
+    const QRect r = rect().adjusted(0, 0, 0, -1);   // chừa đường viền dưới
     if (!photo_.isNull()) {
-        p.setClipRect(r);
         p.drawPixmap(r, photo_, coverRect(photo_.size(), r.size()));
-        QLinearGradient gr(r.topLeft(), r.topRight());   // bên trái đậm để chữ dễ đọc, bên phải để ảnh lộ rõ
-        QColor a = pal_.bg2, b = pal_.bg2; a.setAlpha(245); b.setAlpha(120);
-        gr.setColorAt(0.0, a); gr.setColorAt(0.55, a); gr.setColorAt(1.0, b);
-        p.fillRect(r, gr);
-        p.setClipping(false);
+        p.fillRect(r, pal_.dark ? QColor(23, 17, 14, 128) : QColor(60, 40, 25, 31));   // lớp phủ như mẫu
     }
-    const int sz = 30;
-    p.drawPixmap(18, (height() - sz) / 2 + 1, wheel(sz, pal_.ac, angle_));
 }
 
-void HeaderBar::showEvent(QShowEvent* e) { QFrame::showEvent(e); if (skin_ == Skin::Temple) spin_->start(); }
-void HeaderBar::hideEvent(QHideEvent* e) { QFrame::hideEvent(e); spin_->stop(); }
+void HeaderBar::showEvent(QShowEvent* e) { QFrame::showEvent(e); }
+void HeaderBar::hideEvent(QHideEvent* e) { QFrame::hideEvent(e); }
 
 } // namespace sj
