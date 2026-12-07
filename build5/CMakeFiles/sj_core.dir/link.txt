@@ -1,2 +1,0 @@
-/usr/bin/ar qc libsj_core.a CMakeFiles/sj_core.dir/core/src/health.cpp.o CMakeFiles/sj_core.dir/core/src/top.cpp.o CMakeFiles/sj_core.dir/core/src/calibration.cpp.o CMakeFiles/sj_core.dir/core/src/hub.cpp.o CMakeFiles/sj_core.dir/core/src/history.cpp.o CMakeFiles/sj_core.dir/core/src/fsutil.cpp.o
-/usr/bin/ranlib libsj_core.a

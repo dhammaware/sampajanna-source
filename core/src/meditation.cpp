@@ -33,4 +33,52 @@ bool OverloadTracker::update(const MeditationConfig& c, double ramPct, double cp
     return false;
 }
 
+HotStep HotWatcher::update(const MeditationConfig& c, bool hasTemp, double cpuC, int64_t nowSec) {
+    HotStep s;
+    if (hasTemp) {
+        if (cpuC < c.beepAtC - kRearmC) beeped_ = false;
+        if (cpuC < c.actAtC - kRearmC) done_ = false;
+        if (!beeped_ && decideHot(c, cpuC, 0).beep) { beeped_ = true; s.beep = true; }
+    }
+    // Giảm tải: không đếm lùi. Mất số đo, nguội, hết hành thiền hay đổi lựa chọn đều trả lại.
+    const bool keep = c.meditating && c.hotAction == HotAction::Throttle && hasTemp;
+    if (throttled_ && (!keep || cpuC < c.actAtC - kReleaseC)) {
+        throttled_ = false;
+        s.kind = HotStep::Kind::Release;
+        return s;
+    }
+    if (!throttled_ && !counting() && keep && cpuC >= c.actAtC) {
+        throttled_ = true;
+        s.kind = HotStep::Kind::Throttle;
+        s.action = HotAction::Throttle;
+        return s;
+    }
+    const bool suspends = c.hotAction == HotAction::Sleep || c.hotAction == HotAction::Hibernate;
+    const bool wants = c.meditating && suspends && hasTemp && cpuC >= c.actAtC;
+    if (counting()) {
+        if (!wants || c.hotAction != action_ || nowSec - last_ > kMaxGapSec) {
+            start_ = -1;
+            s.kind = HotStep::Kind::Abort;
+            return s;
+        }
+    } else {
+        if (!wants || done_) return s;
+        start_ = nowSec;
+        action_ = c.hotAction;
+    }
+    last_ = nowSec;
+    s.action = action_;
+    s.secondsLeft = decideHot(c, cpuC, int(nowSec - start_)).countdown;
+    if (s.secondsLeft > 0) { s.kind = HotStep::Kind::Counting; return s; }
+    s.kind = HotStep::Kind::Act;
+    start_ = -1;
+    done_ = true;
+    return s;
+}
+
+void HotWatcher::cancel() {
+    start_ = -1;
+    done_ = true;
+}
+
 } // namespace sj

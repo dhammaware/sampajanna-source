@@ -6,14 +6,18 @@
 //   sampajanna                    mở cửa sổ
 //   sampajanna --trang may       mở thẳng trang (tong-quan, may, pin, canh-bao, cai-dat; còn nhận ung-dung, nhac-viec, cau-hinh); Hub dùng
 //   sampajanna --nen              chạy nền, không mở cửa sổ (khởi động cùng máy)
+//   sampajanna --throttle-test    thử tay "Giảm tải": hạ mức CPU, hiện số đọc lại, trả về khi đóng khung
 // Chỉ chạy một bản: lần mở sau báo cho bản đang chạy qua kênh cục bộ trong máy (QLocalServer,
 // ống có tên trên Windows, socket tệp trên macOS/Linux), không qua mạng.
 #include "mainwindow.h"
+#include "sampajanna/power.h"
+#include "throttle.h"
 #include "sampajanna/hub.h"
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QLocalServer>
 #include <QLocalSocket>
+#include <QMessageBox>
 #include <QSessionManager>
 #include <QSettings>
 #include <map>
@@ -50,7 +54,8 @@ int main(int argc, char** argv) {
     p.addVersionOption();
     QCommandLineOption page("trang", "tong-quan | may | pin | canh-bao | cai-dat (bí danh cũ: ung-dung, nhac-viec, cau-hinh)", "trang");
     QCommandLineOption bg("nen", "background");
-    p.addOption(page); p.addOption(bg);
+    QCommandLineOption throttleTest("throttle-test", "thử giảm tải rồi trả lại");
+    p.addOption(page); p.addOption(bg); p.addOption(throttleTest);
     // Không dùng p.process(): gặp tham số lạ nó in lỗi rồi thoát ngay. Khi mở bằng Finder, Launchpad
     // hay Dock, macOS có thể thêm tham số riêng (như -psn_0_12345), làm ứng dụng tắt trước khi hiện
     // cửa sổ. Vì vậy bỏ qua mọi tham số lạ.
@@ -60,6 +65,21 @@ int main(int argc, char** argv) {
     p.parse(args);
     if (p.isSet(QStringLiteral("help"))) p.showHelp(0);
     if (p.isSet(QStringLiteral("version"))) p.showVersion();
+
+    if (p.isSet(throttleTest)) {
+        auto read = [] {
+            sj::power::CpuLimit l;
+            return sj::power::readCpuLimit(l) ? QString::fromUtf8("cắm sạc %1%, pin %2%").arg(l.ac).arg(l.dc) : QString::fromUtf8("không đọc được");
+        };
+        const QString before = read();
+        const bool ok = sj::throttleStart();
+        QMessageBox::information(nullptr, QString::fromUtf8("Thử Giảm tải"),
+            QString::fromUtf8("Trước: %1\nĐang giảm: %2\n%3\n\nBấm OK để trả lại.").arg(before, read(), QString::fromUtf8(ok ? "Đã hạ." : "KHÔNG hạ được.")));
+        const bool back = sj::throttleRestore();
+        QMessageBox::information(nullptr, QString::fromUtf8("Thử Giảm tải"),
+            QString::fromUtf8("Sau khi trả: %1\n%2").arg(read(), QString::fromUtf8(back ? "Xong." : "KHÔNG trả được.")));
+        return ok && back ? 0 : 1;
+    }
 
     const QString key = QStringLiteral("dhammaware-sampajanna-") + qEnvironmentVariable(
 #ifdef _WIN32

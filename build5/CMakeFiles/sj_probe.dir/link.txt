@@ -1,1 +1,0 @@
-/usr/bin/c++ CMakeFiles/sj_probe.dir/tools/probe.cpp.o -o sj_probe  libsj_reader.a libsj_core.a 
