@@ -485,6 +485,8 @@ QWidget* MainWindow::pageApps() {
     QVBoxLayout* body;
     v->addWidget(box(T("col.app"), &body, label(T("top5.note"), "sub")), 1);
     apps_ = new QTableWidget; body->addWidget(apps_);
+    apps_->horizontalHeader()->setSectionsClickable(true);
+    connect(apps_->horizontalHeader(), &QHeaderView::sectionClicked, this, &MainWindow::onProcHeaderClicked);
     return w;
 }
 
@@ -920,10 +922,27 @@ void MainWindow::refresh() {
     fillTable(apps_, 30, true);
 }
 
+// Cột bảng tiến trình: 0 tên, 1 CPU, 2 GPU, 3 RAM, 4 ổ đĩa, 5 mức nặng.
+void MainWindow::onProcHeaderClicked(int column) {
+    static const sj::SortKey keys[6] = {sj::SortKey::Name, sj::SortKey::Cpu, sj::SortKey::Gpu,
+                                        sj::SortKey::Ram, sj::SortKey::Io, sj::SortKey::Score};
+    if (column < 0 || column > 5) return;
+    const sj::SortKey key = keys[column];
+    // Tiêu chí vừa bấm lên đầu; bấm lại thì đảo chiều; giữ tối đa ba tiêu chí.
+    bool ascending = key == sj::SortKey::Name;
+    for (auto it = procSort_.begin(); it != procSort_.end(); ++it) {
+        if (it->key == key) { ascending = !it->ascending; procSort_.erase(it); break; }
+    }
+    procSort_.insert(procSort_.begin(), sj::SortSpec{key, ascending});
+    if (procSort_.size() > 3) procSort_.resize(3);
+    if (apps_) fillTable(apps_, 30, true);
+}
+
 void MainWindow::fillTable(QTableWidget* t, size_t n, bool full) {
     if (!t) return;
     static const std::vector<AppLoad> none;
-    const auto& rows = view_ ? (n <= 5 ? view_->top5 : view_->top30) : none;
+    std::vector<AppLoad> rows = view_ ? (n <= 5 ? view_->top5 : view_->top30) : none;
+    if (full) sj::sortAppLoads(rows, procSort_);   // bảng tiến trình: theo các tiêu chí đã chọn
     const QStringList heads = full ? QStringList{T("col.app"), "CPU", "GPU", "RAM", T("col.io"), T("col.weight")}
                                    : QStringList{T("col.app"), "CPU", "RAM", T("col.weight")};
     t->setColumnCount(heads.size()); t->setHorizontalHeaderLabels(heads);
@@ -932,7 +951,8 @@ void MainWindow::fillTable(QTableWidget* t, size_t n, bool full) {
     t->setEditTriggers(QAbstractItemView::NoEditTriggers); t->setSelectionMode(QAbstractItemView::NoSelection);
     t->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
     t->horizontalHeaderItem(0)->setTextAlignment(Qt::AlignLeft | Qt::AlignVCenter);
-    const double maxScore = rows.empty() ? 1 : std::max(1.0, rows.front().score);
+    double maxScore = 1;
+    for (const auto& r : rows) maxScore = std::max(maxScore, r.score);
     for (int i = 0; i < int(rows.size()); ++i) {
         const auto& a = rows[size_t(i)];
         QString name = QString::fromStdString(a.app);
