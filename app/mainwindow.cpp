@@ -1035,8 +1035,7 @@ static QIcon realAppIcon(const sj::AppLoad& a) {
         const std::string exe = sj::executablePath(a.pids[k]);
         if (exe.empty()) continue;
         const QString path = QString::fromStdString(sj::appBundleOf(exe));
-        auto hit = cache.constFind(path);
-        if (hit != cache.constEnd()) return hit.value();
+        if (cache.contains(path)) return cache.value(path);
         const QIcon icon = provider.icon(QFileInfo(path));
         if (!icon.isNull()) { cache.insert(path, icon); return icon; }
     }
