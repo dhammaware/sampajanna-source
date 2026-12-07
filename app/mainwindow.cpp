@@ -10,6 +10,7 @@
 #include "sampajanna/pages.h"
 #include "sampajanna/power.h"
 #include "sampajanna/brand.h"
+#include "brandicons.h"
 #include <QApplication>
 #include <QCheckBox>
 #include <QCloseEvent>
@@ -1011,8 +1012,10 @@ void MainWindow::fillTable(QTableWidget* t, size_t n, bool full) {
         auto* it = new QTableWidgetItem(name);
         const sj::BrandMark mark = sj::brandOf(a.app);
         if (mark.letter) {
-            it->setIcon(brandIcon(mark.letter, g_pal.tx));
-            it->setToolTip(QString::fromStdString(mark.brand));
+            // Biểu tượng tự vẽ nếu có; chưa có thì giữ ô chữ cái tạm.
+            const QString brand = QString::fromStdString(mark.brand);
+            it->setIcon(hasBrandSymbol(brand) ? brandSymbolIcon(brand, g_pal.tx) : brandIcon(mark.letter, g_pal.tx));
+            it->setToolTip(brand);
         }
         if (a.heatsMachine) it->setForeground(g_pal.bad);
         t->setItem(i, 0, it);
