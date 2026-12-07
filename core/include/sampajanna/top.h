@@ -18,6 +18,7 @@ struct AppLoad {
     uint64_t ramBytes = 0;
     double score = 0;          // mức nặng, dùng để xếp hạng và vẽ thanh
     bool heatsMachine = false; // CPU cao trong lúc máy nóng hay giảm xung
+    std::vector<uint32_t> pids; // tiến trình của ứng dụng trong khung đo gần nhất (dùng khi kết thúc)
 };
 
 class TopTracker {

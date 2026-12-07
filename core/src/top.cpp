@@ -22,6 +22,7 @@ void TopTracker::add(int64_t t, const std::vector<ProcSample>& procs, bool hot) 
         a.gpuPercent += p.gpuPercent;
         a.ramBytes += p.ramBytes;
         a.ioBytesPerSec += p.ioBytesPerSec;
+        a.pids.push_back(p.pid);
     }
     frames_.push_back(std::move(f));
     while (!frames_.empty() && frames_.front().t < t - window_) frames_.pop_front();
@@ -40,6 +41,7 @@ std::vector<AppLoad> TopTracker::top(size_t n) const {
             s.gpuPercent += a.gpuPercent / nf;
             s.ioBytesPerSec += a.ioBytesPerSec / nf;
             s.ramBytes = std::max(s.ramBytes, a.ramBytes);   // RAM: lấy mức cao nhất trong cửa sổ
+            s.pids = a.pids;                                 // khung sau ghi đè: pid mới nhất
             if (f.hot && a.cpuPercent >= 20) hotHeavy[name]++;
         }
     }

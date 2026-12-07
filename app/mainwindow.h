@@ -10,6 +10,7 @@
 #include "sampajanna/health.h"
 #include "sampajanna/history.h"
 #include "sampajanna/meditation.h"
+#include "sampajanna/endtask.h"
 #include "sampajanna/proclist.h"
 #include "sampajanna/reader.h"
 #include "sampajanna/top.h"
@@ -74,6 +75,8 @@ private:
     void fillTable(QTableWidget* t, size_t n, bool full);
     void onProcHeaderClicked(int column);   // bấm tiêu đề cột: thêm tiêu chí xếp (tối đa 3)
     std::vector<sj::SortSpec> procSort_ = {{sj::SortKey::Score, false}};
+    std::vector<sj::AppLoad> procShown_;     // các dòng đang hiện trong bảng tiến trình, theo thứ tự hiện
+    void onProcContextMenu(const QPoint& pos); // chuột phải: kết thúc ứng dụng sau xác nhận
     QWidget* sideBar();
     QWidget* pageSoon(const char* titleKey, const char* textKey);
     void goTo(int page);
