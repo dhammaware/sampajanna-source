@@ -104,7 +104,6 @@ const QHash<QString, Pair>& table() {
         {"load.ram", {"RAM đang dùng %1%, đã trên 90% quá 5 phút.", "Memory is at %1%, above 90% for over 5 minutes."}},
         {"load.cpu", {"CPU đang chạy %1%, đã trên 90% quá 5 phút.", "CPU is at %1%, above 90% for over 5 minutes."}},
         {"load.tip", {"Nặng nhất lúc này: %1. Nếu không cần thì lưu việc rồi đóng.", "Heaviest right now: %1. If you do not need it, save your work and close it."}},
-        {"notif.missed", {"Trong lúc hành thiền có %1 cảnh báo, xem ở trang Nhắc việc.", "%1 alerts arrived while meditating; see the Reminders page."}},
         {"cfg.clear", {"Xoá lịch sử pin", "Delete battery history"}},
         {"cfg.machine", {"Máy này", "This computer"}},
         {"cfg.privacy", {"Mọi số liệu ở lại trên máy này. Ứng dụng không gửi số liệu đi đâu và không cần tài khoản; chỉ kiểm bản mới qua dhammaware.org.", "All data stays on this computer. Nothing is sent anywhere and no account is needed; it only checks dhammaware.org for updates."}},

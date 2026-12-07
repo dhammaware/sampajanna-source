@@ -107,8 +107,6 @@ private:
     QTimer* countTimer_ = nullptr;
     QDialog* countDlg_ = nullptr;
     QLabel* countLbl_ = nullptr;
-    QString pendingLoad_;               // quá tải lúc đang hành thiền: chờ hết chế độ mới báo
-    int missed_ = 0;                    // thông báo đã giữ lại lúc hành thiền
     bool hotFailed_ = false;            // hệ điều hành đã từ chối cho ngủ
     bool throttleFailed_ = false;       // hệ điều hành không cho hạ tốc độ CPU
 
