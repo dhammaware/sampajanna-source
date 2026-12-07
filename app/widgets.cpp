@@ -82,16 +82,17 @@ void TrendChart::paintEvent(QPaintEvent*) {
 }
 
 namespace {
-constexpr double kDegreesPerFrame = 3.0 / 60.0;   // 3° mỗi giây, chia đều cho 60 khung
+constexpr int kFrameMs = 250;                      // 4 khung mỗi giây là đủ: mỗi khung chỉ xoay 0,75° (dưới nửa điểm ảnh ở mép)
+constexpr double kDegreesPerFrame = 3.0 * kFrameMs / 1000.0;   // 3° mỗi giây
 }
 
 DhammaWheel::DhammaWheel(QWidget* parent) : QWidget(parent), pm_(QStringLiteral(":/skin/wheel.png")) {
     setFixedSize(68, 68);
     spin_ = new QTimer(this);
-    // 60 khung mỗi giây, mỗi khung 0,05°: vòng quay mượt, không giật từng bước như đồng hồ.
-    // Vẫn là 3° mỗi giây như trước (một vòng khoảng 2 phút).
-    spin_->setTimerType(Qt::PreciseTimer);
-    spin_->setInterval(16);
+    // Chỉ tiêu "vô hình" (Sư đặt 07/12/2026): bản Chuẩn dưới 0,3% CPU. Quay 3° mỗi giây, vẽ 4 khung mỗi giây,
+    // mỗi khung 0,75°: mắt vẫn thấy liền mạch, tốn CPU ít hơn 15 lần so với 60 khung.
+    spin_->setTimerType(Qt::CoarseTimer);
+    spin_->setInterval(kFrameMs);
     QObject::connect(spin_, &QTimer::timeout, this, [this] { angle_ = std::fmod(angle_ + kDegreesPerFrame, 360.0); update(); });
 }
 

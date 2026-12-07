@@ -95,6 +95,8 @@ void TweenedChart::setTargets(const std::vector<QVector<double>>& targets) {
         row.shown = row.from;
     }
     anim_->stop();
+    // Đồ thị đang ẩn (trang khác) hay cửa sổ thu nhỏ: không chuyển động, đặt thẳng số mới (Sư đặt chỉ tiêu CPU 07/12/2026).
+    if (!isVisible()) { onTween(1.0); return; }
     anim_->start();
 }
 
