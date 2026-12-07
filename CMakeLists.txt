@@ -18,8 +18,11 @@ endif()
 # Lõi: không phụ thuộc Qt, dùng chung cho ba hệ.
 add_library(sj_core STATIC
   core/src/health.cpp core/src/top.cpp core/src/calibration.cpp core/src/hub.cpp core/src/history.cpp core/src/fsutil.cpp core/src/snapshot.cpp core/src/result.cpp core/src/logger.cpp
-  core/src/clock.cpp core/src/kvfile.cpp core/src/config.cpp core/src/state.cpp core/src/paths.cpp core/src/migrate.cpp core/src/quiet.cpp core/src/pages.cpp core/src/engine.cpp core/src/alerts.cpp core/src/mailbox.cpp core/src/writer.cpp core/src/sampler.cpp core/src/minijson.cpp core/src/update.cpp core/src/launchagent.cpp core/src/meditation.cpp)
+  core/src/clock.cpp core/src/kvfile.cpp core/src/config.cpp core/src/state.cpp core/src/paths.cpp core/src/migrate.cpp core/src/quiet.cpp core/src/pages.cpp core/src/engine.cpp core/src/alerts.cpp core/src/mailbox.cpp core/src/writer.cpp core/src/sampler.cpp core/src/minijson.cpp core/src/update.cpp core/src/launchagent.cpp core/src/meditation.cpp core/src/elevation.cpp)
 target_include_directories(sj_core PUBLIC core/include)
+if(WIN32)
+  target_link_libraries(sj_core PUBLIC advapi32)
+endif()
 find_package(Threads REQUIRED)
 target_link_libraries(sj_core PUBLIC Threads::Threads)
 
@@ -113,6 +116,16 @@ else()
   target_compile_options(sj_meditation_tests PRIVATE -Wall -Wextra)
 endif()
 add_test(NAME meditation COMMAND sj_meditation_tests)
+
+# Quyền quản trị: hỏi một lần, rồi hỏi lại khi chức năng cần (Sư quyết 07/12/2026)
+add_executable(sj_elevation_tests tests/test_elevation.cpp)
+target_link_libraries(sj_elevation_tests PRIVATE sj_core)
+if(MSVC)
+  target_compile_options(sj_elevation_tests PRIVATE /W4 /utf-8)
+else()
+  target_compile_options(sj_elevation_tests PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME elevation COMMAND sj_elevation_tests)
 
 # Thử Hub (S9)
 add_executable(sj_hub_tests tests/test_hub.cpp)
