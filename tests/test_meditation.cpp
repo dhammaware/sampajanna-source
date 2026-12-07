@@ -10,6 +10,17 @@ static int fails = 0, total = 0;
 #define CHECK(c) do { ++total; if (!(c)) { ++fails; std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); } } while (0)
 
 int main() {
+    // Khung giờ: trong ngày và qua nửa đêm.
+    MeditationConfig w;
+    w.scheduleStartMin = 9 * 60; w.scheduleEndMin = 10 * 60 + 30;
+    CHECK(inMeditationWindow(w, 9 * 60) && inMeditationWindow(w, 10 * 60 + 29));
+    CHECK(!inMeditationWindow(w, 8 * 60 + 59) && !inMeditationWindow(w, 10 * 60 + 30));
+    w.scheduleStartMin = 22 * 60; w.scheduleEndMin = 7 * 60;
+    CHECK(inMeditationWindow(w, 23 * 60) && inMeditationWindow(w, 0) && inMeditationWindow(w, 6 * 60 + 59));
+    CHECK(!inMeditationWindow(w, 7 * 60) && !inMeditationWindow(w, 12 * 60));
+    w.scheduleStartMin = w.scheduleEndMin = 5 * 60;
+    CHECK(!inMeditationWindow(w, 5 * 60));
+
     MeditationConfig c;
     // Ngoài lúc hành thiền: 89 độ không báo tiếng, 90 độ báo tiếng; có thông báo nổi.
     Decision d = decideHot(c, 89.9, 0); CHECK(!d.beep && d.popup && !d.silent && d.countdown < 0);

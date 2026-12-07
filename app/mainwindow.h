@@ -60,6 +60,7 @@ private:
     void checkStale();
     MeditationConfig meditationConfig() const;
     void watchHot();                    // theo số đo mới nhất; khi đang đếm lùi thì gọi mỗi giây
+    void applySchedule();               // bật/tắt hành thiền khi bước qua mốc khung giờ (không ghi đè lựa chọn tay giữa khung)
     void watchLoad();
     void showCountdown(const HotStep& step);
     void closeCountdown();
@@ -105,6 +106,11 @@ private:
     OverloadTracker overload_;
     QElapsedTimer mono_;                // đồng hồ đơn điệu cho đếm lùi và quá tải
     QTimer* countTimer_ = nullptr;
+    QTimer* scheduleTimer_ = nullptr;   // kiểm khung giờ hành thiền mỗi 30 giây
+    bool scheduled_ = false;            // có tự bật theo khung giờ không
+    int scheduleStartMin_ = 22 * 60;    // khung giờ, tính theo phút trong ngày
+    int scheduleEndMin_ = 7 * 60;
+    int scheduleState_ = -1;            // trạng thái khung lần kiểm trước: -1 chưa biết, 0 ngoài, 1 trong
     QDialog* countDlg_ = nullptr;
     QLabel* countLbl_ = nullptr;
     bool hotFailed_ = false;            // hệ điều hành đã từ chối cho ngủ

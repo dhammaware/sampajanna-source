@@ -25,6 +25,13 @@ Decision decideHot(const MeditationConfig& c, double cpuC, int hotSeconds) {
     return d;
 }
 
+bool inMeditationWindow(const MeditationConfig& c, int minuteOfDay) {
+    const int s = c.scheduleStartMin, e = c.scheduleEndMin, m = minuteOfDay;
+    if (s == e) return false;
+    if (s < e) return m >= s && m < e;
+    return m >= s || m < e;   // qua nửa đêm
+}
+
 bool OverloadTracker::update(const MeditationConfig& c, double ramPct, double cpuPct, int64_t nowSec) {
     const bool over = ramPct >= c.loadPercent || cpuPct >= c.loadPercent;
     if (!over) { since_ = -1; fired_ = false; return false; }

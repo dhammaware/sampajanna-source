@@ -22,7 +22,14 @@ struct MeditationConfig {
     int warnSeconds = 60;                 // đếm lùi trước khi ngủ hay ngủ đông; có nút Huỷ
     double loadPercent = 90.0;            // RAM hoặc CPU quá tải
     int loadMinutes = 5;                  // quá tải liên tục bao lâu thì báo kèm mẹo
+    bool scheduled = false;               // tự bật chế độ theo khung giờ mỗi ngày (hành giả tự chọn)
+    int scheduleStartMin = 22 * 60;       // phút trong ngày (0..1439), bắt đầu khung
+    int scheduleEndMin = 7 * 60;          // phút trong ngày, kết thúc khung (có thể qua nửa đêm)
 };
+
+// Khung giờ hành thiền có đang mở lúc `minuteOfDay` không. Khung qua nửa đêm (22:00 đến 07:00) vẫn đúng;
+// bắt đầu bằng kết thúc thì khung rỗng.
+bool inMeditationWindow(const MeditationConfig& c, int minuteOfDay);
 
 struct Decision {
     bool beep = false;        // phát tiếng báo

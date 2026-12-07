@@ -33,6 +33,8 @@
 #include <QGridLayout>
 #include <QTableWidget>
 #include <QTimer>
+#include <QTime>
+#include <QTimeEdit>
 #include <QUrl>
 #include <QVBoxLayout>
 #include <algorithm>
@@ -165,6 +167,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), history_(History:
     skin_ = st.value("skin", 0).toInt() == 1 ? Skin::Temple : Skin::Default;
     notify_ = st.value("notify", true).toBool();
     meditating_ = st.value("meditating", false).toBool();
+    scheduled_ = st.value("medScheduled", false).toBool();
+    scheduleStartMin_ = st.value("medStart", 22 * 60).toInt();
+    scheduleEndMin_ = st.value("medEnd", 7 * 60).toInt();
     // Lựa chọn đã lưu mà máy này không làm được thì về "Chỉ hiện chữ".
     const HotAction preferred = power::canThrottle() ? HotAction::Throttle : HotAction::TextOnly;
     const int act = st.value("hotAction", int(preferred)).toInt();
@@ -175,6 +180,11 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), history_(History:
     mono_.start();
     countTimer_ = new QTimer(this);
     connect(countTimer_, &QTimer::timeout, this, &MainWindow::watchHot);
+    scheduleTimer_ = new QTimer(this);
+    scheduleTimer_->setInterval(30000);
+    connect(scheduleTimer_, &QTimer::timeout, this, &MainWindow::applySchedule);
+    scheduleTimer_->start();
+    applySchedule();
 
     setWindowTitle(QString::fromUtf8("Sampajañña"));
     setWindowIcon(appIcon());
@@ -528,6 +538,28 @@ QWidget* MainWindow::pageConfig() {
     connect(med, &QCheckBox::toggled, this, &MainWindow::setMeditating);
     b->addWidget(withInfo(med, "meditate"));
 
+    // Khung giờ hằng ngày: tự bật chế độ trong khung, hành giả tự chọn giờ.
+    auto* schedBox = new QCheckBox(T("cfg.med.sched")); schedBox->setChecked(scheduled_);
+    auto* fromEdit = new QTimeEdit(QTime(scheduleStartMin_ / 60, scheduleStartMin_ % 60));
+    auto* toEdit = new QTimeEdit(QTime(scheduleEndMin_ / 60, scheduleEndMin_ % 60));
+    fromEdit->setEnabled(scheduled_); toEdit->setEnabled(scheduled_);
+    auto* rSched = new QHBoxLayout; rSched->addWidget(withInfo(schedBox, "medsched")); rSched->addWidget(new QLabel(T("cfg.med.from"))); rSched->addWidget(fromEdit);
+    rSched->addWidget(new QLabel(T("cfg.med.to"))); rSched->addWidget(toEdit); rSched->addStretch();
+    b->addLayout(rSched);
+    connect(schedBox, &QCheckBox::toggled, this, [this, fromEdit, toEdit](bool on) {
+        scheduled_ = on; QSettings().setValue("medScheduled", on);
+        fromEdit->setEnabled(on); toEdit->setEnabled(on);
+        applySchedule();
+    });
+    connect(fromEdit, &QTimeEdit::timeChanged, this, [this](const QTime& t) {
+        scheduleStartMin_ = t.hour() * 60 + t.minute(); QSettings().setValue("medStart", scheduleStartMin_);
+        scheduleState_ = -1; applySchedule();
+    });
+    connect(toEdit, &QTimeEdit::timeChanged, this, [this](const QTime& t) {
+        scheduleEndMin_ = t.hour() * 60 + t.minute(); QSettings().setValue("medEnd", scheduleEndMin_);
+        scheduleState_ = -1; applySchedule();
+    });
+
     // Việc làm khi quá nóng lúc hành thiền; chỉ đưa lựa chọn máy này làm được.
     auto* hotBox = new QComboBox;
     hotBox->addItem(T("cfg.hot.text"), int(HotAction::TextOnly));
@@ -623,7 +655,22 @@ MeditationConfig MainWindow::meditationConfig() const {
     c.meditating = meditating_;
     c.hotAction = hotAction_;
     c.beepWhenHot = notify_;   // tắt thông báo thì cũng không bíp
+    c.scheduled = scheduled_;
+    c.scheduleStartMin = scheduleStartMin_;
+    c.scheduleEndMin = scheduleEndMin_;
     return c;
+}
+
+// Khung giờ hành thiền (hành giả tự chọn). Chỉ phản ứng khi khung đổi trạng thái, để người dùng vẫn bật/tắt tay được giữa khung.
+void MainWindow::applySchedule() {
+    if (!scheduled_) { scheduleState_ = -1; return; }
+    const QTime now = QTime::currentTime();
+    const MeditationConfig c = meditationConfig();
+    const bool inside = inMeditationWindow(c, now.hour() * 60 + now.minute());
+    const int state = inside ? 1 : 0;
+    if (state == scheduleState_) return;
+    scheduleState_ = state;
+    if (meditating_ != inside) setMeditating(inside);
 }
 
 void MainWindow::watchHot() {
