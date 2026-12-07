@@ -7,6 +7,7 @@
 #include "sampajanna/power.h"
 #include <windows.h>
 #include <powrprof.h>
+#include <shellapi.h>
 #include <cstdio>
 
 namespace sj::power {
@@ -85,6 +86,22 @@ bool writeCpuLimit(const CpuLimit& limit) {
 
 bool canSleep() { SYSTEM_POWER_CAPABILITIES c{}; return caps(c) && (c.SystemS1 || c.SystemS2 || c.SystemS3); }
 bool canHibernate() { SYSTEM_POWER_CAPABILITIES c{}; return caps(c) && c.SystemS4 && c.HiberFilePresent; }
+bool hibernateSupported() { SYSTEM_POWER_CAPABILITIES c{}; return caps(c) && c.SystemS4; }
+bool setHibernateEnabled(bool on) {
+    SHELLEXECUTEINFOW sei{};
+    sei.cbSize = sizeof sei;
+    sei.fMask = SEE_MASK_NOCLOSEPROCESS;
+    sei.lpVerb = L"runas";                       // hộp xác nhận quyền quản trị của Windows
+    sei.lpFile = L"powercfg.exe";
+    sei.lpParameters = on ? L"/hibernate on" : L"/hibernate off";
+    sei.nShow = SW_HIDE;
+    if (!ShellExecuteExW(&sei) || !sei.hProcess) return false;   // huỷ hộp quyền thì vào đây
+    WaitForSingleObject(sei.hProcess, 15000);
+    DWORD code = 1;
+    GetExitCodeProcess(sei.hProcess, &code);
+    CloseHandle(sei.hProcess);
+    return code == 0;
+}
 bool sleepNow() { return suspend(FALSE); }
 bool hibernateNow() { return suspend(TRUE); }
 

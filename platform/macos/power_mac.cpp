@@ -11,6 +11,8 @@ namespace sj::power {
 
 bool canSleep() { return true; }
 bool canHibernate() { return false; }
+bool hibernateSupported() { return false; }
+bool setHibernateEnabled(bool) { return false; }
 bool sleepNow() {
     const io_connect_t port = IOPMFindPowerManagement(MACH_PORT_NULL);
     if (!port) return false;

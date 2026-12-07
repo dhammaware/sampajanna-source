@@ -67,6 +67,7 @@ private:
     void onNotify(int kind, int severity, const QString& evidence, bool isSummary);
     void checkStale();
     MeditationConfig meditationConfig() const;
+    bool confirmHibernate(bool enable);
     void watchHot();                    // theo số đo mới nhất; khi đang đếm lùi thì gọi mỗi giây
     void applySchedule();               // bật/tắt hành thiền khi bước qua mốc khung giờ (không ghi đè lựa chọn tay giữa khung)
     void watchLoad();
@@ -115,6 +116,7 @@ private:
     QLabel* machineLbl_ = nullptr;
 
     HotAction hotAction_ = HotAction::TextOnly;
+    int hotThreshold_ = 90;               // ngưỡng nhiệt CPU để làm việc đã chọn: 80, 85, 90 hoặc 95 °C
     HotWatcher hot_;
     OverloadTracker overload_;
     QElapsedTimer mono_;                // đồng hồ đơn điệu cho đếm lùi và quá tải

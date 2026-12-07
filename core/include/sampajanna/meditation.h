@@ -18,7 +18,7 @@ struct MeditationConfig {
     HotAction hotAction = HotAction::Throttle;   // mặc định: giảm tải, không tắt gì
     bool beepWhenHot = true;              // phát tiếng báo khi quá nóng (ngoài lúc hành thiền)
     double beepAtC = 90.0;                // quá nóng thường: báo bằng tiếng
-    double actAtC = 95.0;                 // quá nóng khi hành thiền: bắt đầu đếm lùi rồi làm việc đã chọn
+    double actAtC = 90.0;                 // quá nóng khi hành thiền: bắt đầu đếm lùi rồi làm việc đã chọn
     int warnSeconds = 60;                 // đếm lùi trước khi ngủ hay ngủ đông; có nút Huỷ
     double loadPercent = 90.0;            // RAM hoặc CPU quá tải
     int loadMinutes = 5;                  // quá tải liên tục bao lâu thì báo kèm mẹo
@@ -67,7 +67,7 @@ struct HotStep {
 class HotWatcher {
 public:
     static constexpr double kRearmC = 5.0;
-    static constexpr double kReleaseC = 15.0;  // giảm tải: trả lại khi nguội dưới ngưỡng 15 độ (80 °C), tránh bật tắt liên tục
+    static constexpr double kReleaseC = 15.0;  // giảm tải: trả lại khi nguội dưới ngưỡng 15 độ (mặc định 75 °C), tránh bật tắt liên tục
     static constexpr int64_t kMaxGapSec = 5;   // đang đếm mà hở quá lâu (máy vừa ngủ): bỏ, đếm lại từ đầu
     // `hasTemp` = false khi không có số mới đáng tin: không làm gì dựa trên số cũ.
     HotStep update(const MeditationConfig& c, bool hasTemp, double cpuC, int64_t nowSec);

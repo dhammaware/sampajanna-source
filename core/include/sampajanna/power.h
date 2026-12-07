@@ -10,6 +10,11 @@ namespace sj::power {
 
 bool canSleep();
 bool canHibernate();
+// Ngủ đông của Windows: máy làm được nhưng có thể đang TẮT (chưa có tệp ngủ đông). Chỉ Windows; hệ khác false.
+bool hibernateSupported();
+// Bật hoặc tắt ngủ đông bằng lệnh của Windows với quyền quản trị (hiện hộp xác nhận UAC). false: người dùng
+// huỷ hộp quyền hoặc Windows không cho. Chỉ gọi khi người dùng đã bấm đồng ý trong ứng dụng.
+bool setHibernateEnabled(bool on);
 bool sleepNow();      // false: hệ điều hành từ chối
 bool hibernateNow();
 
