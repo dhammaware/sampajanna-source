@@ -109,7 +109,18 @@ jobs:
           windeployqt --release --no-translations --no-system-d3d-compiler --no-opengl-sw --no-compiler-runtime dist/app/Sampajanna.exe
           # Thư viện chạy của MSVC đặt cạnh ứng dụng (Windows 7 có thể chưa có gói vcredist).
           VC=$(ls -d "/c/Program Files/Microsoft Visual Studio/2022/Enterprise/VC/Redist/MSVC/"*/x64/Microsoft.VC143.CRT | tail -1)
-          cp "$VC"/msvcp140.dll "$VC"/vcruntime140.dll "$VC"/vcruntime140_1.dll dist/app/
+          # Chép cả bộ: Qt và ứng dụng còn cần msvcp140_1.dll, msvcp140_2.dll… ngoài ba tệp chính.
+          cp "$VC"/*.dll dist/app/
+          # Kiểm đủ: máy CI có sẵn thư viện nên mở thử không lộ thiếu; phải soi bảng nhập của từng tệp.
+          DUMPBIN=$(ls "/c/Program Files/Microsoft Visual Studio/2022/Enterprise/VC/Tools/MSVC/"*/bin/Hostx64/x64/dumpbin.exe | tail -1)
+          NEED=$( { find dist/app -name '*.exe' -o -name '*.dll'; echo build/Release/sj_sensor.exe; } |
+            while read -r f; do MSYS_NO_PATHCONV=1 "$DUMPBIN" /nologo /dependents "$(cygpath -w "$f")" || exit 1; done |
+            grep -oiE '(msvcp|vcruntime|concrt|vccorlib)140[a-z0-9_]*\.dll' | tr 'A-Z' 'a-z' | sort -u )
+          test -n "$NEED" || { echo "Không đọc được bảng nhập"; exit 1; }
+          for d in $NEED; do
+            test -f "dist/app/$d" || { echo "THIẾU $d trong bộ cài"; exit 1; }
+            echo "Có $d"
+          done
           build/Release/sj_probe.exe --to-khai "${{ steps.ver.outputs.v }}" 'C:\Program Files\DhammaWare\Sampajanna\Sampajanna.exe' > dist/sampajanna.json
           cat dist/sampajanna.json
       - name: Tải PawnIO (trình cài và mô-đun đã ký, bản cố định)
