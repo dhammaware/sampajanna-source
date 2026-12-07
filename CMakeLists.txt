@@ -18,7 +18,7 @@ endif()
 # Lõi: không phụ thuộc Qt, dùng chung cho ba hệ.
 add_library(sj_core STATIC
   core/src/health.cpp core/src/top.cpp core/src/calibration.cpp core/src/hub.cpp core/src/history.cpp core/src/fsutil.cpp core/src/snapshot.cpp core/src/result.cpp core/src/logger.cpp
-  core/src/clock.cpp core/src/kvfile.cpp core/src/config.cpp core/src/state.cpp core/src/paths.cpp core/src/migrate.cpp core/src/quiet.cpp core/src/pages.cpp core/src/engine.cpp core/src/alerts.cpp core/src/mailbox.cpp core/src/writer.cpp core/src/sampler.cpp core/src/minijson.cpp core/src/update.cpp core/src/launchagent.cpp core/src/meditation.cpp core/src/elevation.cpp core/src/proclist.cpp core/src/trace.cpp core/src/perf.cpp core/src/endtask.cpp)
+  core/src/clock.cpp core/src/kvfile.cpp core/src/config.cpp core/src/state.cpp core/src/paths.cpp core/src/migrate.cpp core/src/quiet.cpp core/src/pages.cpp core/src/engine.cpp core/src/alerts.cpp core/src/mailbox.cpp core/src/writer.cpp core/src/sampler.cpp core/src/minijson.cpp core/src/update.cpp core/src/launchagent.cpp core/src/meditation.cpp core/src/elevation.cpp core/src/proclist.cpp core/src/trace.cpp core/src/perf.cpp core/src/endtask.cpp core/src/brand.cpp)
 target_include_directories(sj_core PUBLIC core/include)
 if(WIN32)
   target_link_libraries(sj_core PUBLIC advapi32)
@@ -166,6 +166,16 @@ else()
   target_compile_options(sj_endtask_tests PRIVATE -Wall -Wextra)
 endif()
 add_test(NAME endtask COMMAND sj_endtask_tests)
+
+# Dấu hiệu một màu cho ứng dụng phổ biến (Sư yêu cầu 07/12/2026)
+add_executable(sj_brand_tests tests/test_brand.cpp)
+target_link_libraries(sj_brand_tests PRIVATE sj_core)
+if(MSVC)
+  target_compile_options(sj_brand_tests PRIVATE /W4 /utf-8)
+else()
+  target_compile_options(sj_brand_tests PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME brand COMMAND sj_brand_tests)
 
 # Thử Hub (S9)
 add_executable(sj_hub_tests tests/test_hub.cpp)
