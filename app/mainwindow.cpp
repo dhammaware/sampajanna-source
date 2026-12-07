@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright (C) 2026 Ujudhammo. See LICENSE.
 #include "mainwindow.h"
+#include "graphs.h"
+#include <functional>
 #include "i18n.h"
 #include "banner.h"
 #include "infobutton.h"
@@ -341,6 +343,25 @@ QWidget* MainWindow::pageSoon(const char* titleKey, const char* textKey) {
     return w;
 }
 
+// Nút chọn khoảng giờ cho đồ thị mới: 1 giờ, 24 giờ; 7 ngày chờ lưu số đo lâu hơn.
+static QWidget* rangeChips(int* hours, const std::function<void()>& onPick) {
+    auto* row = new QWidget;
+    auto* h = new QHBoxLayout(row); h->setContentsMargins(0, 0, 0, 0); h->setSpacing(4);
+    auto* grp = new QButtonGroup(row);
+    for (int hr : {1, 24}) {
+        auto* b = new QPushButton(T(hr == 1 ? "ov.h1" : "ov.h24"));
+        b->setProperty("chip", true); b->setCheckable(true); b->setChecked(*hours == hr);
+        grp->addButton(b);
+        TipRegistry::exempt(b, QStringLiteral("chọn khoảng giờ: (i) ở tiêu đề đã giải thích"));
+        QObject::connect(b, &QPushButton::clicked, row, [hours, hr, onPick] { *hours = hr; onPick(); });
+        h->addWidget(b);
+    }
+    auto* d7 = new QPushButton(T("ov.d7"));
+    d7->setProperty("chip", true); d7->setEnabled(false);
+    h->addWidget(withInfo(d7, "d7"));
+    return row;
+}
+
 QWidget* MainWindow::pageOverview() {
     auto* w = new QWidget; auto* v = new QVBoxLayout(w); v->setContentsMargins(22, 10, 22, 8); v->setSpacing(8);
 
@@ -446,6 +467,12 @@ QWidget* MainWindow::pageOverview() {
     tg->setColumnStretch(0, 1);
     low->addWidget(top, 2);
     v->addLayout(low, 1);
+
+    QVBoxLayout* pb;
+    auto* perfHead = new QWidget; auto* ph = new QHBoxLayout(perfHead); ph->setContentsMargins(0, 0, 0, 0);
+    ph->addWidget(new InfoButton("perf")); ph->addWidget(rangeChips(&perfHours_, [this] { updateGraphs(); }));
+    v->addWidget(box(T("perf.title"), &pb, perfHead));
+    perf_ = new sj::PerfChart; perf_->setEmptyText(T("perf.empty")); pb->addWidget(perf_);
     return scrollWrap(w);
 }
 
@@ -453,6 +480,13 @@ QWidget* MainWindow::pageBattery() {
     auto* w = new QWidget; auto* v = new QVBoxLayout(w); v->setContentsMargins(18, 16, 18, 16); v->setSpacing(14);
     battDetail_ = label(QString());
     v->addWidget(battDetail_);
+
+    QVBoxLayout* eb;
+    auto* ecgHead = new QWidget; auto* eh = new QHBoxLayout(ecgHead); eh->setContentsMargins(0, 0, 0, 0);
+    eh->addWidget(new InfoButton("bat.ecg")); eh->addWidget(rangeChips(&battHours_, [this] { updateGraphs(); }));
+    v->addWidget(box(T("bat.ecg.title"), &eb, ecgHead));
+    batt_ = new sj::BatteryChart; batt_->setEmptyText(T("bat.ecg.empty")); eb->addWidget(batt_);
+    eb->addWidget(label(T("bat.ecg.legend"), "sub"));
 
     QVBoxLayout* hb;
     v->addWidget(box(T("hist.title"), &hb));
@@ -822,6 +856,22 @@ void MainWindow::record() {
         if (spark_[i]) spark_[i]->push(vals[i]);
     }
     const qint64 now = QDateTime::currentSecsSinceEpoch();
+    if (perfData_.empty() || now - perfData_.back().t >= 30) {   // mỗi 30 giây một điểm cho đồ thị pin và hiệu suất
+        if (b.percent) {
+            battPct_.push_back({now, *b.percent});
+            battCharge_.push_back({now, (b.charging && *b.charging) ? 1.0 : 0.0});
+        }
+        sj::PerfSample s;
+        s.t = now;
+        s.cpuPct = ld.cpuPercent ? *ld.cpuPercent : -1.0;
+        s.ramPct = ram;
+        s.diskBytesPerSec = -1.0;   // chưa có số đo tốc độ ổ đĩa hệ thống
+        s.tempC = temp;
+        perfData_.push_back(s);
+        while (!battPct_.empty() && now - battPct_.front().t > 24 * 3600) battPct_.pop_front();
+        while (!battCharge_.empty() && now - battCharge_.front().t > 24 * 3600) battCharge_.pop_front();
+        while (!perfData_.empty() && now - perfData_.front().t > 24 * 3600) perfData_.pop_front();
+    }
     if (!trendData_.empty() && now - trendData_.back().t < 30) return;   // 30 giây một điểm là đủ
     trendData_.push_back({now, th.cpuC ? *th.cpuC : -1.0, ram});
     while (!trendData_.empty() && now - trendData_.front().t > 24 * 3600) trendData_.pop_front();
@@ -903,12 +953,20 @@ void MainWindow::refreshOverview() {
     }
 }
 
+void MainWindow::updateGraphs() {
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+    auto points = [](const std::deque<sj::TracePoint>& d) { return std::vector<sj::TracePoint>(d.begin(), d.end()); };
+    if (batt_) batt_->setData(points(battPct_), points(battCharge_), now - qint64(battHours_) * 3600, now);
+    if (perf_) perf_->setData(std::vector<sj::PerfSample>(perfData_.begin(), perfData_.end()), now - qint64(perfHours_) * 3600, now);
+}
+
 void MainWindow::refresh() {
     if (!stateTitle_) return;
     if (chart_) chart_->setData(history_.load(), g_pal);
     refreshCalibration();
     refreshReminders();
     refreshOverview();
+    updateGraphs();
     if (!haveSnap_) return;
     const auto& b = snap_.battery;
 
