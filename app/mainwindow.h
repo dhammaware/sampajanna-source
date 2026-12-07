@@ -9,6 +9,9 @@
 #include "sampajanna/calibration.h"
 #include "sampajanna/health.h"
 #include "sampajanna/history.h"
+#include "sampajanna/perf.h"
+#include "sampajanna/trace.h"
+#include <deque>
 #include "sampajanna/meditation.h"
 #include "sampajanna/endtask.h"
 #include "sampajanna/proclist.h"
@@ -35,6 +38,8 @@ class QHBoxLayout;
 namespace sj {
 
 class HistoryChart;
+class BatteryChart;
+class PerfChart;
 class HeaderBar;
 
 class MainWindow : public QMainWindow {
@@ -82,6 +87,7 @@ private:
     void goTo(int page);
     void record();                      // thêm số mới vào đường nhỏ và biểu đồ
     void refreshOverview();
+    void updateGraphs();                // đồ thị pin và hiệu suất (đọc số đo đã ghi)
     QWidget* pageOverview();
     QWidget* pageBattery();
     QWidget* pageApps();
@@ -149,6 +155,11 @@ private:
     QTableWidget* apps_ = nullptr;
     QLabel* battDetail_ = nullptr;
     HistoryChart* chart_ = nullptr;
+    BatteryChart* batt_ = nullptr;   // đường pin kiểu điện tim
+    PerfChart* perf_ = nullptr;      // hiệu suất
+    std::deque<TracePoint> battPct_, battCharge_;   // mỗi 30 giây một điểm, tối đa 24 giờ, chỉ trong bộ nhớ
+    std::deque<PerfSample> perfData_;
+    int battHours_ = 24, perfHours_ = 24;
     QLabel* calSteps_[4] = {};
     QLabel* calNote_ = nullptr;
     QPushButton* calStart_ = nullptr;
