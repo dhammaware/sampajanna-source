@@ -18,10 +18,10 @@ endif()
 # Lõi: không phụ thuộc Qt, dùng chung cho ba hệ.
 add_library(sj_core STATIC
   core/src/health.cpp core/src/top.cpp core/src/calibration.cpp core/src/hub.cpp core/src/history.cpp core/src/fsutil.cpp core/src/snapshot.cpp core/src/result.cpp core/src/logger.cpp
-  core/src/clock.cpp core/src/kvfile.cpp core/src/config.cpp core/src/state.cpp core/src/paths.cpp core/src/migrate.cpp core/src/quiet.cpp core/src/pages.cpp core/src/engine.cpp core/src/alerts.cpp core/src/mailbox.cpp core/src/writer.cpp core/src/sampler.cpp core/src/minijson.cpp core/src/update.cpp core/src/launchagent.cpp core/src/meditation.cpp core/src/elevation.cpp core/src/proclist.cpp core/src/trace.cpp core/src/perf.cpp core/src/endtask.cpp core/src/brand.cpp core/src/series.cpp core/src/exepath.cpp)
+  core/src/clock.cpp core/src/kvfile.cpp core/src/config.cpp core/src/state.cpp core/src/paths.cpp core/src/migrate.cpp core/src/quiet.cpp core/src/pages.cpp core/src/engine.cpp core/src/alerts.cpp core/src/mailbox.cpp core/src/writer.cpp core/src/sampler.cpp core/src/minijson.cpp core/src/update.cpp core/src/launchagent.cpp core/src/meditation.cpp core/src/elevation.cpp core/src/proclist.cpp core/src/trace.cpp core/src/perf.cpp core/src/endtask.cpp core/src/brand.cpp core/src/series.cpp core/src/exepath.cpp core/src/adapt.cpp)
 target_include_directories(sj_core PUBLIC core/include)
 if(WIN32)
-  target_link_libraries(sj_core PUBLIC advapi32)
+  target_link_libraries(sj_core PUBLIC advapi32 psapi)
 endif()
 find_package(Threads REQUIRED)
 target_link_libraries(sj_core PUBLIC Threads::Threads)
@@ -306,3 +306,13 @@ else()
   target_compile_options(sj_exepath_tests PRIVATE -Wall -Wextra)
 endif()
 add_test(NAME exepath COMMAND sj_exepath_tests)
+
+# Nhịp thích ứng theo pin và tự đo tài nguyên
+add_executable(sj_adapt_tests tests/test_adapt.cpp)
+target_link_libraries(sj_adapt_tests PRIVATE sj_core)
+if(MSVC)
+  target_compile_options(sj_adapt_tests PRIVATE /W4 /utf-8)
+else()
+  target_compile_options(sj_adapt_tests PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME adapt COMMAND sj_adapt_tests)

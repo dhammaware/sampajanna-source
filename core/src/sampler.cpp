@@ -2,10 +2,13 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright (C) 2026 Ujudhammo. See LICENSE.
 #include "sampajanna/sampler.h"
+#include "sampajanna/adapt.h"
 #include "sampajanna/fsutil.h"
 #include "sampajanna/hub.h"
 #include "sampajanna/history.h"
 #include <atomic>
+#include <cstdio>
+#include <cstdlib>
 #include <thread>
 
 namespace sj {
@@ -182,6 +185,10 @@ void Sampler::start(const Config& cfg0) {
             int ms = (visible ? st.openSec : st.bgSec) * 1000;
             if (visible && d.openMsOverride > 0) ms = d.openMsOverride;
             if (!visible && d.bgMsOverride > 0) ms = d.bgMsOverride;
+            // Thích ứng nguồn điện (đặc tả hiệu quả tài nguyên mục 4): chỉ kéo dài nhịp khi đang xả pin.
+            // Không áp khi đang thử với nhịp ép sẵn.
+            const bool forced = (visible && d.openMsOverride > 0) || (!visible && d.bgMsOverride > 0);
+            if (!forced && haveSnap) ms = adaptedIntervalMs(ms, visible, lastSnap.battery);
             return ms;
         };
         auto publishInterval = [&] { std::lock_guard<std::mutex> lk(sh->m); sh->intervalMs = interval(); };
@@ -209,6 +216,13 @@ void Sampler::start(const Config& cfg0) {
             { std::lock_guard<std::mutex> lk(sh->m); sh->latest = v; }
             if (onView) onView(v);
         };
+
+        // Tự đo (đặc tả mục 9): mỗi phút một lần, chỉ ghi nhật ký khi vượt ngân sách (tối đa 10 phút một dòng).
+        // Đặt SJ_SELFMON=1 để in mỗi phút ra stderr khi đo thử.
+        const bool selfPrint = std::getenv("SJ_SELFMON") != nullptr;
+        SelfUsage selfPrev; bool haveSelfPrev = readSelfUsage(selfPrev);
+        int64_t selfPrevAt = clock.steadyMs();
+        int64_t nextSelfAt = selfPrevAt + 60000, lastSelfWarn = -1000000000;
 
         bool quit = false;
         while (!quit && !sh->stopped.load()) {
@@ -262,6 +276,24 @@ void Sampler::start(const Config& cfg0) {
                     }
                 }
             }
+            if (now >= nextSelfAt) {
+                nextSelfAt = now + 60000;
+                SelfUsage cur;
+                if (readSelfUsage(cur)) {
+                    if (haveSelfPrev) {
+                        const double pct = selfCpuPercent(selfPrev, cur, double(now - selfPrevAt) / 1000.0);
+                        if (selfPrint) std::fprintf(stderr, "selfmon: cpu=%.2f%% rss=%.1fMB interval=%dms visible=%d\n", pct,
+                                                    double(cur.rssBytes) / 1048576.0, interval(), visible ? 1 : 0);
+                        if (selfOverBudget(pct, cur.rssBytes, visible) && d.log && now - lastSelfWarn >= 600000) {
+                            lastSelfWarn = now;
+                            LogLine l; l.t = clock.nowUnix(); l.level = LogLevel::Warn; l.code = ErrCode::Internal; l.area = "self";
+                            l.detail = "cpu=" + std::to_string(int(pct * 100)) + "e-2% rssMB=" + std::to_string(cur.rssBytes >> 20);
+                            d.log->log(l);
+                        }
+                    }
+                    selfPrev = cur; haveSelfPrev = true; selfPrevAt = now;
+                }
+            }
             if (now >= nextAt && reader) {
                 const int64_t t0 = now;
                 Snapshot snap;
@@ -293,6 +325,7 @@ void Sampler::start(const Config& cfg0) {
                         break;
                     }
                 }
+                publishInterval();   // nhịp có thể đổi theo nguồn điện; giao diện cần số mới để tính viewStale
                 nextAt = t1 + interval();
                 if (nextAt <= t1) nextAt = t1 + 1;
             }
