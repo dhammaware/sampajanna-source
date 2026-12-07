@@ -47,7 +47,8 @@ private:
 
 // Một bước theo dõi nóng: ứng dụng làm đúng theo kết quả này.
 struct HotStep {
-    enum class Kind { Idle, Counting, Act, Abort };   // Abort: đang đếm thì thôi, đóng khung cảnh báo
+    // Abort: đang đếm thì thôi, đóng khung cảnh báo. Throttle: hạ tốc độ CPU. Release: trả lại tốc độ.
+    enum class Kind { Idle, Counting, Act, Abort, Throttle, Release };
     Kind kind = Kind::Idle;
     bool beep = false;                         // một tiếng mỗi đợt nóng
     int secondsLeft = 0;                       // khi Counting
@@ -59,6 +60,7 @@ struct HotStep {
 class HotWatcher {
 public:
     static constexpr double kRearmC = 5.0;
+    static constexpr double kReleaseC = 15.0;  // giảm tải: trả lại khi nguội dưới ngưỡng 15 độ (80 °C), tránh bật tắt liên tục
     static constexpr int64_t kMaxGapSec = 5;   // đang đếm mà hở quá lâu (máy vừa ngủ): bỏ, đếm lại từ đầu
     // `hasTemp` = false khi không có số mới đáng tin: không làm gì dựa trên số cũ.
     HotStep update(const MeditationConfig& c, bool hasTemp, double cpuC, int64_t nowSec);
@@ -67,7 +69,7 @@ public:
 private:
     int64_t start_ = -1, last_ = 0;
     HotAction action_ = HotAction::TextOnly;
-    bool beeped_ = false, done_ = false;
+    bool beeped_ = false, done_ = false, throttled_ = false;
 };
 
 } // namespace sj

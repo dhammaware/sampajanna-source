@@ -5,6 +5,7 @@
 #include "i18n.h"
 #include "banner.h"
 #include "infobutton.h"
+#include "throttle.h"
 #include "sampajanna/hub.h"
 #include "sampajanna/pages.h"
 #include "sampajanna/power.h"
@@ -168,9 +169,12 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), history_(History:
     notify_ = st.value("notify", true).toBool();
     meditating_ = st.value("meditating", false).toBool();
     // Lựa chọn đã lưu mà máy này không làm được thì về "Chỉ hiện chữ".
-    const int act = st.value("hotAction", int(HotAction::TextOnly)).toInt();
+    const HotAction preferred = power::canThrottle() ? HotAction::Throttle : HotAction::TextOnly;
+    const int act = st.value("hotAction", int(preferred)).toInt();
+    if (act == int(HotAction::Throttle)) hotAction_ = preferred;
     if (act == int(HotAction::Sleep) && power::canSleep()) hotAction_ = HotAction::Sleep;
     if (act == int(HotAction::Hibernate) && power::canHibernate()) hotAction_ = HotAction::Hibernate;
+    throttleRestore();   // lần trước tắt ngang lúc đang giảm tải thì trả lại ngay
     mono_.start();
     countTimer_ = new QTimer(this);
     connect(countTimer_, &QTimer::timeout, this, &MainWindow::watchHot);
@@ -204,12 +208,13 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), history_(History:
         });
         tray_->show();
     }
+    connect(qApp, &QApplication::aboutToQuit, this, [] { throttleRestore(); });
     connect(qApp, &QApplication::aboutToQuit, this, [this] { service_->markCleanExit(); service_->stop(); });
 }
 
 MainWindow::~MainWindow() = default;
 
-void MainWindow::markCleanExit() { if (service_) service_->markCleanExit(); }
+void MainWindow::markCleanExit() { throttleRestore(); if (service_) service_->markCleanExit(); }
 
 // ---------- Giao diện ----------
 void MainWindow::applyTheme() {
@@ -385,6 +390,7 @@ QWidget* MainWindow::pageConfig() {
     // Việc làm khi quá nóng lúc hành thiền; chỉ đưa lựa chọn máy này làm được.
     auto* hotBox = new QComboBox;
     hotBox->addItem(T("cfg.hot.text"), int(HotAction::TextOnly));
+    if (power::canThrottle()) hotBox->addItem(T("cfg.hot.throttle"), int(HotAction::Throttle));
     if (power::canSleep()) hotBox->addItem(T("cfg.hot.sleep"), int(HotAction::Sleep));
     if (power::canHibernate()) hotBox->addItem(T("cfg.hot.hibernate"), int(HotAction::Hibernate));
     hotBox->setCurrentIndex(hotBox->findData(int(hotAction_)));
@@ -393,6 +399,7 @@ QWidget* MainWindow::pageConfig() {
     connect(hotBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this, hotBox](int) {
         hotAction_ = HotAction(hotBox->currentData().toInt());
         QSettings().setValue("hotAction", int(hotAction_));
+        watchHot();   // bỏ Giảm tải thì trả tốc độ ngay
     });
 
     auto* clr = new QPushButton(T("cfg.clear"));
@@ -490,6 +497,8 @@ void MainWindow::watchHot() {
         break;
     }
     case HotStep::Kind::Abort: closeCountdown(); break;
+    case HotStep::Kind::Throttle: if (!throttleStart()) throttleFailed_ = true; break;
+    case HotStep::Kind::Release: throttleRestore(); break;
     case HotStep::Kind::Idle: break;
     }
 }
@@ -555,12 +564,13 @@ void MainWindow::setMeditating(bool on) {
     watchHot();   // tắt chế độ giữa lúc đếm lùi thì thôi đếm ngay
     if (on) return;
     // Hết chế độ: báo lại điều đã bỏ lỡ.
-    if (hotFailed_) showNotice(T("notif.hot"), T("hot.failed"));
+    if (hotFailed_ || throttleFailed_) showNotice(T("notif.hot"), T(hotFailed_ ? "hot.failed" : "hot.throttle.failed"));
     else if (notify_ && !pendingLoad_.isEmpty()) showNotice(T("notif.check"), pendingLoad_);
     else if (notify_ && missed_ > 0) showNotice(T("notif.check"), T("notif.missed").arg(missed_));
     pendingLoad_.clear();
     missed_ = 0;
     hotFailed_ = false;
+    throttleFailed_ = false;
 }
 
 void MainWindow::showNotice(const QString& title, const QString& body) {

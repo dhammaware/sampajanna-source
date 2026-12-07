@@ -20,4 +20,9 @@ bool sleepNow() {
 }
 bool hibernateNow() { return false; }
 
+// Chưa có cách hạ tốc độ CPU bằng quyền người dùng thường.
+bool canThrottle() { return false; }
+bool readCpuLimit(CpuLimit&) { return false; }
+bool writeCpuLimit(const CpuLimit&) { return false; }
+
 } // namespace sj::power
