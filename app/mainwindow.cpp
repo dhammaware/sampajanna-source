@@ -19,6 +19,8 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QMessageBox>
+#include <QCoreApplication>
 #include <QMenu>
 #include <QPainter>
 #include <QPainterPath>
@@ -487,6 +489,8 @@ QWidget* MainWindow::pageApps() {
     apps_ = new QTableWidget; body->addWidget(apps_);
     apps_->horizontalHeader()->setSectionsClickable(true);
     connect(apps_->horizontalHeader(), &QHeaderView::sectionClicked, this, &MainWindow::onProcHeaderClicked);
+    apps_->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(apps_, &QWidget::customContextMenuRequested, this, &MainWindow::onProcContextMenu);
     return w;
 }
 
@@ -938,11 +942,34 @@ void MainWindow::onProcHeaderClicked(int column) {
     if (apps_) fillTable(apps_, 30, true);
 }
 
+// Chuột phải trên dòng tiến trình: kết thúc ứng dụng, chỉ sau khi người dùng xác nhận.
+void MainWindow::onProcContextMenu(const QPoint& pos) {
+    if (!apps_) return;
+    const int row = apps_->rowAt(pos.y());
+    if (row < 0 || row >= int(procShown_.size())) return;
+    const sj::AppLoad app = procShown_[size_t(row)];
+    QMenu menu(this);
+    QAction* endAct = menu.addAction(T("end.menu"));
+    if (menu.exec(apps_->viewport()->mapToGlobal(pos)) != endAct) return;
+
+    const auto pids = sj::killablePids(app, static_cast<uint32_t>(QCoreApplication::applicationPid()));
+    if (pids.empty()) { QMessageBox::information(this, T("end.title"), T("end.none")); return; }
+    const QString name = QString::fromStdString(app.app);
+    const auto answer = QMessageBox::question(this, T("end.title"),
+        T("end.body").arg(name).arg(int(pids.size())),
+        QMessageBox::Yes | QMessageBox::No, QMessageBox::No);   // mặc định là Không
+    if (answer != QMessageBox::Yes) return;
+
+    const sj::EndResult r = sj::endProcesses(pids);
+    QMessageBox::information(this, T("end.title"), T("end.done").arg(r.ended).arg(r.failed));
+}
+
 void MainWindow::fillTable(QTableWidget* t, size_t n, bool full) {
     if (!t) return;
     static const std::vector<AppLoad> none;
     std::vector<AppLoad> rows = view_ ? (n <= 5 ? view_->top5 : view_->top30) : none;
     if (full) sj::sortAppLoads(rows, procSort_);   // bảng tiến trình: theo các tiêu chí đã chọn
+    if (full) procShown_ = rows;
     const QStringList heads = full ? QStringList{T("col.app"), "CPU", "GPU", "RAM", T("col.io"), T("col.weight")}
                                    : QStringList{T("col.app"), "CPU", "RAM", T("col.weight")};
     t->setColumnCount(heads.size()); t->setHorizontalHeaderLabels(heads);
