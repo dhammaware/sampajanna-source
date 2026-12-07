@@ -11,8 +11,10 @@
 #include "sampajanna/hub.h"
 #include "sampajanna/pages.h"
 #include "sampajanna/power.h"
-#include "sampajanna/brand.h"
-#include "brandicons.h"
+#include "sampajanna/exepath.h"
+#include <QFileIconProvider>
+#include <QFileInfo>
+#include <QHash>
 #include <QApplication>
 #include <QCheckBox>
 #include <QCloseEvent>
@@ -1024,26 +1026,21 @@ void MainWindow::onProcContextMenu(const QPoint& pos) {
     QMessageBox::information(this, T("end.title"), T("end.done").arg(r.ended).arg(r.failed));
 }
 
-// Dấu hiệu một màu: ô bo góc với chữ cái, vẽ sắc nét ở 2x. Không phải logo thương hiệu.
-static QIcon brandIcon(char letter, const QColor& color) {
-    const int side = 20;
-    QPixmap pm(side * 2, side * 2);
-    pm.setDevicePixelRatio(2.0);
-    pm.fill(Qt::transparent);
-    QPainter p(&pm);
-    p.setRenderHint(QPainter::Antialiasing, true);
-    p.setRenderHint(QPainter::TextAntialiasing, true);
-    QPen pen(color, 1.2);
-    p.setPen(pen);
-    p.setBrush(Qt::NoBrush);
-    p.drawRoundedRect(QRectF(0.6, 0.6, side - 1.2, side - 1.2), 5, 5);
-    QFont f = p.font();
-    f.setBold(true);
-    f.setPixelSize(12);
-    p.setFont(f);
-    p.setPen(color);
-    p.drawText(QRectF(0, 0, side, side), Qt::AlignCenter, QString(QChar(letter)));
-    return QIcon(pm);
+// Biểu tượng thật của ứng dụng, như Activity Monitor: lấy từ file chạy (hoặc thư mục .app trên macOS).
+// Không có thì để trống, không vẽ thay.
+static QIcon realAppIcon(const sj::AppLoad& a) {
+    static QHash<QString, QIcon> cache;
+    static QFileIconProvider provider;
+    for (size_t k = 0; k < a.pids.size() && k < 3; ++k) {
+        const std::string exe = sj::executablePath(a.pids[k]);
+        if (exe.empty()) continue;
+        const QString path = QString::fromStdString(sj::appBundleOf(exe));
+        auto hit = cache.constFind(path);
+        if (hit != cache.constEnd()) return hit.value();
+        const QIcon icon = provider.icon(QFileInfo(path));
+        if (!icon.isNull()) { cache.insert(path, icon); return icon; }
+    }
+    return QIcon();
 }
 
 void MainWindow::fillTable(QTableWidget* t, size_t n, bool full) {
@@ -1068,13 +1065,7 @@ void MainWindow::fillTable(QTableWidget* t, size_t n, bool full) {
         if (a.procCount > 1) name += QString(" (%1 %2)").arg(a.procCount).arg(T("procs"));
         if (a.heatsMachine) name += QString::fromUtf8(" · ") + T("heats");
         auto* it = new QTableWidgetItem(name);
-        const sj::BrandMark mark = sj::brandOf(a.app);
-        if (mark.letter) {
-            // Biểu tượng tự vẽ nếu có; chưa có thì giữ ô chữ cái tạm.
-            const QString brand = QString::fromStdString(mark.brand);
-            it->setIcon(hasBrandSymbol(brand) ? brandSymbolIcon(brand, g_pal.tx) : brandIcon(mark.letter, g_pal.tx));
-            it->setToolTip(brand);
-        }
+        it->setIcon(realAppIcon(a));
         if (a.heatsMachine) it->setForeground(g_pal.bad);
         t->setItem(i, 0, it);
         int c = 1;
