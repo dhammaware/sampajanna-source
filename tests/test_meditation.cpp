@@ -21,7 +21,7 @@ int main() {
     win.scheduleStartMin = win.scheduleEndMin = 5 * 60;
     CHECK(!inMeditationWindow(win, 5 * 60));
 
-    MeditationConfig c;
+    MeditationConfig c; c.actAtC = 95.0;   // các phép thử dưới đây viết cho ngưỡng 95; ngưỡng khác thử ở cuối
     // Ngoài lúc hành thiền: 89 độ không báo tiếng, 90 độ báo tiếng; có thông báo nổi.
     Decision d = decideHot(c, 89.9, 0); CHECK(!d.beep && d.popup && !d.silent && d.countdown < 0);
     d = decideHot(c, 90.0, 0); CHECK(d.beep && d.popup);
@@ -62,7 +62,7 @@ int main() {
 
     // HotWatcher: bíp một lần mỗi đợt.
     using K = HotStep::Kind;
-    MeditationConfig h; HotWatcher w;
+    MeditationConfig h; h.actAtC = 95.0; HotWatcher w;
     CHECK(w.update(h, true, 91, 0).beep);
     CHECK(!w.update(h, true, 92, 30).beep);
     CHECK(!w.update(h, true, 88, 60).beep);
@@ -121,6 +121,20 @@ int main() {
     CHECK(power::restored(o, power::throttled(o)).ac == 100 && power::restored(o, power::throttled(o)).dc == 50);
     power::CpuLimit user = power::throttled(o); user.ac = 85;
     CHECK(power::restored(o, user).ac == 85);
+
+    // Ngưỡng nhiệt người dùng chọn (80, 85, 90, 95): mặc định 90; đổi ngưỡng thì mốc làm việc và mốc trả đổi theo.
+    CHECK(MeditationConfig().actAtC == 90.0);
+    {
+        MeditationConfig g; g.meditating = true; g.hotAction = HotAction::Throttle; g.actAtC = 80;
+        HotWatcher gw;
+        CHECK(gw.update(g, true, 79, 0).kind == K::Idle);
+        CHECK(gw.update(g, true, 80, 1).kind == K::Throttle);
+        CHECK(gw.update(g, true, 66, 2).kind == K::Idle);      // chưa dưới 80 - 15 = 65
+        CHECK(gw.update(g, true, 64, 3).kind == K::Release);
+        g.actAtC = 90; HotWatcher gw2;
+        CHECK(gw2.update(g, true, 89, 0).kind == K::Idle);
+        CHECK(gw2.update(g, true, 90, 1).kind == K::Throttle);
+    }
 
     std::printf("%d/%d dat\n", total - fails, total);
     return fails ? 1 : 0;

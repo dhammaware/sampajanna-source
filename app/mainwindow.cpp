@@ -26,6 +26,7 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QMessageBox>
+#include <QDialog>
 #include <QCoreApplication>
 #include <QMenu>
 #include <QPainter>
@@ -107,6 +108,13 @@ QLabel* label(const QString& text, const char* prop = nullptr) {
     return l;
 }
 
+// Nhãn đậm cho tiêu đề nhỏ trong thẻ.
+QLabel* boldLabel(const QString& text) {
+    auto* l = label(text);
+    QFont f = l->font(); f.setBold(true); l->setFont(f);
+    return l;
+}
+
 QFrame* box(const QString& title, QVBoxLayout** body, QWidget* headRight = nullptr) {
     auto* f = new QFrame; f->setObjectName("box");
     auto* v = new QVBoxLayout(f); v->setContentsMargins(0, 0, 0, 0); v->setSpacing(0);
@@ -184,6 +192,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), history_(History:
     if (act == int(HotAction::Throttle)) hotAction_ = preferred;
     if (act == int(HotAction::Sleep) && power::canSleep()) hotAction_ = HotAction::Sleep;
     if (act == int(HotAction::Hibernate) && power::canHibernate()) hotAction_ = HotAction::Hibernate;
+    {
+        const int thr = st.value("hotThreshold", 90).toInt();
+        hotThreshold_ = (thr == 80 || thr == 85 || thr == 90 || thr == 95) ? thr : 90;   // giá trị lạ về mặc định
+    }
     throttleRestore();   // lần trước tắt ngang lúc đang giảm tải thì trả lại ngay
     mono_.start();
     countTimer_ = new QTimer(this);
@@ -614,6 +626,40 @@ QWidget* MainWindow::pageConfig() {
     hotBox->setCurrentIndex(hotBox->findData(int(hotAction_)));
     auto* rHot = new QHBoxLayout; rHot->addWidget(new QLabel(T("cfg.hot"))); rHot->addStretch(); rHot->addWidget(withInfo(hotBox, "hotaction"));
     b->addLayout(rHot);
+    // Ngưỡng nhiệt: hộp nhỏ, bấm tam giác thấy các mức (Sư duyệt mẫu 08/12/2026).
+    auto* thrBox = new QComboBox;
+    for (int c : {80, 85, 90, 95}) thrBox->addItem(QString::number(c) + QString::fromUtf8(" °C"), c);
+    thrBox->setCurrentIndex(thrBox->findData(hotThreshold_));
+    auto* rThr = new QHBoxLayout; rThr->addWidget(new QLabel(T("cfg.hotthr"))); rThr->addStretch(); rThr->addWidget(withInfo(thrBox, "hotthr"));
+    b->addLayout(rThr);
+    connect(thrBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this, thrBox](int) {
+        hotThreshold_ = thrBox->currentData().toInt();
+        QSettings().setValue("hotThreshold", hotThreshold_);
+        watchHot();   // đổi ngưỡng giữa lúc đang giảm tải thì xét lại ngay
+    });
+    // Ngủ đông của Windows: bấm nút là chạy lệnh (hỏi quyền quản trị), không bắt người dùng gõ lệnh.
+    if (power::hibernateSupported()) {
+        const bool hibOn = power::canHibernate();
+        auto* hibLine = new QFrame; hibLine->setFrameShape(QFrame::HLine); b->addWidget(hibLine);
+        auto* col = new QVBoxLayout; col->setSpacing(0);
+        col->addWidget(boldLabel(T("cfg.hib")));
+        col->addWidget(label(T(hibOn ? "cfg.hib.on" : "cfg.hib.off"), "sub"));
+        auto* hibBtn = new QPushButton(T(hibOn ? "cfg.hib.disable" : "cfg.hib.enable"));
+        auto* rHib = new QHBoxLayout; rHib->addLayout(col, 1); rHib->addWidget(withInfo(hibBtn, "hib"));
+        b->addLayout(rHib);
+        connect(hibBtn, &QPushButton::clicked, this, [this, hibOn] {
+            if (!confirmHibernate(!hibOn)) return;
+            if (!power::setHibernateEnabled(!hibOn)) {
+                QMessageBox::information(this, T("cfg.hib"), T("cfg.hib.failed"));
+                return;
+            }
+            if (hibOn && hotAction_ == HotAction::Hibernate) {   // vừa tắt ngủ đông: bỏ lựa chọn đã mất
+                hotAction_ = HotAction::TextOnly;
+                QSettings().setValue("hotAction", int(hotAction_));
+            }
+            QTimer::singleShot(0, this, &MainWindow::buildUi);   // dựng lại để danh sách hiện đúng
+        });
+    }
     connect(hotBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this, hotBox](int) {
         hotAction_ = HotAction(hotBox->currentData().toInt());
         QSettings().setValue("hotAction", int(hotAction_));
@@ -694,11 +740,43 @@ void MainWindow::onView() {
     if (isVisible()) refresh();
 }
 
+// Hộp xác nhận bật hoặc tắt ngủ đông (mẫu Sư duyệt 08/12/2026). true khi người dùng bấm đồng ý.
+bool MainWindow::confirmHibernate(bool enable) {
+    QDialog dlg(this);
+    dlg.setWindowTitle(T("cfg.hib"));
+    auto* v = new QVBoxLayout(&dlg);
+    auto* head = new QHBoxLayout;
+    head->addWidget(boldLabel(T(enable ? "hib.dlg.on.title" : "hib.dlg.off.title")));
+    head->addWidget(new InfoButton("hibdlg"));
+    head->addStretch();
+    v->addLayout(head);
+    auto* body = label(T(enable ? "hib.dlg.on.body" : "hib.dlg.off.body"));
+    body->setWordWrap(true);
+    v->addWidget(body);
+    auto* note = label(T("hib.dlg.note"), "sub");
+    note->setWordWrap(true);
+    v->addWidget(note);
+    auto* row = new QHBoxLayout; row->addStretch();
+    auto* no = new QPushButton(T(enable ? "hib.no.on" : "hib.no.off"));
+    auto* yes = new QPushButton(T(enable ? "hib.yes.on" : "hib.yes.off"));
+    yes->setDefault(true);
+    TipRegistry::exempt(no, QStringLiteral("nút Không của hộp xác nhận"));
+    TipRegistry::exempt(yes, QStringLiteral("nút Đồng ý của hộp xác nhận"));
+    row->addWidget(no); row->addWidget(yes);
+    v->addLayout(row);
+    connect(no, &QPushButton::clicked, &dlg, &QDialog::reject);
+    connect(yes, &QPushButton::clicked, &dlg, &QDialog::accept);
+    dlg.setMinimumWidth(420);
+    return dlg.exec() == QDialog::Accepted;
+}
+
 // ---------- Quá nóng, quá tải (mẫu Sư duyệt 06/12/2026) ----------
 MeditationConfig MainWindow::meditationConfig() const {
     MeditationConfig c;
     c.meditating = meditating_;
     c.hotAction = hotAction_;
+    c.actAtC = hotThreshold_;
+    c.beepAtC = hotThreshold_ < 90 ? hotThreshold_ : 90;   // tiếng báo không bao giờ chậm hơn việc làm
     c.beepWhenHot = notify_;   // tắt thông báo thì cũng không bíp
     c.scheduled = scheduled_;
     c.scheduleStartMin = scheduleStartMin_;

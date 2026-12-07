@@ -9,6 +9,8 @@ namespace sj::power {
 
 bool canSleep() { return false; }
 bool canHibernate() { return false; }
+bool hibernateSupported() { return false; }
+bool setHibernateEnabled(bool) { return false; }
 bool sleepNow() { return false; }
 bool hibernateNow() { return false; }
 
