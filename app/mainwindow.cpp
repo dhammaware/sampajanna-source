@@ -256,6 +256,7 @@ void MainWindow::updateBar() {
 
 void MainWindow::buildUi() {
     const int cur = stack_ ? stack_->currentIndex() : 0;
+    iconKey_.clear(); stateKey_.clear(); remKey_.clear(); histAt_ = 0;   // giao diện dựng mới: vẽ lại ở lần đọc kế
     auto* root = new QWidget;
     auto* v = new QVBoxLayout(root); v->setContentsMargins(0, 0, 0, 0); v->setSpacing(0);
 
@@ -621,7 +622,7 @@ QWidget* MainWindow::pageConfig() {
 
     auto* clr = new QPushButton(T("cfg.clear"));
     auto* done = label(QString(), "sub");
-    connect(clr, &QPushButton::clicked, this, [this, done] { history_.clear(); done->setText(T("cfg.cleared")); refresh(); });
+    connect(clr, &QPushButton::clicked, this, [this, done] { history_.clear(); done->setText(T("cfg.cleared")); histAt_ = 0; refresh(); });
     auto* r3 = new QHBoxLayout; r3->addWidget(withInfo(clr, "clear")); r3->addWidget(done, 1); b->addLayout(r3);
 
     QVBoxLayout* m;
@@ -884,12 +885,18 @@ void MainWindow::refreshOverview() {
     const auto& b = snap_.battery; const auto& th = snap_.thermal; const auto& ld = snap_.load;
     const char* tileIcons[4] = {"tile-battery", "tile-temp", "tile-ram", "tile-disk"};
     const char* khandha[5] = {"k-rupa", "k-vedana", "k-sanna", "k-sankhara", "k-vinnana"};
-    for (int i = 0; i < 4; ++i) { tileIcon_[i]->setPixmap(tinted(tileIcons[i], g_pal.gold, 21)); spark_[i]->setColor(g_pal.ok); }
-    for (int i = 0; i < 5; ++i) {
-        khandhaIcon_[i]->setStyleSheet(QString("background:%1; border-radius:22px;").arg(g_pal.ac.name()));
-        khandhaIcon_[i]->setPixmap(tinted(khandha[i], g_pal.onAc, 22));
+    // Biểu tượng và màu chỉ dựng lại khi màu giao diện đổi: dựng lại mỗi lần đọc làm tốn CPU
+    // (chỉ tiêu "vô hình", Sư đặt 07/12/2026: bản Chuẩn dưới 0,3% CPU khi nhàn rỗi).
+    const QString iconKey = g_pal.gold.name() + g_pal.ok.name() + g_pal.ac.name() + g_pal.onAc.name() + g_pal.wn.name() + g_pal.bd.name();
+    if (iconKey != iconKey_) {
+        iconKey_ = iconKey;
+        for (int i = 0; i < 4; ++i) { tileIcon_[i]->setPixmap(tinted(tileIcons[i], g_pal.gold, 21)); spark_[i]->setColor(g_pal.ok); }
+        for (int i = 0; i < 5; ++i) {
+            khandhaIcon_[i]->setStyleSheet(QString("background:%1; border-radius:22px;").arg(g_pal.ac.name()));
+            khandhaIcon_[i]->setPixmap(tinted(khandha[i], g_pal.onAc, 22));
+        }
+        trend_->setColors(g_pal.wn, g_pal.ok, g_pal.bd);
     }
-    trend_->setColors(g_pal.wn, g_pal.ok, g_pal.bd);
     trend_->setData(&trendData_, QDateTime::currentSecsSinceEpoch());
 
     // Tình trạng chung. Số đo cũ: không bao giờ nói "ổn" từ số cũ (đặc tả 03 mục 3.4).
@@ -902,10 +909,14 @@ void MainWindow::refreshOverview() {
     }
     stateTitle_->setText(title);
     sentence_->setText(text);
-    stateIcon_->setStyleSheet(QString("background:%1; border-radius:17px; color:%2; font-weight:700; font-size:18px;")
-                                  .arg(levelColor(level).name(), g_pal.bg.name()));
-    if (level == Level::Tot) stateIcon_->setPixmap(tinted("check", g_pal.bg, 20)); else stateIcon_->setText("!");
-    footDot_->setStyleSheet(QString("background:%1; border-radius:5px;").arg(levelColor(level).name()));
+    const QString stateKey = levelColor(level).name() + g_pal.bg.name() + (level == Level::Tot ? "1" : "0");
+    if (stateKey != stateKey_) {
+        stateKey_ = stateKey;
+        stateIcon_->setStyleSheet(QString("background:%1; border-radius:17px; color:%2; font-weight:700; font-size:18px;")
+                                      .arg(levelColor(level).name(), g_pal.bg.name()));
+        if (level == Level::Tot) stateIcon_->setPixmap(tinted("check", g_pal.bg, 20)); else { stateIcon_->setPixmap(QPixmap()); stateIcon_->setText("!"); }
+        footDot_->setStyleSheet(QString("background:%1; border-radius:5px;").arg(levelColor(level).name()));
+    }
     footText_->setText(title);
     if (!haveSnap_) return;
 
@@ -964,7 +975,9 @@ void MainWindow::updateGraphs() {
 
 void MainWindow::refresh() {
     if (!stateTitle_) return;
-    if (chart_) chart_->setData(history_.load(), g_pal);
+    // Lịch sử sức chứa chỉ thêm một điểm mỗi ngày: đọc tệp lại tối đa mỗi phút, không phải mỗi lần đọc số (chỉ tiêu ổ đĩa gần 0).
+    const qint64 nowS = QDateTime::currentSecsSinceEpoch();
+    if (chart_ && nowS - histAt_ >= 60) { histAt_ = nowS; chart_->setData(history_.load(), g_pal); }
     refreshCalibration();
     refreshReminders();
     refreshOverview();
@@ -1106,7 +1119,6 @@ void MainWindow::refreshCalibration() {
 
 void MainWindow::refreshReminders() {
     if (!remList_) return;
-    while (auto* it = remList_->takeAt(0)) { delete it->widget(); delete it; }
     QStringList items;
     // Nhắc việc suy ra từ cảnh báo đang mở của Engine, không tự quyết ở giao diện.
     if (view_) for (const auto& a : view_->active) {
@@ -1119,6 +1131,10 @@ void MainWindow::refreshReminders() {
         else if (a.kind == AlertKind::BatteryWorn) items << T("rem.wear");
     }
     if (items.isEmpty()) items << T("rem.none");
+    const QString key = items.join('\n');
+    if (key == remKey_ && remList_->count() > 0) return;   // không đổi thì không dựng lại (tiết kiệm CPU)
+    remKey_ = key;
+    while (auto* it = remList_->takeAt(0)) { delete it->widget(); delete it; }
     for (const auto& s : items) remList_->addWidget(label(QString::fromUtf8("• ") + s));
 }
 

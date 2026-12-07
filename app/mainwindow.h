@@ -160,6 +160,9 @@ private:
     std::deque<TracePoint> battPct_, battCharge_;   // mỗi 30 giây một điểm, tối đa 24 giờ, chỉ trong bộ nhớ
     std::deque<PerfSample> perfData_;
     int battHours_ = 24, perfHours_ = 24;
+    QString remKey_;                   // nhắc việc đang hiện; không đổi thì không dựng lại
+    qint64 histAt_ = 0;                // lần cuối đọc tệp lịch sử pin (giây)
+    QString iconKey_, stateKey_;       // dấu vết màu đã vẽ biểu tượng; đổi thì mới dựng lại (tiết kiệm CPU)
     QLabel* calSteps_[4] = {};
     QLabel* calNote_ = nullptr;
     QPushButton* calStart_ = nullptr;
