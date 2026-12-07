@@ -10,12 +10,14 @@
 #include "sampajanna/health.h"
 #include "sampajanna/history.h"
 #include "sampajanna/meditation.h"
+#include "sampajanna/proclist.h"
 #include "sampajanna/reader.h"
 #include "sampajanna/top.h"
 #include "service.h"
 #include "theme.h"
 #include "widgets.h"
 #include <QElapsedTimer>
+#include <vector>
 #include <QMainWindow>
 #include <memory>
 
@@ -70,6 +72,8 @@ private:
     void refreshCalibration();
     void refreshReminders();
     void fillTable(QTableWidget* t, size_t n, bool full);
+    void onProcHeaderClicked(int column);   // bấm tiêu đề cột: thêm tiêu chí xếp (tối đa 3)
+    std::vector<sj::SortSpec> procSort_ = {{sj::SortKey::Score, false}};
     QWidget* sideBar();
     QWidget* pageSoon(const char* titleKey, const char* textKey);
     void goTo(int page);
