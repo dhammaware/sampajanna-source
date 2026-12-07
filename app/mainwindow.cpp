@@ -7,12 +7,14 @@
 #include "infobutton.h"
 #include "sampajanna/hub.h"
 #include "sampajanna/pages.h"
+#include "sampajanna/power.h"
 #include <QApplication>
 #include <QCheckBox>
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QDateTime>
 #include <QDesktopServices>
+#include <QDialog>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -165,6 +167,13 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), history_(History:
     skin_ = st.value("skin", 0).toInt() == 1 ? Skin::Temple : Skin::Default;
     notify_ = st.value("notify", true).toBool();
     meditating_ = st.value("meditating", false).toBool();
+    // Lựa chọn đã lưu mà máy này không làm được thì về "Chỉ hiện chữ".
+    const int act = st.value("hotAction", int(HotAction::TextOnly)).toInt();
+    if (act == int(HotAction::Sleep) && power::canSleep()) hotAction_ = HotAction::Sleep;
+    if (act == int(HotAction::Hibernate) && power::canHibernate()) hotAction_ = HotAction::Hibernate;
+    mono_.start();
+    countTimer_ = new QTimer(this);
+    connect(countTimer_, &QTimer::timeout, this, &MainWindow::watchHot);
 
     setWindowTitle(QString::fromUtf8("Sampajañña"));
     setWindowIcon(appIcon());
@@ -370,8 +379,21 @@ QWidget* MainWindow::pageConfig() {
 
     // Chế độ hành thiền (Sư duyệt mẫu 06/12/2026): tắt mọi tiếng báo và thông báo nổi; cảnh báo vẫn ghi ở trang Nhắc việc.
     auto* med = new QCheckBox(T("cfg.meditate")); med->setChecked(meditating_);
-    connect(med, &QCheckBox::toggled, this, [this](bool on) { meditating_ = on; QSettings().setValue("meditating", on); });
+    connect(med, &QCheckBox::toggled, this, &MainWindow::setMeditating);
     b->addWidget(withInfo(med, "meditate"));
+
+    // Việc làm khi quá nóng lúc hành thiền; chỉ đưa lựa chọn máy này làm được.
+    auto* hotBox = new QComboBox;
+    hotBox->addItem(T("cfg.hot.text"), int(HotAction::TextOnly));
+    if (power::canSleep()) hotBox->addItem(T("cfg.hot.sleep"), int(HotAction::Sleep));
+    if (power::canHibernate()) hotBox->addItem(T("cfg.hot.hibernate"), int(HotAction::Hibernate));
+    hotBox->setCurrentIndex(hotBox->findData(int(hotAction_)));
+    auto* rHot = new QHBoxLayout; rHot->addWidget(new QLabel(T("cfg.hot"))); rHot->addStretch(); rHot->addWidget(withInfo(hotBox, "hotaction"));
+    b->addLayout(rHot);
+    connect(hotBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this, hotBox](int) {
+        hotAction_ = HotAction(hotBox->currentData().toInt());
+        QSettings().setValue("hotAction", int(hotAction_));
+    });
 
     auto* clr = new QPushButton(T("cfg.clear"));
     auto* done = label(QString(), "sub");
@@ -441,7 +463,109 @@ void MainWindow::onView() {
     haveSnap_ = true;
     stale_ = false;
     for (const auto& p : snap_.procs) if (p.gpuPercent > 0) { gpuSeen_ = true; break; }
+    watchHot();
+    watchLoad();
     if (isVisible()) refresh();
+}
+
+// ---------- Quá nóng, quá tải (mẫu Sư duyệt 06/12/2026) ----------
+MeditationConfig MainWindow::meditationConfig() const {
+    MeditationConfig c;
+    c.meditating = meditating_;
+    c.hotAction = hotAction_;
+    c.beepWhenHot = notify_;   // tắt thông báo thì cũng không bíp
+    return c;
+}
+
+void MainWindow::watchHot() {
+    const bool fresh = haveSnap_ && service_ && !service_->stale() && snap_.thermal.cpuC.has();
+    const HotStep s = hot_.update(meditationConfig(), fresh, fresh ? *snap_.thermal.cpuC : 0.0, mono_.elapsed() / 1000);
+    if (s.beep) QApplication::beep();
+    switch (s.kind) {
+    case HotStep::Kind::Counting: showCountdown(s); break;
+    case HotStep::Kind::Act: {
+        closeCountdown();
+        const bool ok = s.action == HotAction::Hibernate ? power::hibernateNow() : power::sleepNow();
+        if (!ok) hotFailed_ = true;   // đang hành thiền: báo khi hết chế độ
+        break;
+    }
+    case HotStep::Kind::Abort: closeCountdown(); break;
+    case HotStep::Kind::Idle: break;
+    }
+}
+
+// Khung báo trước, im lặng (không dùng QMessageBox vì có hệ phát tiếng khi hiện).
+void MainWindow::showCountdown(const HotStep& step) {
+    if (!countDlg_) {
+        // Không gắn vào cửa sổ chính: cửa sổ chính đang thu nhỏ thì khung báo vẫn phải hiện.
+        countDlg_ = new QDialog(nullptr, Qt::Dialog | Qt::WindowStaysOnTopHint);
+        countDlg_->setAttribute(Qt::WA_QuitOnClose, false);
+        countDlg_->setWindowTitle(T("notif.hot"));
+        auto* v = new QVBoxLayout(countDlg_);
+        countLbl_ = new QLabel; countLbl_->setWordWrap(true); countLbl_->setMinimumWidth(320);
+        v->addWidget(countLbl_);
+        auto* cancel = new QPushButton(T("hot.cancel"));
+        v->addWidget(withInfo(cancel, "hotcancel"), 0, Qt::AlignRight);
+        // Bấm Huỷ, phím Esc hay đóng khung đều là huỷ.
+        connect(cancel, &QPushButton::clicked, countDlg_, &QDialog::reject);
+        connect(countDlg_, &QDialog::rejected, this, [this] { hot_.cancel(); closeCountdown(); });
+        countDlg_->show();
+        service_->setVisible(true);   // đọc nhiệt dày trong lúc đếm
+        countTimer_->start(1000);
+    }
+    countLbl_->setText(T(step.action == HotAction::Hibernate ? "hot.count.hibernate" : "hot.count.sleep").arg(step.secondsLeft));
+}
+
+void MainWindow::closeCountdown() {
+    if (!countDlg_) return;
+    countTimer_->stop();
+    countDlg_->hide();
+    countDlg_->deleteLater();
+    countDlg_ = nullptr;
+    countLbl_ = nullptr;
+    service_->setVisible(isVisible());
+}
+
+void MainWindow::watchLoad() {
+    const Load& l = snap_.load;
+    // Lần đọc không có cả hai số thì bỏ qua, không coi là đã hết quá tải.
+    const bool hasRam = l.ramUsed.has() && l.ramTotal.has() && *l.ramTotal > 0;
+    if (!hasRam && !l.cpuPercent.has()) return;
+    const double ram = hasRam ? 100.0 * double(*l.ramUsed) / double(*l.ramTotal) : 0.0;
+    const double cpu = l.cpuPercent.valueOr(0.0);
+    const MeditationConfig c = meditationConfig();
+    const bool fire = overload_.update(c, ram, cpu, mono_.elapsed() / 1000);
+    if (ram < c.loadPercent && cpu < c.loadPercent) { pendingLoad_.clear(); return; }
+    if (!fire) return;
+
+    const bool byRam = ram >= c.loadPercent;
+    QString body = T(byRam ? "load.ram" : "load.cpu").arg(int(byRam ? ram : cpu));
+    const ProcSample* top = nullptr;
+    for (const auto& p : snap_.procs)
+        if (!top || (byRam ? p.ramBytes > top->ramBytes : p.cpuPercent > top->cpuPercent)) top = &p;
+    if (top) body += " " + T("load.tip").arg(QString::fromStdString(top->app));
+    if (!notify_) return;
+    if (meditating_) { pendingLoad_ = body; return; }
+    showNotice(T("notif.check"), body);
+}
+
+void MainWindow::setMeditating(bool on) {
+    meditating_ = on;
+    QSettings().setValue("meditating", on);
+    watchHot();   // tắt chế độ giữa lúc đếm lùi thì thôi đếm ngay
+    if (on) return;
+    // Hết chế độ: báo lại điều đã bỏ lỡ.
+    if (hotFailed_) showNotice(T("notif.hot"), T("hot.failed"));
+    else if (notify_ && !pendingLoad_.isEmpty()) showNotice(T("notif.check"), pendingLoad_);
+    else if (notify_ && missed_ > 0) showNotice(T("notif.check"), T("notif.missed").arg(missed_));
+    pendingLoad_.clear();
+    missed_ = 0;
+    hotFailed_ = false;
+}
+
+void MainWindow::showNotice(const QString& title, const QString& body) {
+    if (!tray_ || !appShouldNotify(hubProcess())) return;   // có Hub thì Hub báo
+    tray_->showMessage(title, body, appIcon());
 }
 
 // Thông tin máy từ View.info (đọc một lần ở luồng Sampler). Không có số sê-ri.
@@ -466,7 +590,7 @@ QString MainWindow::machineText() const {
 // Thông báo do Engine đã lọc (giờ yên tĩnh, chống lặp, bật/tắt). Có Hub thì Hub báo qua kênh trạng thái.
 void MainWindow::onNotify(int kind, int severity, const QString& evidence, bool isSummary) {
     Q_UNUSED(isSummary);
-    if (meditating_) return;   // chế độ hành thiền: im lặng hoàn toàn; cảnh báo vẫn nằm ở trang Nhắc việc
+    if (meditating_) { ++missed_; return; }   // hành thiền: giữ lại, hết chế độ báo số lượng; cảnh báo vẫn ở trang Nhắc việc
     if (!tray_) return;
     // Hub đang chạy và đã xác nhận hiện thông báo từ kênh thì nhường (tránh trùng); không chắc thì tự báo.
     if (!appShouldNotify(hubProcess())) return;
@@ -478,8 +602,6 @@ void MainWindow::onNotify(int kind, int severity, const QString& evidence, bool 
         title = T(Severity(severity) == Severity::Critical ? "notif.hot" : "notif.check");
         body = QString::fromStdString(sentenceFor(verdict_, lang()));
     }
-    // Quá nóng (mức nghiêm trọng) ngoài lúc hành thiền: thêm một tiếng báo (Sư dặn 06/12/2026).
-    if (Severity(severity) == Severity::Critical) QApplication::beep();
     tray_->showMessage(title, body, appIcon());
 }
 
@@ -632,7 +754,7 @@ void MainWindow::refreshReminders() {
 
 // ---------- Sự kiện cửa sổ ----------
 void MainWindow::showEvent(QShowEvent* e) { QMainWindow::showEvent(e); if (service_) service_->setVisible(true); refresh(); }
-void MainWindow::hideEvent(QHideEvent* e) { QMainWindow::hideEvent(e); if (service_) service_->setVisible(false); }
+void MainWindow::hideEvent(QHideEvent* e) { QMainWindow::hideEvent(e); if (service_) service_->setVisible(countDlg_ != nullptr); }   // đang đếm lùi: vẫn đọc dày
 
 void MainWindow::closeEvent(QCloseEvent* e) {
     // Có biểu tượng ở khay thì đóng cửa sổ chỉ ẩn đi, ứng dụng vẫn theo dõi ở nền.

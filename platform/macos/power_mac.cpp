@@ -1,0 +1,23 @@
+// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Copyright (C) 2026 Ujudhammo. See LICENSE.
+//
+// macOS: IOPMSleepSystem (người đang đăng nhập gọi được). Chọn ngủ đông cần quyền quản trị nên không có.
+#include "sampajanna/power.h"
+#include <IOKit/IOKitLib.h>
+#include <IOKit/pwr_mgt/IOPMLib.h>
+
+namespace sj::power {
+
+bool canSleep() { return true; }
+bool canHibernate() { return false; }
+bool sleepNow() {
+    const io_connect_t port = IOPMFindPowerManagement(MACH_PORT_NULL);
+    if (!port) return false;
+    const IOReturn r = IOPMSleepSystem(port);
+    IOServiceClose(port);
+    return r == kIOReturnSuccess;
+}
+bool hibernateNow() { return false; }
+
+} // namespace sj::power

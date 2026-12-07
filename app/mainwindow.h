@@ -9,13 +9,16 @@
 #include "sampajanna/calibration.h"
 #include "sampajanna/health.h"
 #include "sampajanna/history.h"
+#include "sampajanna/meditation.h"
 #include "sampajanna/reader.h"
 #include "sampajanna/top.h"
 #include "service.h"
 #include "theme.h"
+#include <QElapsedTimer>
 #include <QMainWindow>
 #include <memory>
 
+class QDialog;
 class QLabel;
 class QTabWidget;
 class QTableWidget;
@@ -54,6 +57,13 @@ private:
     QString machineText() const;
     void onNotify(int kind, int severity, const QString& evidence, bool isSummary);
     void checkStale();
+    MeditationConfig meditationConfig() const;
+    void watchHot();                    // theo số đo mới nhất; khi đang đếm lùi thì gọi mỗi giây
+    void watchLoad();
+    void showCountdown(const HotStep& step);
+    void closeCountdown();
+    void setMeditating(bool on);
+    void showNotice(const QString& title, const QString& body);
     void refresh();
     void refreshCalibration();
     void refreshReminders();
@@ -80,6 +90,17 @@ private:
     bool notify_ = true;
     bool meditating_ = false;   // chế độ hành thiền: tắt mọi tiếng và thông báo nổi
     QLabel* machineLbl_ = nullptr;
+
+    HotAction hotAction_ = HotAction::TextOnly;
+    HotWatcher hot_;
+    OverloadTracker overload_;
+    QElapsedTimer mono_;                // đồng hồ đơn điệu cho đếm lùi và quá tải
+    QTimer* countTimer_ = nullptr;
+    QDialog* countDlg_ = nullptr;
+    QLabel* countLbl_ = nullptr;
+    QString pendingLoad_;               // quá tải lúc đang hành thiền: chờ hết chế độ mới báo
+    int missed_ = 0;                    // thông báo đã giữ lại lúc hành thiền
+    bool hotFailed_ = false;            // hệ điều hành đã từ chối cho ngủ
 
     QTimer* staleTimer_ = nullptr;
     QSystemTrayIcon* tray_ = nullptr;

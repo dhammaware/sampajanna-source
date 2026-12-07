@@ -45,4 +45,29 @@ private:
     bool fired_ = false;
 };
 
+// Một bước theo dõi nóng: ứng dụng làm đúng theo kết quả này.
+struct HotStep {
+    enum class Kind { Idle, Counting, Act, Abort };   // Abort: đang đếm thì thôi, đóng khung cảnh báo
+    Kind kind = Kind::Idle;
+    bool beep = false;                         // một tiếng mỗi đợt nóng
+    int secondsLeft = 0;                       // khi Counting
+    HotAction action = HotAction::TextOnly;    // khi Counting hay Act
+};
+
+// Giữ trạng thái giữa các lần đọc. Mỗi đợt nóng chỉ bíp một lần và chỉ đếm lùi một lần;
+// đợt kết thúc khi nhiệt xuống dưới ngưỡng hơn kRearmC độ (tránh lặp khi nhiệt dao động sát ngưỡng).
+class HotWatcher {
+public:
+    static constexpr double kRearmC = 5.0;
+    static constexpr int64_t kMaxGapSec = 5;   // đang đếm mà hở quá lâu (máy vừa ngủ): bỏ, đếm lại từ đầu
+    // `hasTemp` = false khi không có số mới đáng tin: không làm gì dựa trên số cũ.
+    HotStep update(const MeditationConfig& c, bool hasTemp, double cpuC, int64_t nowSec);
+    void cancel();                             // người dùng bấm Huỷ: thôi cho hết đợt này
+    bool counting() const { return start_ >= 0; }
+private:
+    int64_t start_ = -1, last_ = 0;
+    HotAction action_ = HotAction::TextOnly;
+    bool beeped_ = false, done_ = false;
+};
+
 } // namespace sj
