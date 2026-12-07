@@ -132,7 +132,11 @@ static void testInfoButton() {
 
 // Thanh trên cùng kiểu Thiền viện: ảnh nền có trong tài nguyên, bánh xe vẽ được, vùng cắt ảnh khớp tỷ lệ khung.
 static void testBanner() {
-    QPixmap photo(QStringLiteral(":/skin/temple-monks.jpg"));
+    QPixmap photo(QStringLiteral(":/skin/temple-hills.jpg"));
+    for (const char* n : {"nav-overview", "nav-machine", "nav-battery", "nav-noise", "nav-care", "nav-alerts", "nav-settings",
+                          "tile-battery", "tile-temp", "tile-ram", "tile-disk", "check", "k-rupa", "k-vedana", "k-sanna",
+                          "k-sankhara", "k-vinnana", "wheel", "wordmark"})
+        CHECK(!QPixmap(QStringLiteral(":/skin/%1.png").arg(n)).isNull());
     CHECK(!photo.isNull());
     const QSize target(900, 52);
     const QRect c = HeaderBar::coverRect(photo.size(), target);

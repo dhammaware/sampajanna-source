@@ -18,6 +18,7 @@ struct Palette {
     bool dark;
     QColor bg, bg2, tx, tx2, bd, bd2, ac, acbg, ok, okbg, wn, wnbg, bad, badbg;
     QColor onAc;   // chữ trên nền màu nhấn (nút chính)
+    QColor card, gold;   // nền thẻ và màu biểu tượng trong thẻ
 };
 
 Palette palette(bool dark, Skin skin = Skin::Default);

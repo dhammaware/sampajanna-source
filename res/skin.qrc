@@ -1,5 +1,24 @@
 <RCC>
   <qresource prefix="/skin">
-    <file alias="temple-monks.jpg">skin/temple-monks.jpg</file>
+    <file alias="temple-hills.jpg">skin/temple-hills.jpg</file>
+    <file alias="check.png">skin/icons/check.png</file>
+    <file alias="k-rupa.png">skin/icons/k-rupa.png</file>
+    <file alias="k-sankhara.png">skin/icons/k-sankhara.png</file>
+    <file alias="k-sanna.png">skin/icons/k-sanna.png</file>
+    <file alias="k-vedana.png">skin/icons/k-vedana.png</file>
+    <file alias="k-vinnana.png">skin/icons/k-vinnana.png</file>
+    <file alias="nav-alerts.png">skin/icons/nav-alerts.png</file>
+    <file alias="nav-battery.png">skin/icons/nav-battery.png</file>
+    <file alias="nav-care.png">skin/icons/nav-care.png</file>
+    <file alias="nav-machine.png">skin/icons/nav-machine.png</file>
+    <file alias="nav-noise.png">skin/icons/nav-noise.png</file>
+    <file alias="nav-overview.png">skin/icons/nav-overview.png</file>
+    <file alias="nav-settings.png">skin/icons/nav-settings.png</file>
+    <file alias="tile-battery.png">skin/icons/tile-battery.png</file>
+    <file alias="tile-disk.png">skin/icons/tile-disk.png</file>
+    <file alias="tile-ram.png">skin/icons/tile-ram.png</file>
+    <file alias="tile-temp.png">skin/icons/tile-temp.png</file>
+    <file alias="wheel.png">skin/icons/wheel.png</file>
+    <file alias="wordmark.png">skin/icons/wordmark.png</file>
   </qresource>
 </RCC>
