@@ -686,7 +686,7 @@ void MainWindow::watchLoad() {
     const double cpu = l.cpuPercent.valueOr(0.0);
     const MeditationConfig c = meditationConfig();
     const bool fire = overload_.update(c, ram, cpu, mono_.elapsed() / 1000);
-    if (ram < c.loadPercent && cpu < c.loadPercent) { pendingLoad_.clear(); return; }
+    if (ram < c.loadPercent && cpu < c.loadPercent) return;
     if (!fire) return;
 
     const bool byRam = ram >= c.loadPercent;
@@ -696,7 +696,7 @@ void MainWindow::watchLoad() {
         if (!top || (byRam ? p.ramBytes > top->ramBytes : p.cpuPercent > top->cpuPercent)) top = &p;
     if (top) body += " " + T("load.tip").arg(QString::fromStdString(top->app));
     if (!notify_) return;
-    if (meditating_) { pendingLoad_ = body; return; }
+    if (meditating_) return;   // hành thiền: không báo lại sau, cảnh báo vẫn ở trang Nhắc việc
     showNotice(T("notif.check"), body);
 }
 
@@ -705,12 +705,8 @@ void MainWindow::setMeditating(bool on) {
     QSettings().setValue("meditating", on);
     watchHot();   // tắt chế độ giữa lúc đếm lùi thì thôi đếm ngay
     if (on) return;
-    // Hết chế độ: báo lại điều đã bỏ lỡ.
+    // Hết chế độ: chỉ báo lỗi hành động nóng (không báo lại các cảnh báo đã qua).
     if (hotFailed_ || throttleFailed_) showNotice(T("notif.hot"), T(hotFailed_ ? "hot.failed" : "hot.throttle.failed"));
-    else if (notify_ && !pendingLoad_.isEmpty()) showNotice(T("notif.check"), pendingLoad_);
-    else if (notify_ && missed_ > 0) showNotice(T("notif.check"), T("notif.missed").arg(missed_));
-    pendingLoad_.clear();
-    missed_ = 0;
     hotFailed_ = false;
     throttleFailed_ = false;
 }
@@ -742,7 +738,7 @@ QString MainWindow::machineText() const {
 // Thông báo do Engine đã lọc (giờ yên tĩnh, chống lặp, bật/tắt). Có Hub thì Hub báo qua kênh trạng thái.
 void MainWindow::onNotify(int kind, int severity, const QString& evidence, bool isSummary) {
     Q_UNUSED(isSummary);
-    if (meditating_) { ++missed_; return; }   // hành thiền: giữ lại, hết chế độ báo số lượng; cảnh báo vẫn ở trang Nhắc việc
+    if (meditating_) return;   // hành thiền: không báo, cảnh báo vẫn ở trang Nhắc việc
     if (!tray_) return;
     // Hub đang chạy và đã xác nhận hiện thông báo từ kênh thì nhường (tránh trùng); không chắc thì tự báo.
     if (!appShouldNotify(hubProcess())) return;
