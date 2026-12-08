@@ -6,6 +6,7 @@
 #include "infobutton.h"
 #include "sampajanna/paths.h"
 #include "sampajanna/fsutil.h"
+#include "sampajanna/kvfile.h"
 #include <QCheckBox>
 #include <QDateTime>
 #include <QElapsedTimer>
@@ -16,7 +17,6 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QScrollArea>
-#include <QSettings>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <algorithm>
@@ -135,7 +135,22 @@ private:
     Palette pal_ = sj::palette(false);
 };
 
-bool NoisePage::enabled() { return QSettings().value("noiseEnabled", false).toBool(); }
+// Công tắc nằm ở noise.ini (KvFile, mặc định tắt); không dùng QSettings (lint C7).
+static std::string iniPath() { return fsx::join(dataDir(), "noise.ini"); }
+
+bool NoisePage::enabled() {
+    KvFile f("noise", 1);
+    f.load(iniPath());
+    return f.getBool("enabled", false);
+}
+
+static void writeEnabled(bool on) {
+    KvFile f("noise", 1);
+    f.load(iniPath());
+    f.setBool("enabled", on);
+    fsx::makeDirs(dataDir());
+    f.save(iniPath());
+}
 
 NoisePage::NoisePage(QWidget* parent)
     : QWidget(parent), meter_(makeNoiseMeter()), store_(fsx::join(dataDir(), "noise.csv")) {
@@ -342,7 +357,7 @@ QWidget* NoisePage::settingsSection() {
     auto* done = label(QString(), "sub");
     auto* cr = new QHBoxLayout; cr->addWidget(withInfo(clr, "noise.cfg.clear")); cr->addWidget(done, 1); b->addLayout(cr);
     connect(on, &QCheckBox::toggled, this, [this, on](bool v) {
-        QSettings().setValue("noiseEnabled", v);
+        writeEnabled(v);
         if (v) {
             // macOS hiện hộp hỏi quyền ngay lúc bật; hệ khác không có hộp hỏi nên chỉ đọc lại trạng thái.
             QPointer<NoisePage> self(this);
