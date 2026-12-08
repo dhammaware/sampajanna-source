@@ -1083,6 +1083,11 @@ void MainWindow::record() {
             const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
             if (haveSelfPrev_ && nowMs > selfPrevAt_) selfCpu_ = selfCpuPercent(selfPrev_, cur, double(nowMs - selfPrevAt_) / 1000.0);
             selfPrev_ = cur; haveSelfPrev_ = true; selfPrevAt_ = nowMs;
+            // Trung bình 5 phút (Sư chốt 08/12/2026): chưa đủ 2 phút dữ liệu thì chưa kết luận (-1)
+            selfHist_.push_back({nowMs, cur.cpuSec});
+            while (selfHist_.size() > 1 && nowMs - selfHist_.front().first > 300000) selfHist_.pop_front();
+            const double spanSec = double(nowMs - selfHist_.front().first) / 1000.0;
+            selfCpu5_ = spanSec >= 120 ? selfCpuPercent(SelfUsage{selfHist_.front().second, 0}, cur, spanSec) : -1.0;
             selfRamMb_ = double(cur.rssBytes) / 1048576.0;
         }
         s.selfCpuPct = selfCpu_; s.selfRamMb = selfRamMb_;
@@ -1280,9 +1285,10 @@ void MainWindow::refreshOverview() {
     } else { tileVal_[3]->setText(T("na")); tileSub_[3]->clear(); }
     // Chính Sampajañña: CPU và RAM của tiến trình này, so với ngân sách "vô hình"
     if (selfRamMb_ >= 0) {
-        tileVal_[4]->setText((selfCpu_ >= 0 ? num(selfCpu_, 1) + "%" : QString::fromUtf8("—")) + " CPU");
+        const double shownCpu = selfCpu5_ >= 0 ? selfCpu5_ : selfCpu_;   // trung bình 5 phút khi đã đủ dữ liệu
+        tileVal_[4]->setText((shownCpu >= 0 ? num(shownCpu, 1) + "%" : QString::fromUtf8("—")) + " CPU");
         tileSub_[4]->setText(T("ov.selfram").arg(num(selfRamMb_, 0)));
-        const bool light = selfCpu_ <= 0.3 && selfRamMb_ <= 80;   // chưa đo CPU (< 0) cũng tính là nhẹ
+        const bool light = (selfCpu5_ < 0 || selfCpu5_ <= 0.3) && selfRamMb_ <= 80;   // chưa đo CPU (< 0) cũng tính là nhẹ
         selfTag_->setText(T(light ? "ov.tag.light" : "ov.tag.over"));
         selfTag_->setStyleSheet(QString("font-size:10px; font-weight:700; padding:0 6px; border-radius:7px; background:%1; color:%2;")
                                     .arg((light ? g_pal.ok : g_pal.wn).name(), g_pal.bg.name()));
@@ -1310,11 +1316,21 @@ void MainWindow::refreshOverview() {
     refreshMachine();
 }
 
+// Dựng lại đồ thị chỉ khi có điểm mới (mỗi 30 giây) hoặc người dùng đổi khoảng giờ. Trước đây mỗi lần đọc số (2 giây)
+// đều chép cả ngày dữ liệu, tính lại sáu đường và chạy lại hiệu ứng chuyển, tốn CPU rõ rệt trên Mac (đo 08/12/2026: 2,4%).
 void MainWindow::updateGraphs() {
     const qint64 now = QDateTime::currentSecsSinceEpoch();
-    auto points = [](const std::deque<sj::TracePoint>& d) { return std::vector<sj::TracePoint>(d.begin(), d.end()); };
-    if (batt_) batt_->setData(points(battPct_), points(battCharge_), now - qint64(battHours_) * 3600, now);
-    if (perf_) {
+    const qint64 perfT = perfData_.empty() ? 0 : perfData_.back().t;
+    const qint64 battT = battPct_.empty() ? 0 : battPct_.back().t;
+    const bool perfNew = perf_ && (perfT != gPerfT_ || perfHours_ != gPerfH_);
+    const bool battNew = batt_ && (battT != gBattT_ || battHours_ != gBattH_);
+    if (battNew) {
+        gBattT_ = battT; gBattH_ = battHours_;
+        auto points = [](const std::deque<sj::TracePoint>& d) { return std::vector<sj::TracePoint>(d.begin(), d.end()); };
+        batt_->setData(points(battPct_), points(battCharge_), now - qint64(battHours_) * 3600, now);
+    }
+    if (perfNew) {
+        gPerfT_ = perfT; gPerfH_ = perfHours_;
         perf_->setLabels(T("perf.self"), T("perf.cpusub"), T("perf.temp"), T("ov.disk"), tileVal_[1] ? tileVal_[1]->toolTip() : QString(), T("perf.limitcpu"), T("perf.limitram"));
         perf_->setUpdatedText(T("perf.updated").arg(QDateTime::currentDateTime().toString("HH:mm")));
         perf_->setData(std::vector<sj::PerfSample>(perfData_.begin(), perfData_.end()), now - qint64(perfHours_) * 3600, now);
@@ -1398,7 +1414,14 @@ static QIcon realAppIcon(const sj::AppLoad& a) {
         const QString path = QString::fromStdString(sj::appBundleOf(exe));
         if (cache.contains(path)) return cache.value(path);
         const QIcon icon = provider.icon(QFileInfo(path));
-        if (!icon.isNull()) { cache.insert(path, icon); return icon; }
+        if (!icon.isNull()) {
+            // Chỉ giữ hai cỡ nhỏ (thường và màn Retina): biểu tượng gốc của hãng chứa ảnh rất lớn, giữ cả chục cái tốn hàng chục MB.
+            QIcon small;
+            small.addPixmap(icon.pixmap(16, 16));
+            small.addPixmap(icon.pixmap(32, 32));
+            cache.insert(path, small);
+            return small;
+        }
     }
     return QIcon();
 }
