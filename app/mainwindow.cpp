@@ -274,9 +274,12 @@ MainWindow::~MainWindow() = default;
 void MainWindow::markCleanExit() { throttleRestore(); if (service_) service_->markCleanExit(); }
 
 // ---------- Giao diện ----------
+void retintCfgIcons();
+
 void MainWindow::applyTheme() {
     const bool dark = themeMode_ == ThemeMode::Dark || (themeMode_ == ThemeMode::Auto && systemIsDark());
     g_pal = sj::palette(dark, skin_);
+    retintCfgIcons();
     if (noise_) noise_->setSkin(g_pal);
     if (alerts_) alerts_->setSkin(g_pal);
     qApp->setStyleSheet(sj::styleSheet(g_pal));
@@ -1200,6 +1203,17 @@ void MainWindow::refreshCare() {
 }
 // Trang Cài đặt: sáu thẻ, hai cột khi đủ rộng; hẹp thì một cột và các thẻ thu gọn (bấm tên thẻ để mở).
 // Chỉ đổi bố cục khi vượt ngưỡng bề rộng; không có hẹn giờ.
+// Biểu tượng của các thẻ Cài đặt: nhớ để đổi màu khi đổi giao diện sáng/tối.
+struct CfgIcon { QPointer<QLabel> label; const char* kind; };
+static QVector<CfgIcon> g_cfgIcons;
+void retintCfgIcons() {
+    for (auto it = g_cfgIcons.begin(); it != g_cfgIcons.end();) {
+        if (!it->label) { it = g_cfgIcons.erase(it); continue; }
+        it->label->setPixmap(cfgSymbol(it->kind, g_pal.tx2, 16));
+        ++it;
+    }
+}
+
 class CfgPage : public QWidget {
 public:
     explicit CfgPage(QWidget* parent = nullptr) : QWidget(parent) {
@@ -1211,10 +1225,17 @@ public:
     }
     QVBoxLayout* rootLayout() { return root_; }
     // Thêm một thẻ (khung của box()); openNarrow: mở sẵn khi cửa sổ hẹp.
-    void addCard(QWidget* card, bool openNarrow) {
+    void addCard(QWidget* card, bool openNarrow, const char* icon) {
         auto* head = card->findChild<QFrame*>("boxHead");
         auto* chev = new QLabel;
-        if (head && head->layout()) { head->layout()->addWidget(chev); head->installEventFilter(this); }
+        if (head && head->layout()) {
+            auto* ic = new QLabel;
+            ic->setPixmap(cfgSymbol(icon, g_pal.tx2, 16));
+            g_cfgIcons.append({ic, icon});
+            head->layout()->addWidget(chev);
+            static_cast<QBoxLayout*>(head->layout())->insertWidget(0, ic);
+            head->installEventFilter(this);
+        }
         cards_.push_back({card, head, chev, openNarrow, true});
     }
     void finish() { root_->addLayout(cols_); root_->addStretch(); apply(true); }
@@ -1408,13 +1429,13 @@ QWidget* MainWindow::pageConfig() {
     m->addWidget(withInfo(machineLbl_, "cfg.machine"));
     m->addWidget(label(T("cfg.privacy"), "sub"));
 
-    w->addCard(cLook, true);
-    w->addCard(cNotice, false);
-    w->addCard(cHot, false);
+    w->addCard(cLook, true, "theme");
+    w->addCard(cNotice, false, "bell");
+    w->addCard(cHot, false, "heat");
     QWidget* cMic = noise_ ? noise_->settingsSection() : nullptr;
-    if (cMic) w->addCard(cMic, true);
-    w->addCard(cData, false);
-    w->addCard(cMach, false);
+    if (cMic) w->addCard(cMic, true, "mic");
+    w->addCard(cData, false, "data");
+    w->addCard(cMach, false, "machine");
     w->finish();
     return scrollWrap(w);
 }

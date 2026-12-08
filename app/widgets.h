@@ -15,6 +15,7 @@ namespace sj {
 
 // Ảnh biểu tượng (nét đen, nền trong) trong tài nguyên, tô lại theo màu của giao diện.
 QPixmap tinted(const char* name, const QColor& color, int size);
+QPixmap cfgSymbol(const char* kind, const QColor& color, int size);   // biểu tượng nét mảnh của thẻ Cài đặt
 
 class Sparkline : public QWidget {
 public:
