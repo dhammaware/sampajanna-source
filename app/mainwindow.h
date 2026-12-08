@@ -17,6 +17,7 @@
 #include "sampajanna/proclist.h"
 #include "sampajanna/reader.h"
 #include "sampajanna/top.h"
+#include "sampajanna/adapt.h"
 #include "service.h"
 #include "theme.h"
 #include "widgets.h"
@@ -31,9 +32,12 @@ class QStackedWidget;
 class QTableWidget;
 class QTimer;
 class QSystemTrayIcon;
+class QBoxLayout;
 class QPushButton;
 class QVBoxLayout;
 class QHBoxLayout;
+class QGridLayout;
+class QFrame;
 
 namespace sj {
 
@@ -56,6 +60,7 @@ protected:
     void hideEvent(QHideEvent*) override;
     void closeEvent(QCloseEvent*) override;
     void changeEvent(QEvent*) override;
+    void resizeEvent(QResizeEvent*) override;
     bool onScreen() const;
     bool wasOnScreen_ = false;
 
@@ -90,6 +95,10 @@ private:
     void goTo(int page);
     void record();                      // thêm số mới vào đường nhỏ và biểu đồ
     void refreshOverview();
+    void applyNarrow();                 // cửa sổ hẹp: menu chỉ biểu tượng, thẻ hai cột, đồ thị xuống dưới
+    void toggleKhandha(int i);          // bấm một uẩn: mở dải chi tiết; bấm lần nữa thì thu lại
+    void fillKhandhaDetail();
+    QString dailyQuote(const char* group) const;
     void updateGraphs();                // đồ thị pin và hiệu suất (đọc số đo đã ghi)
     QWidget* pageOverview();
     QWidget* pageBattery();
@@ -143,17 +152,43 @@ private:
     QLabel* stateIcon_ = nullptr;
     QLabel* footDot_ = nullptr;
     QLabel* footText_ = nullptr;
-    QLabel* tileIcon_[4] = {};
-    QLabel* tileName_[4] = {};
-    QLabel* tileVal_[4] = {};
-    QLabel* tileSub_[4] = {};
-    Sparkline* spark_[4] = {};
+    QLabel* tileIcon_[5] = {};
+    QLabel* tileName_[5] = {};
+    QLabel* tileVal_[5] = {};
+    QLabel* tileSub_[5] = {};
+    Sparkline* spark_[5] = {};
+    QFrame* tileBox_[5] = {};
+    QFrame* khCard_[5] = {};
+    QLabel* khName_[5] = {};
+    QLabel* khDesc_[5] = {};
+    QGridLayout* khGrid_ = nullptr;
+    QGridLayout* tileGrid_ = nullptr;
+    QBoxLayout* lowLay_ = nullptr;
+    QFrame* exStrip_ = nullptr;
+    QLabel* exVal_[3] = {};
+    QLabel* exSub_[3] = {};
+    int khOpen_ = -1;
+    bool narrow_ = false;
+    QFrame* sidebar_ = nullptr;
+    QWidget* sideFoot_ = nullptr;
+    QLabel* sideState_ = nullptr;
+    QLabel* quote_ = nullptr;
+    QLabel* selfTag_ = nullptr;
+    QString quoteKey_;
+    QLabel* updated_ = nullptr;
+    QPushButton* perfChip_[3] = {};
+    QLabel* topIcon_[10] = {};
+    QLabel* topImp_[10] = {};
+    SelfUsage selfPrev_;
+    bool haveSelfPrev_ = false;
+    qint64 selfPrevAt_ = 0;
+    double selfCpu_ = -1, selfRamMb_ = -1;
     QLabel* khandhaIcon_[5] = {};
     TrendChart* trend_ = nullptr;
     QLabel* trendTitle_ = nullptr;
-    QLabel* topName_[5] = {};
-    QLabel* topCpu_[5] = {};
-    QLabel* topRam_[5] = {};
+    QLabel* topName_[10] = {};
+    QLabel* topCpu_[10] = {};
+    QLabel* topRam_[10] = {};
     std::deque<TrendPoint> trendData_;
     std::deque<double> sparkData_[4];
     int trendHours_ = 1;

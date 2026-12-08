@@ -46,6 +46,8 @@ QWidget { background: %1; color: %3; font-family: "Inter", "Segoe UI", "SF Pro T
 QLabel { background: transparent; }
 QLabel[sub="true"] { color: %4; font-size: 12px; }
 QLabel[big="true"] { font-size: 22px; font-weight: 600; }
+QFrame#tile[open="true"] { border: 1px solid %7; }
+QFrame#tile[self="true"] { border: 1px solid %7; }
 QFrame#box { border: 1px solid %5; border-radius: 12px; background: %9; }
 QFrame#tile { border: 1px solid %5; border-radius: 12px; background: %9; }
 QFrame#box QWidget, QFrame#tile QWidget { background: transparent; }
