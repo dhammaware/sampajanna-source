@@ -63,7 +63,7 @@ int parseExitMarker(const QString& out) {
 int parsePercent(const QString& out) {
     static const QRegularExpression re("(\\d{1,3})\\s*(?:percent|%)", QRegularExpression::CaseInsensitiveOption);
     int best = -1;
-    for (auto it = re.globalMatch(out); it.hasNext();) { const int v = it.next().captured(1).toInt(); if (v <= 100) best = std::max(best, v); }
+    for (auto it = re.globalMatch(out); it.hasNext();) { const int v = it.next().captured(1).toInt(); if (v <= 100) best = (v > best ? v : best); }
     return best;
 }
 
