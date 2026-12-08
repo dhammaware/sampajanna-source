@@ -824,7 +824,12 @@ void MainWindow::refreshCare() {
 #else
             how = T(i == 0 ? "care.check.how.none" : "care.opt.how.none");
 #endif
-            sub = (has ? T(i == 0 ? "care.check.last" : "care.opt.last").arg(dateText(last.when)) + " " : QString()) + how;
+            QString lastTxt;
+            if (has) {
+                if (i == 0 && last.result == MaintResult::Ok) lastTxt = T("care.check.lastok").arg(dateText(last.when)) + " ";
+                else lastTxt = T(i == 0 ? "care.check.last" : "care.opt.last").arg(dateText(last.when)) + " ";
+            }
+            sub = lastTxt + how;
         }
         careSub_[i]->setText(sub);
         careGo_[i]->setVisible(sup && !mine);
@@ -859,13 +864,12 @@ void MainWindow::refreshCare() {
             if (++shown > 10) break;
             auto* r = new QWidget; auto* rl = new QHBoxLayout(r); rl->setContentsMargins(0, 1, 0, 1); rl->setSpacing(8);
             auto* d = new QLabel(dateText(e.when)); d->setMinimumWidth(78);
-            auto* n = new QLabel(T(e.kind == MaintKind::Check ? "care.check" : "care.opt")); n->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-            auto* m = label(T(e.kind == MaintKind::Check ? "care.mode.check" : "care.mode.opt"), "sub");
+            auto* n = new QLabel(T(e.kind == MaintKind::Check ? "care.hist.check" : "care.opt")); n->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
             const char* rk = e.result == MaintResult::Ok ? "care.res.ok" : e.result == MaintResult::Issues ? "care.res.issues" : e.result == MaintResult::Done ? "care.res.done"
                            : e.result == MaintResult::Cancelled ? "care.res.cancelled" : "care.res.failed";
             const QColor c = e.result == MaintResult::Ok ? g_pal.ok : e.result == MaintResult::Issues ? g_pal.wn : e.result == MaintResult::Failed ? g_pal.bad : g_pal.tx2;
             auto* res = new QLabel(QString("<span style='color:%1'>●</span> %2").arg(c.name(), T(rk))); res->setMinimumWidth(84);
-            rl->addWidget(d); rl->addWidget(n, 1); rl->addWidget(m); rl->addWidget(res);
+            rl->addWidget(d); rl->addWidget(n, 1); rl->addWidget(res);
             careHistLay_->addWidget(r);
         }
     }

@@ -7,6 +7,7 @@
 #include "../app/infobutton.h"
 #include "../app/theme.h"
 #include "../app/security.h"
+#include "../app/maintenance.h"
 #include <cmath>
 #include <algorithm>
 #include <QApplication>
@@ -59,6 +60,22 @@ static double lum(const QColor& c) {
 static double contrast(const QColor& a, const QColor& b) {
     const double x = lum(a), y = lum(b);
     return (std::max(x, y) + 0.05) / (std::min(x, y) + 0.05);
+}
+// Đọc kết quả quét/tối ưu và dòng lịch sử.
+static void testMaintParse() {
+    CHECK(parseDiskutilVerify(0, "The volume / appears to be OK\n") == MaintResult::Ok);
+    CHECK(parseDiskutilVerify(1, "Error: could not verify\n") == MaintResult::Issues);
+    CHECK(parseWindowsExit(MaintKind::Check, 0) == MaintResult::Ok);
+    CHECK(parseWindowsExit(MaintKind::Check, 2) == MaintResult::Issues);
+    CHECK(parseWindowsExit(MaintKind::Optimize, 0) == MaintResult::Done);
+    CHECK(parseExitMarker("abc\nEXITCODE=3\n") == 3);
+    CHECK(parseExitMarker("chưa xong") == -1);
+    CHECK(parsePercent("Stage 1: 12 percent\n 45%\n") >= 12 || parsePercent("45%") == 45);
+    CHECK(parsePercent("không có số") == -1);
+    MaintEntry e; e.when = 1700000000; e.kind = MaintKind::Check; e.result = MaintResult::Ok;
+    MaintEntry d;
+    CHECK(decodeEntry(encodeEntry(e), d) && d.when == e.when && d.kind == e.kind && d.result == e.result);
+    CHECK(!decodeEntry("rác", d));
 }
 // Đọc kết quả lệnh bảo mật (chữ lệnh macOS luôn tiếng Anh); chữ lạ thì "không rõ", không đoán.
 static void testSecurityParse() {
@@ -171,7 +188,7 @@ static void testBanner() {
 int main(int argc, char** argv) {
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QApplication app(argc, argv);
-    testKeys(); testSecurityParse(); testInfoButton();
+    testKeys(); testSecurityParse(); testMaintParse(); testInfoButton();
     std::printf("%d/%d dat\n", total - fails, total);
     testSkins(); testBanner();
     return fails ? 1 : 0;
