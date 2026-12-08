@@ -32,7 +32,8 @@ public:
     explicit NoisePage(QWidget* parent = nullptr);
     ~NoisePage() override;
     void setSkin(const Palette& p);
-    QWidget* settingsSection();         // mục của trang Cài đặt; chủ là NoisePage, gọi một lần
+    QWidget* settingsSection();         // thẻ "Micro và độ ồn" của trang Cài đặt; chủ là NoisePage, gọi một lần
+    QWidget* clearRow();                // hàng "Xoá các lần đo" (kèm số lần đo) cho thẻ Dữ liệu; gọi một lần
     static bool enabled();              // công tắc ở Cài đặt (noise.ini)
     static int liveMinutes();           // giờ tự tắt nghe trực tiếp: 1, 5 hoặc 15 phút (mặc định 5)
     enum class LiveEnd { User, Left, Time, Hidden, Fail };
@@ -56,6 +57,9 @@ private:
     void finished(int access, bool ok, double avg, double peak, int seconds, qint64 when);
     void layoutFor(int width);
     QString permText() const;
+    int permState() const;              // 0 chưa hỏi, 1 đã cho phép, 2 bị chặn, 3 không có micro
+    void refreshPerm();
+    void refreshCount();
 
     std::unique_ptr<NoiseMeter> meter_;
     NoiseStore store_;
@@ -93,6 +97,9 @@ private:
     QLabel* tileSub_[3] = {};
     NoiseDots* dots_ = nullptr;
     QLabel* permLbl_ = nullptr;
+    QLabel* permPill_ = nullptr;
+    QWidget* sysWrap_ = nullptr;        // nút mở cài đặt quyền, chỉ hiện khi bị chặn
+    QLabel* countLbl_ = nullptr;
     QBoxLayout* topLay_ = nullptr;
     bool narrow_ = false;
 };

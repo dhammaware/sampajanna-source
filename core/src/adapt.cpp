@@ -43,6 +43,17 @@ bool readSelfUsage(SelfUsage& out) {
     pmc.cb = sizeof pmc;
     if (!GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof pmc)) return false;
     out.rssBytes = pmc.WorkingSetSize;
+    // Windows 10 1809 trở lên: bộ nhớ riêng (private working set), đúng số "Memory" của Task Manager.
+    // WorkingSetSize tính cả DLL dùng chung của hệ thống nên cao gấp đôi, làm thẻ ngân sách báo sai.
+    // Khai báo lại cấu trúc vì bộ đầu đề dựng cho Windows 7 không có PROCESS_MEMORY_COUNTERS_EX2; bản Windows cũ gọi thất bại thì giữ WorkingSetSize.
+    struct MemEx2 {
+        DWORD cb; DWORD PageFaultCount; SIZE_T PeakWorkingSetSize, WorkingSetSize, QuotaPeakPagedPoolUsage, QuotaPagedPoolUsage,
+            QuotaPeakNonPagedPoolUsage, QuotaNonPagedPoolUsage, PagefileUsage, PeakPagefileUsage, PrivateUsage, PrivateWorkingSetSize;
+        ULONG64 SharedCommitUsage;
+    } ex{};
+    ex.cb = sizeof ex;
+    if (GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&ex), sizeof ex) && ex.PrivateWorkingSetSize > 0)
+        out.rssBytes = ex.PrivateWorkingSetSize;
     return true;
 #elif defined(__APPLE__)
     struct rusage ru;

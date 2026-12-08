@@ -9,6 +9,9 @@
 #include "sampajanna/kvfile.h"
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDesktopServices>
+#include <QMessageBox>
+#include <QUrl>
 #include <QDateTime>
 #include <QElapsedTimer>
 #include <QFrame>
@@ -26,6 +29,16 @@
 
 namespace sj {
 namespace {
+// Trang quyền micro của hệ điều hành; Linux không có trang chung nên để trống (nút ẩn).
+QString sysSettingsUrl() {
+#if defined(_WIN32)
+    return "ms-settings:privacy-microphone";
+#elif defined(__APPLE__)
+    return "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone";
+#else
+    return QString();
+#endif
+}
 
 QLabel* label(const QString& text, const char* prop = nullptr) {
     auto* l = new QLabel(text);
@@ -341,6 +354,8 @@ void NoisePage::reload() {
     if (a == MicAccess::NoDevice) lastAccess_ = a;
     else if (a == MicAccess::Denied) lastAccess_ = a;
     else if (lastAccess_ == MicAccess::NoDevice || lastAccess_ == MicAccess::Denied) lastAccess_ = MicAccess::Unknown;
+    refreshPerm();
+    refreshCount();
     apply();
 }
 
@@ -524,25 +539,62 @@ QString NoisePage::permText() const {
     return T("noise.cfg.perm.unknown");
 }
 
+int NoisePage::permState() const {
+    MicAccess a = lastAccess_;
+    if (a == MicAccess::Unknown && meter_) a = meter_->access();
+    switch (a) {
+    case MicAccess::Granted: return 1;
+    case MicAccess::Denied: return 2;
+    case MicAccess::NoDevice: return 3;
+    default: return 0;
+    }
+}
+
+// Nhãn trạng thái có màu (vàng chưa hỏi, xanh đã cho phép, cam bị chặn, xám không có micro), kèm một câu mô tả.
+void NoisePage::refreshPerm() {
+    if (!permLbl_ || !permPill_) return;
+    const int st = permState();
+    static const char* names[4] = {"noise.cfg.pn.0", "noise.cfg.pn.1", "noise.cfg.pn.2", "noise.cfg.pn.3"};
+    const QColor c = st == 1 ? pal_.ok : st == 2 ? pal_.bad : st == 3 ? pal_.tx2 : pal_.wn;
+    permPill_->setText(T(names[st]));
+    permPill_->setStyleSheet(QString("background:%1;color:#fff;border:1px solid %1;border-radius:8px;padding:0 8px;font-size:10px;font-weight:600;").arg(c.name()));
+    permLbl_->setText(permText());
+    if (sysWrap_) sysWrap_->setVisible(st == 2 && !sysSettingsUrl().isEmpty());
+}
+
+void NoisePage::refreshCount() {
+    if (countLbl_) countLbl_->setText(T("noise.cfg.count").arg(int(store_.load().size())));
+}
+
 QWidget* NoisePage::settingsSection() {
     QVBoxLayout* b;
     auto* f = box(T("noise.cfg.title"), &b);
     auto* on = new QCheckBox(T("noise.cfg.enable")); on->setChecked(enabled());
     b->addWidget(withInfo(on, "noise.cfg.enable"));
-    b->addWidget(label(T("noise.cfg.note"), "sub"));
-    permLbl_ = label(permText(), "sub");
-    auto* pr = new QHBoxLayout; pr->addWidget(new QLabel(T("noise.cfg.perm"))); pr->addStretch(); b->addLayout(pr);
-    b->addWidget(permLbl_);
-    b->addWidget(label(T("noise.cfg.revoke"), "sub"));
+    auto* note = label(T("noise.cfg.note"), "sub"); note->setWordWrap(true);
+    b->addWidget(note);
+    // Hàng "Truy cập micro": tên, nhãn trạng thái màu và câu mô tả; nút mở cài đặt quyền chỉ hiện khi bị chặn.
+    permPill_ = new QLabel; permLbl_ = label(QString(), "sub"); permLbl_->setWordWrap(true);
+    auto* col = new QVBoxLayout; col->setSpacing(2);
+    col->addWidget(new QLabel(T("noise.cfg.perm")));
+    auto* st = new QHBoxLayout; st->setSpacing(6); st->addWidget(permPill_, 0, Qt::AlignTop); st->addWidget(permLbl_, 1);
+    col->addLayout(st);
+    auto* pr = new QHBoxLayout; pr->addLayout(col, 1);
+    auto* sys = new QPushButton(T("noise.cfg.opensys"));
+    sysWrap_ = withInfo(sys, "noise.cfg.opensys");
+    pr->addWidget(sysWrap_, 0, Qt::AlignTop);
+    pr->addWidget(new InfoButton("noise.cfg.perm"), 0, Qt::AlignTop);
+    b->addLayout(pr);
+    auto* rv = label(T("noise.cfg.revoke"), "sub"); rv->setWordWrap(true);
+    b->addWidget(rv);
+    refreshPerm();
+    connect(sys, &QPushButton::clicked, this, [] { const QString u = sysSettingsUrl(); if (!u.isEmpty()) QDesktopServices::openUrl(QUrl(u)); });
     auto* lr = new QHBoxLayout; lr->addWidget(new QLabel(T("noise.cfg.live")));
     auto* mins = new QComboBox;
     for (int m : {1, 5, 15}) mins->addItem(T("noise.live.min").arg(m), m);
     mins->setCurrentIndex(mins->findData(liveMinutes()));
     lr->addWidget(withInfo(mins, "noise.cfg.live")); lr->addStretch(); b->addLayout(lr);
     connect(mins, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [mins](int) { writeLiveMinutes(mins->currentData().toInt()); });
-    auto* clr = new QPushButton(T("noise.cfg.clear"));
-    auto* done = label(QString(), "sub");
-    auto* cr = new QHBoxLayout; cr->addWidget(withInfo(clr, "noise.cfg.clear")); cr->addWidget(done, 1); b->addLayout(cr);
     connect(on, &QCheckBox::toggled, this, [this, on](bool v) {
         writeEnabled(v);
         if (v) {
@@ -550,18 +602,34 @@ QWidget* NoisePage::settingsSection() {
             QPointer<NoisePage> self(this);
             meter_->requestAccess([self](MicAccess) {
                 if (!self) return;
-                QMetaObject::invokeMethod(self.data(), [self] { if (self) { self->reload(); if (self->permLbl_) self->permLbl_->setText(self->permText()); } }, Qt::QueuedConnection);
+                QMetaObject::invokeMethod(self.data(), [self] { if (self) { self->reload(); self->refreshPerm(); } }, Qt::QueuedConnection);
             });
         } else {
             stopMeasure();
             stopLive(LiveEnd::User);
         }
         reload();
-        if (permLbl_) permLbl_->setText(permText());
+        refreshPerm();
         Q_UNUSED(on);
     });
-    connect(clr, &QPushButton::clicked, this, [this, done] { store_.clear(); done->setText(T("noise.cfg.cleared")); reload(); });
     return f;
+}
+
+// Hàng "Xoá các lần đo" đặt trong thẻ Dữ liệu: có số lần đang giữ, bấm Xoá thì hỏi lại trước khi xoá.
+QWidget* NoisePage::clearRow() {
+    auto* w = new QWidget; auto* h = new QHBoxLayout(w); h->setContentsMargins(0, 0, 0, 0);
+    auto* col = new QVBoxLayout; col->setSpacing(0);
+    auto* t = new QLabel(T("noise.cfg.clear"));
+    countLbl_ = label(QString(), "sub");
+    col->addWidget(t); col->addWidget(countLbl_);
+    refreshCount();
+    auto* clr = new QPushButton(T("cfg.delete"));
+    h->addLayout(col, 1); h->addWidget(withInfo(clr, "noise.cfg.clear"));
+    connect(clr, &QPushButton::clicked, this, [this] {
+        if (QMessageBox::question(this, T("noise.cfg.clear"), T("noise.cfg.confirm")) != QMessageBox::Yes) return;
+        store_.clear(); reload(); refreshCount();
+    });
+    return w;
 }
 
 } // namespace sj
