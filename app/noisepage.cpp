@@ -18,6 +18,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPointer>
 #include <QPushButton>
 #include <QScrollArea>
@@ -151,29 +152,48 @@ private:
     Palette pal_ = sj::palette(false);
 };
 
-// Sparkline 10 giây gần nhất: mỗi cột một khối 100 ms (100 cột), mới nhất bên phải, thang 20..90 dB.
-// Màu theo ngưỡng (xanh yên, vàng bình thường/hơi ồn, đỏ ồn), không có vạch chia kiểu đồng hồ.
+// Sóng 10 giây gần nhất (mẫu Sư duyệt 08/12/2026): đường mảnh, trục dB bên trái, nền ba vùng nhạt,
+// nhãn "10 giây trước" và "bây giờ", chú thích màu ở dưới. Mỗi điểm là mức của một khối 100 ms.
 class LiveStrip : public QWidget {
 public:
-    explicit LiveStrip(QWidget* p = nullptr) : QWidget(p) { setMinimumHeight(56); }
+    explicit LiveStrip(QWidget* p = nullptr) : QWidget(p) { setMinimumHeight(150); }
     void setData(std::vector<float> d) { data_ = std::move(d); update(); }
     void setPal(const Palette& p) { pal_ = p; update(); }
 protected:
     void paintEvent(QPaintEvent*) override {
         QPainter g(this); g.setRenderHint(QPainter::Antialiasing);
-        const QRectF r = QRectF(rect()).adjusted(0, 2, 0, -2);
-        const double lo = 20, hi = 90;
+        const double lo = 30, hi = 90;
+        const QRectF p(58, 6, width() - 66, height() - 52);
+        auto y = [&](double db) { return p.bottom() - p.height() * (std::min(hi, std::max(lo, db)) - lo) / (hi - lo); };
+        const struct { double a, b; QColor c; } zones[] = {{lo, 40, pal_.ok}, {40, 55, pal_.ok}, {55, 70, pal_.wn}, {70, hi, pal_.bad}};
+        for (const auto& z : zones) { QColor k = z.c; k.setAlphaF(0.08); g.fillRect(QRectF(p.left(), y(z.b), p.width(), y(z.a) - y(z.b)), k); }
+        QFont f = font(); f.setPixelSize(11); g.setFont(f);
+        for (double t : {40.0, 55.0, 70.0}) {
+            g.setPen(QPen(pal_.bd2, 1, Qt::DashLine)); g.drawLine(QPointF(p.left(), y(t)), QPointF(p.right(), y(t)));
+            g.setPen(pal_.tx2); g.drawText(QRectF(0, y(t) - 8, p.left() - 6, 16), Qt::AlignRight | Qt::AlignVCenter, QString::number(int(t)) + " dB");
+        }
         const int window = 100;   // 10 giây
         const size_t n = std::min(data_.size(), size_t(window));
         const size_t from = data_.size() - n;
-        const double bw = r.width() / double(window);
-        g.setPen(Qt::NoPen);
-        const double x0 = r.right() - bw * double(n);
-        for (size_t i = 0; i < n; ++i) {
-            const float db = data_[from + i];
-            const double top = r.bottom() - r.height() * (std::min(hi, std::max(lo, double(db))) - lo) / (hi - lo);
-            g.setBrush(levelColor(pal_, noiseLevelOf(db)));
-            g.drawRect(QRectF(x0 + bw * double(i), top, std::max(1.5, bw * 0.7), r.bottom() - top));
+        if (n > 1) {
+            QPainterPath path;
+            for (size_t i = 0; i < n; ++i) {
+                const double x = p.right() - p.width() * double(n - 1 - i) / double(window - 1);
+                const double v = y(data_[from + i]);
+                if (i == 0) path.moveTo(x, v); else path.lineTo(x, v);
+            }
+            QPen lp(pal_.ac, 2); lp.setJoinStyle(Qt::RoundJoin); g.setPen(lp); g.setBrush(Qt::NoBrush); g.drawPath(path);
+        }
+        g.setPen(pal_.tx2);
+        g.drawText(QRectF(p.left(), p.bottom() + 3, 160, 16), Qt::AlignLeft, T("noise.live.past"));
+        g.drawText(QRectF(p.right() - 160, p.bottom() + 3, 160, 16), Qt::AlignRight, T("noise.live.now"));
+        const char* lg[] = {"noise.lvl.quiet", "noise.lvl.normal", "noise.lvl.loud", "noise.lvl.very"};
+        const QColor lc[] = {pal_.ok, pal_.ok, pal_.wn, pal_.bad};
+        double x = p.left();
+        for (int i = 0; i < 4; ++i) {
+            g.setPen(Qt::NoPen); g.setBrush(lc[i]); g.drawEllipse(QPointF(x + 4, height() - 8), 4, 4);
+            g.setPen(pal_.tx2); const QString t = T(lg[i]); g.drawText(QPointF(x + 12, height() - 4), t);
+            x += 14 + g.fontMetrics().horizontalAdvance(t) + 12;
         }
     }
 private:

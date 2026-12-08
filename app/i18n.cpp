@@ -508,6 +508,8 @@ const QHash<QString, Pair>& table() {
         {"noise.live.off.time", {"Đã tự tắt nghe trực tiếp: hết giờ.", "Live listening turned off: time is up."}},
         {"noise.live.off.hidden", {"Đã tự tắt nghe trực tiếp: cửa sổ bị thu nhỏ hoặc ẩn.", "Live listening turned off: the window was minimised or hidden."}},
         {"noise.live.off.fail", {"Không nghe được: micro bị chặn hoặc không có âm thanh vào.", "Could not listen: the microphone is blocked or no sound came in."}},
+        {"noise.live.past", {"10 giây trước", "10 seconds ago"}},
+        {"noise.live.now", {"bây giờ", "now"}},
         {"noise.live.min", {"%1 phút", "%1 min"}},
         {"noise.cfg.live", {"Tự tắt nghe trực tiếp sau", "Turn off live listening after"}},
         {"tip.noise.cfg.live.title", {"Tự tắt nghe trực tiếp", "Auto-off for live listening"}},
