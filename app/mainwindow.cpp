@@ -1078,7 +1078,7 @@ QString MainWindow::dailyQuote(const char* group) const {
     std::vector<Q> all;
     QFile f(QString::fromStdString(sj::dataDir() + "/quotes.txt"));
     if (f.size() < 65536 && f.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        for (const QString& ln : QString::fromUtf8(f.readAll()).split('\n', QString::SkipEmptyParts)) {
+        for (const QString& ln : QString::fromUtf8(f.readAll()).split('\n', Qt::SkipEmptyParts)) {
             const QStringList p = ln.split('|');
             if (p.size() >= 2 && !p[1].trimmed().isEmpty()) all.push_back({p[0].trimmed(), p[1].trimmed(), (p.size() > 2 ? p[2] : p[1]).trimmed()});
         }
