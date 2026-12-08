@@ -3,6 +3,7 @@
 // Copyright (C) 2026 Ujudhammo. See LICENSE.
 #include "mainwindow.h"
 #include "memtrim.h"
+#include <QGuiApplication>
 #include <QThread>
 #include <QTime>
 #include <algorithm>
@@ -295,7 +296,11 @@ void MainWindow::updateBar() {
 }
 
 void MainWindow::buildUi() {
-    setWindowTitle(QString::fromUtf8("Sampajañña \u2014 ") + T("app.motto"));   // đổi theo ngôn ngữ
+    {
+        const QString full = QString::fromUtf8("Sampajañña \u2014 ") + T("app.motto");
+        QGuiApplication::setApplicationDisplayName(full);   // Windows tự nối tên ứng dụng vào đuôi tiêu đề, trừ khi tiêu đề đã kết thúc bằng đúng tên ấy
+        setWindowTitle(full);   // đổi theo ngôn ngữ
+    }
     const int cur = stack_ ? stack_->currentIndex() : 0;
     iconKey_.clear(); stateKey_.clear(); histAt_ = 0;   // giao diện dựng mới: vẽ lại ở lần đọc kế
     auto* root = new QWidget;
@@ -1140,6 +1145,11 @@ void MainWindow::refreshCare() {
         // Ba ứng dụng giữ nhiều bộ nhớ nhất (từ bảng đã gom ở lõi)
         static const std::vector<AppLoad> none;
         std::vector<AppLoad> byRam = view_ ? view_->top30 : none;
+        // Bỏ công cụ do chính ứng dụng chạy (quét ổ đĩa) và chính ứng dụng: không khuyên người dùng đóng chúng
+        byRam.erase(std::remove_if(byRam.begin(), byRam.end(), [](const AppLoad& a) {
+            const QString n = QString::fromStdString(a.app).toLower();
+            return n.startsWith("chkdsk") || n.startsWith("defrag") || n.startsWith("diskutil") || n.startsWith("sampajanna");
+        }), byRam.end());
         std::sort(byRam.begin(), byRam.end(), [](const AppLoad& a, const AppLoad& b) { return a.ramBytes > b.ramBytes; });
         QStringList parts;
         for (size_t i = 0; i < byRam.size() && i < 3; ++i)
@@ -1181,7 +1191,7 @@ void MainWindow::refreshCare() {
             const char* rk = e.result == MaintResult::Ok ? "care.res.ok" : e.result == MaintResult::Issues ? "care.res.issues" : e.result == MaintResult::Done ? "care.res.done"
                            : e.result == MaintResult::Cancelled ? "care.res.cancelled" : "care.res.failed";
             const QColor c = e.result == MaintResult::Ok ? g_pal.ok : e.result == MaintResult::Issues ? g_pal.wn : e.result == MaintResult::Failed ? g_pal.bad : g_pal.tx2;
-            const QString rtxt = e.kind == MaintKind::Memory ? T("care.hist.mem.res").arg(e.value >= 1000 ? num(double(e.value) / 1024.0, 1) + " GB" : QString::number(e.value) + " MB") : T(rk);
+            const QString rtxt = e.kind == MaintKind::Memory ? T("care.hist.mem.res").arg(e.value >= 1000 ? num(double(e.value) * 1048576.0 / 1e9, 1) + " GB" : QString::number(e.value) + " MB") : T(rk);
             auto* res = new QLabel(QString("<span style='color:%1'>●</span> %2").arg(c.name(), rtxt.toHtmlEscaped())); res->setMinimumWidth(84);
             rl->addWidget(d); rl->addWidget(n, 1); rl->addWidget(res);
             careHistLay_->addWidget(r);

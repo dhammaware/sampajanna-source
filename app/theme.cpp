@@ -78,6 +78,8 @@ QPushButton:disabled { color: %4; background: %2; border-color: %6; }
 QScrollBar:vertical { background: transparent; width: 10px; margin: 0; }
 QScrollBar::handle:vertical { background: %5; border-radius: 5px; min-height: 30px; }
 QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page { background: none; height: 0; }
+QTimeEdit { background: %2; color: %3; border: 1px solid %5; border-radius: 6px; padding: 3px 6px; min-width: 64px; }
+QTimeEdit:disabled { color: %4; }
 QComboBox { background: %2; border: 1px solid %5; border-radius: 6px; padding: 4px 8px; }
 QCheckBox { background: transparent; }
 QCheckBox::indicator { width: 14px; height: 14px; border: 1px solid %4; border-radius: 4px; background: %1; }
