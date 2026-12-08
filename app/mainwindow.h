@@ -171,7 +171,6 @@ private:
     bool narrow_ = false;
     QFrame* sidebar_ = nullptr;
     QWidget* sideFoot_ = nullptr;
-    QLabel* sideState_ = nullptr;
     QLabel* quote_ = nullptr;
     QLabel* selfTag_ = nullptr;
     QString quoteKey_;

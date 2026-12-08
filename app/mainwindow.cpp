@@ -356,8 +356,6 @@ QWidget* MainWindow::sideBar() {
     v->addStretch();
     sideFoot_ = new QWidget;
     auto* fv = new QVBoxLayout(sideFoot_); fv->setContentsMargins(0, 0, 0, 0); fv->setSpacing(6);
-    sideState_ = new QLabel; sideState_->setProperty("sub", true); sideState_->setWordWrap(true);
-    fv->addWidget(sideState_);
     fv->addWidget(new DhammaWheel, 0, Qt::AlignHCenter);
     auto* cr = label(QString::fromUtf8("DhammaWare\nCopyright © 2026 Ujudhammo."), "sub");
     cr->setAlignment(Qt::AlignHCenter);
@@ -1133,7 +1131,6 @@ void MainWindow::refreshOverview() {
         stateKey_ = stateKey;
         footDot_->setStyleSheet(QString("background:%1; border-radius:5px;").arg(levelColor(level).name()));
     }
-    if (sideState_) sideState_->setText(QString("<span style='color:%1'>●</span> %2<br>%3").arg(levelColor(level).name(), title.toHtmlEscaped(), QSysInfo::machineHostName().toHtmlEscaped()));
     {   // câu triết lý: đổi mỗi ngày, đọc tệp tối đa một lần mỗi ngày
         // Câu chọn theo tình trạng máy lúc này: ổn, bận, hoặc có điều cần lưu ý. Đổi theo ngày; đổi tình trạng thì chọn lại.
         const char* grp = (haveSnap_ && !stale_) ? (level != Level::Tot ? "canh" : (ld.cpuPercent && *ld.cpuPercent >= 50) ? "ban" : "on") : "chung";
