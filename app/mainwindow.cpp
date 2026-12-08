@@ -1036,7 +1036,7 @@ void MainWindow::refreshOverview() {
     for (int i = 0; i < 5; ++i) {
         if (i >= int(rows.size())) { topName_[i]->clear(); topCpu_[i]->clear(); topRam_[i]->clear(); continue; }
         const auto& a = rows[size_t(i)];
-        const QString name = QString("%1  %2").arg(i + 1).arg(QString::fromStdString(a.app));
+        const QString name = QString::fromStdString(a.app);   // không đánh số 1–5 (Sư dặn 08/12/2026)
         topName_[i]->setText(topName_[i]->fontMetrics().elidedText(name, Qt::ElideRight, std::max(150, topName_[i]->width())));
         topName_[i]->setToolTip(QString::fromStdString(a.app));
         topName_[i]->setStyleSheet(a.heatsMachine ? "color:" + g_pal.bad.name() : QString());
