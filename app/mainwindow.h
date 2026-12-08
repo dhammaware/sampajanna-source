@@ -20,6 +20,7 @@
 #include "sampajanna/adapt.h"
 #include "service.h"
 #include "theme.h"
+#include "security.h"
 #include "widgets.h"
 #include <QElapsedTimer>
 #include <vector>
@@ -95,7 +96,8 @@ private:
     void goTo(int page);
     void record();                      // thêm số mới vào đường nhỏ và biểu đồ
     void refreshOverview();
-    void applyNarrow();                 // cửa sổ hẹp: menu chỉ biểu tượng, thẻ hai cột, đồ thị xuống dưới
+    void applyNarrow();
+    void refreshMachine();                 // cửa sổ hẹp: menu chỉ biểu tượng, thẻ hai cột, đồ thị xuống dưới
     void toggleKhandha(int i);          // bấm một uẩn: mở dải chi tiết; bấm lần nữa thì thu lại
     void fillKhandhaDetail();
     QString dailyQuote(const char* group) const;
@@ -192,6 +194,14 @@ private:
     std::deque<double> sparkData_[4];
     int trendHours_ = 1;
     QTableWidget* apps_ = nullptr;
+    // Tab Máy: bốn thẻ thông tin, câu dưới tiêu đề, dòng chỉ dẫn (mẫu duyệt 08/12/2026)
+    QLabel* mLine_ = nullptr;
+    QFrame* mBox_[4] = {};
+    QLabel* mVal_[4] = {};
+    QLabel* mSub_[4] = {};
+    QLabel* mSec_ = nullptr;
+    QGridLayout* mGrid_ = nullptr;
+    SecurityProbe* secProbe_ = nullptr;
     QLabel* battDetail_ = nullptr;
     HistoryChart* chart_ = nullptr;
     BatteryChart* batt_ = nullptr;   // đường pin kiểu điện tim
