@@ -48,6 +48,14 @@ bool readSelfUsage(SelfUsage& out) {
     struct rusage ru;
     if (getrusage(RUSAGE_SELF, &ru) != 0) return false;
     out.cpuSec = ru.ru_utime.tv_sec + ru.ru_utime.tv_usec / 1e6 + ru.ru_stime.tv_sec + ru.ru_stime.tv_usec / 1e6;
+    // Bộ nhớ như Activity Monitor hiển thị ở cột "Memory" (phys_footprint). resident_size lớn hơn khoảng 25 MB vì tính cả
+    // thư viện dùng chung (đo trên Mac của Sư 08/12/2026: 104 MB so với 77 MB), làm thẻ báo "Quá mức" sai.
+    task_vm_info_data_t vm;
+    mach_msg_type_number_t vmCount = TASK_VM_INFO_COUNT;
+    if (task_info(mach_task_self(), TASK_VM_INFO, reinterpret_cast<task_info_t>(&vm), &vmCount) == KERN_SUCCESS && vm.phys_footprint > 0) {
+        out.rssBytes = vm.phys_footprint;
+        return true;
+    }
     mach_task_basic_info_data_t info;
     mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
     if (task_info(mach_task_self(), MACH_TASK_BASIC_INFO, reinterpret_cast<task_info_t>(&info), &count) != KERN_SUCCESS) return false;
