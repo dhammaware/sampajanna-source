@@ -730,10 +730,11 @@ void MainWindow::onView() {
     view_ = v;
     if (machineLbl_ && v->info) machineLbl_->setText(machineText());
     snap_ = v->snap;
+    if (!snap_.procs.empty()) lastProcs_ = snap_.procs;
     verdict_ = v->verdict;
     haveSnap_ = true;
     stale_ = false;
-    for (const auto& p : snap_.procs) if (p.gpuPercent > 0) { gpuSeen_ = true; break; }
+    for (const auto& p : lastProcs_) if (p.gpuPercent > 0) { gpuSeen_ = true; break; }
     watchHot();
     watchLoad();
     record();
@@ -862,7 +863,7 @@ void MainWindow::watchLoad() {
     const bool byRam = ram >= c.loadPercent;
     QString body = T(byRam ? "load.ram" : "load.cpu").arg(int(byRam ? ram : cpu));
     const ProcSample* top = nullptr;
-    for (const auto& p : snap_.procs)
+    for (const auto& p : lastProcs_)
         if (!top || (byRam ? p.ramBytes > top->ramBytes : p.cpuPercent > top->cpuPercent)) top = &p;
     if (top) body += " " + T("load.tip").arg(QString::fromStdString(top->app));
     if (!notify_) return;

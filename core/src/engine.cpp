@@ -329,7 +329,7 @@ Effects Engine::onSample(const Snapshot& s) {
     // Top ứng dụng
     const bool hot = (s.thermal.cpuC && *s.thermal.cpuC >= thr::kCpuWatchC) || (s.thermal.osLevel && *s.thermal.osLevel >= 1) ||
                      (s.thermal.perfPercent && *s.thermal.perfPercent < thr::kHotForTopPerf);
-    top_.add(now, s.procs, hot);
+    if (has(s.scope, Scope::Procs)) top_.add(now, s.procs, hot);   // lần đọc bỏ qua tiến trình thì không thêm khung rỗng
     const auto t1 = top_.top(1);
     topApp_ = t1.empty() ? std::string() : t1[0].app;
 

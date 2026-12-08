@@ -105,6 +105,7 @@ static void testConfig() {
     CHECK(e.openSec == 5 && e.bgSec == 60 && e.bgProcsSec == 120);
     CHECK(m.openSec == 2 && m.bgSec == 30 && m.bgProcsSec == 60);
     CHECK(f.openSec == 1 && f.bgSec == 10 && f.bgProcsSec == 30);
+    CHECK(e.openProcsSec == 15 && m.openProcsSec == 6 && f.openProcsSec == 3);   // tiến trình thưa hơn số đo chính
     CHECK(x.openSec == 2 && x.bgSec == 30);
 }
 
