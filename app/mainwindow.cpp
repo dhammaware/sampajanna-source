@@ -1305,11 +1305,21 @@ void MainWindow::refreshOverview() {
     refreshMachine();
 }
 
+// Dựng lại đồ thị chỉ khi có điểm mới (mỗi 30 giây) hoặc người dùng đổi khoảng giờ. Trước đây mỗi lần đọc số (2 giây)
+// đều chép cả ngày dữ liệu, tính lại sáu đường và chạy lại hiệu ứng chuyển, tốn CPU rõ rệt trên Mac (đo 08/12/2026: 2,4%).
 void MainWindow::updateGraphs() {
     const qint64 now = QDateTime::currentSecsSinceEpoch();
-    auto points = [](const std::deque<sj::TracePoint>& d) { return std::vector<sj::TracePoint>(d.begin(), d.end()); };
-    if (batt_) batt_->setData(points(battPct_), points(battCharge_), now - qint64(battHours_) * 3600, now);
-    if (perf_) {
+    const qint64 perfT = perfData_.empty() ? 0 : perfData_.back().t;
+    const qint64 battT = battPct_.empty() ? 0 : battPct_.back().t;
+    const bool perfNew = perf_ && (perfT != gPerfT_ || perfHours_ != gPerfH_);
+    const bool battNew = batt_ && (battT != gBattT_ || battHours_ != gBattH_);
+    if (battNew) {
+        gBattT_ = battT; gBattH_ = battHours_;
+        auto points = [](const std::deque<sj::TracePoint>& d) { return std::vector<sj::TracePoint>(d.begin(), d.end()); };
+        batt_->setData(points(battPct_), points(battCharge_), now - qint64(battHours_) * 3600, now);
+    }
+    if (perfNew) {
+        gPerfT_ = perfT; gPerfH_ = perfHours_;
         perf_->setLabels(T("perf.self"), T("perf.cpusub"), T("perf.temp"), T("ov.disk"), tileVal_[1] ? tileVal_[1]->toolTip() : QString(), T("perf.limitcpu"), T("perf.limitram"));
         perf_->setUpdatedText(T("perf.updated").arg(QDateTime::currentDateTime().toString("HH:mm")));
         perf_->setData(std::vector<sj::PerfSample>(perfData_.begin(), perfData_.end()), now - qint64(perfHours_) * 3600, now);
@@ -1393,7 +1403,14 @@ static QIcon realAppIcon(const sj::AppLoad& a) {
         const QString path = QString::fromStdString(sj::appBundleOf(exe));
         if (cache.contains(path)) return cache.value(path);
         const QIcon icon = provider.icon(QFileInfo(path));
-        if (!icon.isNull()) { cache.insert(path, icon); return icon; }
+        if (!icon.isNull()) {
+            // Chỉ giữ hai cỡ nhỏ (thường và màn Retina): biểu tượng gốc của hãng chứa ảnh rất lớn, giữ cả chục cái tốn hàng chục MB.
+            QIcon small;
+            small.addPixmap(icon.pixmap(16, 16));
+            small.addPixmap(icon.pixmap(32, 32));
+            cache.insert(path, small);
+            return small;
+        }
     }
     return QIcon();
 }

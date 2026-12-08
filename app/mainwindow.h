@@ -194,6 +194,8 @@ private:
     std::deque<double> sparkData_[4];
     int trendHours_ = 1;
     QTableWidget* apps_ = nullptr;
+    qint64 gPerfT_ = -1, gBattT_ = -1;   // dấu của lần dựng đồ thị gần nhất (chỉ dựng lại khi đổi)
+    int gPerfH_ = -1, gBattH_ = -1;
     // Tab Máy: bốn thẻ thông tin, câu dưới tiêu đề, dòng chỉ dẫn (mẫu duyệt 08/12/2026)
     QLabel* mLine_ = nullptr;
     QFrame* mBox_[4] = {};
