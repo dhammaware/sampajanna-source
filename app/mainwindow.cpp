@@ -4,6 +4,7 @@
 #include "mainwindow.h"
 #include "graphs.h"
 #include "noisepage.h"
+#include "alertspage.h"
 #include <functional>
 #include "i18n.h"
 #include "banner.h"
@@ -271,6 +272,7 @@ void MainWindow::applyTheme() {
     const bool dark = themeMode_ == ThemeMode::Dark || (themeMode_ == ThemeMode::Auto && systemIsDark());
     g_pal = sj::palette(dark, skin_);
     if (noise_) noise_->setSkin(g_pal);
+    if (alerts_) alerts_->setSkin(g_pal);
     qApp->setStyleSheet(sj::styleSheet(g_pal));
     updateBar();
     if (stack_) goTo(stack_->currentIndex());   // tô lại biểu tượng menu theo màu mới
@@ -289,7 +291,7 @@ void MainWindow::updateBar() {
 
 void MainWindow::buildUi() {
     const int cur = stack_ ? stack_->currentIndex() : 0;
-    iconKey_.clear(); stateKey_.clear(); remKey_.clear(); histAt_ = 0;   // giao diện dựng mới: vẽ lại ở lần đọc kế
+    iconKey_.clear(); stateKey_.clear(); histAt_ = 0;   // giao diện dựng mới: vẽ lại ở lần đọc kế
     auto* root = new QWidget;
     auto* v = new QVBoxLayout(root); v->setContentsMargins(0, 0, 0, 0); v->setSpacing(0);
 
@@ -325,7 +327,10 @@ void MainWindow::buildUi() {
     noise_->setSkin(g_pal);
     stack_->addWidget(noise_);
     stack_->addWidget(pageSoon("nav.care", "soon.care"));
-    stack_->addWidget(pageReminders());
+    alerts_ = new AlertsPage;
+    connect(alerts_, &AlertsPage::openSettings, this, [this] { goTo(6); });
+    alerts_->setSkin(g_pal);
+    stack_->addWidget(alerts_);
     stack_->addWidget(pageConfig());
 
     auto* foot = new QFrame; foot->setObjectName("statusbar"); foot->setFixedHeight(36);
@@ -376,7 +381,10 @@ void MainWindow::goTo(int page) {
     nav_[page]->setChecked(true);
     const char* icons[7] = {"nav-overview", "nav-machine", "nav-battery", "nav-noise", "nav-care", "nav-alerts", "nav-settings"};
     for (int i = 0; i < 7; ++i) nav_[i]->setIcon(QIcon(tinted(icons[i], i == page ? g_pal.onAc : g_pal.tx2, 21)));
-    if (page == 5 && service_) service_->markAlertsSeen();   // mở trang Cảnh báo là đã xem
+    if (page == 5) {   // mở trang Cảnh báo là đã xem; nhớ cảnh báo nào còn "Mới" trước khi đánh dấu
+        if (alerts_) alerts_->opened(view_.get());
+        if (service_) service_->markAlertsSeen();
+    }
 }
 
 QWidget* MainWindow::pageSoon(const char* titleKey, const char* textKey) {
@@ -811,15 +819,6 @@ QWidget* MainWindow::pageConfig() {
     machineLbl_->setWordWrap(true);
     m->addWidget(machineLbl_);
     m->addWidget(label(T("cfg.privacy"), "sub"));
-    v->addStretch();
-    return scrollWrap(w);
-}
-
-QWidget* MainWindow::pageReminders() {
-    auto* w = new QWidget; auto* v = new QVBoxLayout(w); v->setContentsMargins(18, 16, 18, 16);
-    QVBoxLayout* b;
-    v->addWidget(box(T("tab.reminders"), &b));
-    remList_ = b;
     v->addStretch();
     return scrollWrap(w);
 }
@@ -1350,7 +1349,7 @@ void MainWindow::refresh() {
     const qint64 nowS = QDateTime::currentSecsSinceEpoch();
     if (chart_ && nowS - histAt_ >= 60) { histAt_ = nowS; chart_->setData(history_.load(), g_pal); }
     refreshCalibration();
-    refreshReminders();
+    if (alerts_ && view_) alerts_->setView(*view_);
     refreshOverview();
     updateGraphs();
     if (!haveSnap_) return;
@@ -1519,27 +1518,6 @@ void MainWindow::refreshCalibration() {
     else if (!running) note = suggested ? T("cal.why") : T("cal.notneeded");
     calNote_->setText(note);
     calStart_->setEnabled(snap_.battery.present);
-}
-
-void MainWindow::refreshReminders() {
-    if (!remList_) return;
-    QStringList items;
-    // Nhắc việc suy ra từ cảnh báo đang mở của Engine, không tự quyết ở giao diện.
-    if (view_) for (const auto& a : view_->active) {
-        const QString ev = QString::fromStdString(a.evidence);
-        if (a.kind == AlertKind::LongPlugged) {
-            const int at = ev.indexOf("days=");
-            items << T("rem.plugged").arg(at >= 0 ? ev.mid(at + 5).toInt() : 3);
-        } else if (a.kind == AlertKind::CalibrationAdvice) items << T("rem.cal");
-        else if (a.kind == AlertKind::DiskFull) items << T("rem.disk");
-        else if (a.kind == AlertKind::BatteryWorn) items << T("rem.wear");
-    }
-    if (items.isEmpty()) items << T("rem.none");
-    const QString key = items.join('\n');
-    if (key == remKey_ && remList_->count() > 0) return;   // không đổi thì không dựng lại (tiết kiệm CPU)
-    remKey_ = key;
-    while (auto* it = remList_->takeAt(0)) { delete it->widget(); delete it; }
-    for (const auto& s : items) remList_->addWidget(label(QString::fromUtf8("• ") + s));
 }
 
 // ---------- Sự kiện cửa sổ ----------
