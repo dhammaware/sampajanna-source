@@ -184,6 +184,8 @@ private:
     bool haveSelfPrev_ = false;
     qint64 selfPrevAt_ = 0;
     double selfCpu_ = -1, selfRamMb_ = -1;
+    double selfCpu5_ = -1;                              // CPU trung bình 5 phút, để thẻ không báo oan vì một lúc thao tác
+    std::deque<std::pair<qint64, double>> selfHist_;     // (mili giây, tổng giây CPU), giữ 5 phút
     QLabel* khandhaIcon_[5] = {};
     TrendChart* trend_ = nullptr;
     QLabel* trendTitle_ = nullptr;

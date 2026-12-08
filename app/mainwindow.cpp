@@ -1078,6 +1078,11 @@ void MainWindow::record() {
             const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
             if (haveSelfPrev_ && nowMs > selfPrevAt_) selfCpu_ = selfCpuPercent(selfPrev_, cur, double(nowMs - selfPrevAt_) / 1000.0);
             selfPrev_ = cur; haveSelfPrev_ = true; selfPrevAt_ = nowMs;
+            // Trung bình 5 phút (Sư chốt 08/12/2026): chưa đủ 2 phút dữ liệu thì chưa kết luận (-1)
+            selfHist_.push_back({nowMs, cur.cpuSec});
+            while (selfHist_.size() > 1 && nowMs - selfHist_.front().first > 300000) selfHist_.pop_front();
+            const double spanSec = double(nowMs - selfHist_.front().first) / 1000.0;
+            selfCpu5_ = spanSec >= 120 ? selfCpuPercent(SelfUsage{selfHist_.front().second, 0}, cur, spanSec) : -1.0;
             selfRamMb_ = double(cur.rssBytes) / 1048576.0;
         }
         s.selfCpuPct = selfCpu_; s.selfRamMb = selfRamMb_;
@@ -1275,9 +1280,10 @@ void MainWindow::refreshOverview() {
     } else { tileVal_[3]->setText(T("na")); tileSub_[3]->clear(); }
     // Chính Sampajañña: CPU và RAM của tiến trình này, so với ngân sách "vô hình"
     if (selfRamMb_ >= 0) {
-        tileVal_[4]->setText((selfCpu_ >= 0 ? num(selfCpu_, 1) + "%" : QString::fromUtf8("—")) + " CPU");
+        const double shownCpu = selfCpu5_ >= 0 ? selfCpu5_ : selfCpu_;   // trung bình 5 phút khi đã đủ dữ liệu
+        tileVal_[4]->setText((shownCpu >= 0 ? num(shownCpu, 1) + "%" : QString::fromUtf8("—")) + " CPU");
         tileSub_[4]->setText(T("ov.selfram").arg(num(selfRamMb_, 0)));
-        const bool light = selfCpu_ <= 0.3 && selfRamMb_ <= 80;   // chưa đo CPU (< 0) cũng tính là nhẹ
+        const bool light = (selfCpu5_ < 0 || selfCpu5_ <= 0.3) && selfRamMb_ <= 80;   // chưa đo CPU (< 0) cũng tính là nhẹ
         selfTag_->setText(T(light ? "ov.tag.light" : "ov.tag.over"));
         selfTag_->setStyleSheet(QString("font-size:10px; font-weight:700; padding:0 6px; border-radius:7px; background:%1; color:%2;")
                                     .arg((light ? g_pal.ok : g_pal.wn).name(), g_pal.bg.name()));
