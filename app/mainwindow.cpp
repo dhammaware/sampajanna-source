@@ -333,8 +333,6 @@ void MainWindow::buildUi() {
     noise_->setSkin(g_pal);
     stack_->addWidget(noise_);
     stack_->addWidget(pageCare());
-    stack_->addWidget(pageReminders());
-    stack_->addWidget(pageSoon("nav.care", "soon.care"));
     alerts_ = new AlertsPage;
     connect(alerts_, &AlertsPage::openSettings, this, [this] { goTo(6); });
     alerts_->setSkin(g_pal);
