@@ -56,6 +56,8 @@ protected:
     void hideEvent(QHideEvent*) override;
     void closeEvent(QCloseEvent*) override;
     void changeEvent(QEvent*) override;
+    bool onScreen() const;
+    bool wasOnScreen_ = false;
 
 private:
     void buildUi();

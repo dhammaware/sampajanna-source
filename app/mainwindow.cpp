@@ -721,7 +721,7 @@ void MainWindow::checkStale() {
     const bool s = service_->stale();
     if (s == stale_) return;
     stale_ = s;
-    if (isVisible()) refresh();
+    if (onScreen()) refresh();
 }
 
 void MainWindow::onView() {
@@ -738,7 +738,7 @@ void MainWindow::onView() {
     watchHot();
     watchLoad();
     record();
-    if (isVisible()) refresh();
+    if (onScreen()) refresh();
 }
 
 // Hộp xác nhận bật hoặc tắt ngủ đông (mẫu Sư duyệt 08/12/2026). true khi người dùng bấm đồng ý.
@@ -845,7 +845,7 @@ void MainWindow::closeCountdown() {
     countDlg_->deleteLater();
     countDlg_ = nullptr;
     countLbl_ = nullptr;
-    service_->setVisible(isVisible());
+    service_->setVisible(onScreen());
 }
 
 void MainWindow::watchLoad() {
@@ -1235,8 +1235,12 @@ void MainWindow::refreshReminders() {
 }
 
 // ---------- Sự kiện cửa sổ ----------
-void MainWindow::showEvent(QShowEvent* e) { QMainWindow::showEvent(e); if (service_) service_->setVisible(true); refresh(); }
-void MainWindow::hideEvent(QHideEvent* e) { QMainWindow::hideEvent(e); if (service_) service_->setVisible(countDlg_ != nullptr); }   // đang đếm lùi: vẫn đọc dày
+void MainWindow::showEvent(QShowEvent* e) { QMainWindow::showEvent(e); wasOnScreen_ = onScreen(); if (service_) service_->setVisible(true); refresh(); }
+void MainWindow::hideEvent(QHideEvent* e) { QMainWindow::hideEvent(e); wasOnScreen_ = false; if (service_) service_->setVisible(countDlg_ != nullptr); }   // đang đếm lùi: vẫn đọc dày
+
+// Cửa sổ có đang hiện cho người dùng thấy không: thu nhỏ vào Dock hay thanh tác vụ thì Qt vẫn báo isVisible()
+// và không gửi hideEvent, nên phải xét thêm isMinimized() để chuyển sang lấy mẫu thưa.
+bool MainWindow::onScreen() const { return isVisible() && !isMinimized(); }
 
 void MainWindow::closeEvent(QCloseEvent* e) {
     // Có biểu tượng ở khay thì đóng cửa sổ chỉ ẩn đi, ứng dụng vẫn theo dõi ở nền.
@@ -1249,6 +1253,14 @@ void MainWindow::changeEvent(QEvent* e) {
         if (themeMode_ == ThemeMode::Auto) {
             const bool dark = systemIsDark();
             if (dark != g_pal.dark) { applyTheme(); refresh(); }
+        }
+    }
+    if (e->type() == QEvent::WindowStateChange && service_) {
+        const bool on = onScreen();
+        if (on != wasOnScreen_) {
+            wasOnScreen_ = on;
+            service_->setVisible(on || countDlg_ != nullptr);
+            if (on) refresh();
         }
     }
     QMainWindow::changeEvent(e);
