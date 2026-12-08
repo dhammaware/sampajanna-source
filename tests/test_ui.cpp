@@ -12,6 +12,7 @@
 #include "../app/infobutton.h"
 #include "../app/theme.h"
 #include "../app/security.h"
+#include <QFile>
 #include "../app/maintenance.h"
 #include "../app/memtrim.h"
 #include <cmath>
@@ -90,6 +91,24 @@ static void testMaintParse() {
     TrimResult tr; tr.freeBeforeBytes = 100; tr.freeAfterBytes = 50;
     CHECK(tr.freedBytes() == 0);   // không bao giờ báo số âm
 }
+// Câu triết lý: danh sách mang trong ứng dụng đủ 366 câu, đúng năm nhóm, mỗi dòng đủ ba phần.
+static void testQuotes() {
+    QFile f(":/skin/quotes.txt");
+    CHECK(f.open(QIODevice::ReadOnly | QIODevice::Text));
+    const QStringList lines = QString::fromUtf8(f.readAll()).split('\n', Qt::SkipEmptyParts);
+    CHECK(lines.size() == 366);
+    int chung = 0, on = 0, ban = 0, canh = 0, giaoly = 0, bad = 0;
+    for (const QString& ln : lines) {
+        const QStringList p = ln.split('|');
+        if (p.size() != 3 || p[1].trimmed().isEmpty() || p[2].trimmed().isEmpty()) { ++bad; continue; }
+        const QString g = p[0].trimmed();
+        if (g == "chung") ++chung; else if (g == "on") ++on; else if (g == "ban") ++ban;
+        else if (g == "canh") ++canh; else if (g == "giaoly") ++giaoly; else ++bad;
+    }
+    CHECK(bad == 0);
+    CHECK(chung == 113 && on == 66 && ban == 56 && canh == 52 && giaoly == 79);
+}
+
 // Đọc kết quả lệnh bảo mật (chữ lệnh macOS luôn tiếng Anh); chữ lạ thì "không rõ", không đoán.
 static void testSecurityParse() {
     using namespace sj;
@@ -240,7 +259,7 @@ static void testAlerts() {
 int main(int argc, char** argv) {
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QApplication app(argc, argv);
-    testKeys(); testSecurityParse(); testMaintParse(); testInfoButton();
+    testKeys(); testQuotes(); testSecurityParse(); testMaintParse(); testInfoButton();
     std::printf("%d/%d dat\n", total - fails, total);
     testSkins(); testBanner(); testAlerts();
     std::printf("%d/%d dat (sau Cảnh báo)\n", total - fails, total);

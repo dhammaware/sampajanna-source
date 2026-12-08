@@ -1,0 +1,366 @@
+chung | Rõ biết như nó đang là. | Knowing it as it is.
+chung | Chỉ cần thấy những gì đang diễn ra. | Just see what is happening.
+chung | Quan sát trước, quyết định sau. | Observe first, decide after.
+chung | Không thêm, không bớt. | Add nothing, take nothing away.
+chung | Thấy rõ rồi hãy làm. | See clearly, then act.
+chung | Điều đang xảy ra là điều đang xảy ra. | What is happening is what is happening.
+chung | Ghi nhận mà không can thiệp. | Notice without interfering.
+chung | Không cần kiểm soát mọi thứ, chỉ cần thấy. | No need to control everything, only to see.
+chung | Mỗi con số là một lần nhìn. | Each number is one look.
+chung | Hiện tại là đủ để quan sát. | The present moment is enough to observe.
+chung | Nhìn máy như nó đang là, không như ta mong. | See the machine as it is, not as you wish it were.
+chung | Không vội kết luận từ một con số. | Do not conclude from a single number.
+chung | Một lần nhìn kỹ hơn trăm lần đoán. | One careful look is worth a hundred guesses.
+chung | Số đo là sự thật của khoảnh khắc này. | A number is the truth of this moment.
+chung | Biết mà không phán xét. | Know without judging.
+chung | Thấy được thì không cần lo xa. | If you can see it, there is no need to worry ahead.
+chung | Việc đầu tiên là nhìn cho rõ. | The first thing is to see clearly.
+chung | Không có gì phải thêm vào cho đẹp. | Nothing needs decorating.
+chung | Dữ liệu thế nào, ghi thế ấy. | Record the data as it is.
+chung | Đừng bỏ sót điều đang ở ngay trước mắt. | Do not miss what is right in front of you.
+chung | Mỗi ngày một lần nhìn lại chiếc máy. | Look back at the machine once a day.
+chung | Nhìn lâu một chút sẽ thấy rõ hơn. | Looking a little longer shows more.
+chung | Chú ý nhẹ nhàng, không căng thẳng. | Pay attention gently, without tension.
+chung | Tỉnh táo là biết mình đang nhìn gì. | Clarity is knowing what you are looking at.
+chung | Máy làm việc, ta chỉ cần biết nó đang làm gì. | The machine does its work; you only need to know what it is doing.
+chung | Không cần giải thích mọi thứ, chỉ cần thấy. | No need to explain everything, only to see.
+chung | Hiểu máy bắt đầu từ việc quan sát. | Understanding the machine begins with observation.
+chung | Một bức tranh lớn gồm nhiều tín hiệu nhỏ. | A big picture is made of many small signals.
+chung | Mọi hoạt động đều để lại dấu vết. | Every activity leaves a trace.
+chung | Việc nhỏ cũng đáng được ghi lại. | Small things are also worth recording.
+chung | Ngày hôm nay chưa có trong số liệu của hôm qua. | Today is not yet in yesterday's numbers.
+chung | Mỗi lần mở ứng dụng là một lần nhìn mới. | Each time you open the app is a new look.
+chung | Số liệu nằm lại trên máy này. | The data stays on this machine.
+chung | Không tài khoản, không gửi đi đâu. | No account, nothing sent anywhere.
+chung | Ứng dụng này cố gắng nhẹ để không làm phiền. | This app tries to stay light so as not to disturb.
+chung | Thấy đủ là được, không cần thấy hết. | Seeing enough is enough; you need not see everything.
+chung | Từ số đo đến sự hiểu biết. | From the measurement to understanding.
+chung | Biết máy đang ở đâu thì biết nên làm gì. | Know where the machine stands, and you know what to do.
+chung | Nhìn kỹ rồi mới đụng tay. | Look carefully before touching anything.
+chung | Làm ít mà biết nhiều. | Know much by doing little.
+chung | Chậm lại một chút để thấy rõ. | Slow down a little to see clearly.
+chung | Biết việc đang diễn ra, không hơn. | Know what is happening, no more.
+chung | Một khoảnh khắc rõ biết. | One moment of clear knowing.
+chung | Máy và người đều cần lúc nghỉ. | Machines and people both need rest.
+chung | Việc quan sát cũng cần giữ ngay ngắn. | Observation too needs to be kept in order.
+chung | Chỉ ghi nhận điều có thật. | Record only what is real.
+chung | Điều thấy được thì không cần đoán. | What you can see needs no guessing.
+chung | Rõ biết hôm nay, không lo chuyện mai. | Clear knowing for today, no worry about tomorrow.
+chung | Ngắn gọn, đủ dùng, đúng chỗ. | Short, sufficient, in its place.
+chung | Quan sát không tốn gì, chỉ cần để ý. | Observing costs nothing; it only takes attention.
+chung | Nhẹ nhàng thôi, máy cũng đang cố gắng. | Take it easy; the machine is also doing its best.
+chung | Chiếc máy này đang làm việc cho bạn. | This machine is working for you.
+chung | Mỗi tiến trình đều có lý do chạy. | Every process has a reason to run.
+chung | Biết tên từng việc đang chạy cũng là một cách yên tâm. | Knowing the name of each running task is also a way to feel at ease.
+chung | Không có gì bí mật trong số đo. | Nothing secret in the numbers.
+chung | Nhìn thẳng vào số liệu, bình thản. | Look straight at the data, calmly.
+chung | Hãy để số liệu tự nói. | Let the numbers speak for themselves.
+chung | Không ai bị phán xét ở đây, kể cả CPU. | No one is judged here, not even the CPU.
+chung | Điều gì thấy rõ thì dễ xử lý. | What is clearly seen is easy to handle.
+chung | Đủ thông tin thì đủ bình tĩnh. | With enough information, there is enough calm.
+chung | Bình tĩnh là bước đầu của sửa chữa. | Calm is the first step of repair.
+chung | Biết rõ rồi hãy hành động. | Know clearly before you act.
+chung | Một ngày làm việc của chiếc máy. | A day in the life of the machine.
+chung | Thời gian trôi, số liệu ghi lại. | Time passes; the numbers record it.
+chung | Chú tâm vào việc đang làm. | Give attention to what you are doing.
+chung | Nhìn hiện tại, không đào quá khứ. | Look at the present, do not dig into the past.
+chung | Máy chạy theo điều kiện của nó. | The machine runs according to its conditions.
+chung | Mọi thứ có nguyên nhân của nó. | Everything has its cause.
+chung | Tìm nguyên nhân trước khi trách máy. | Find the cause before blaming the machine.
+chung | Không có gì tự dưng nóng lên. | Nothing heats up for no reason.
+chung | Không có gì tự dưng chậm lại. | Nothing slows down for no reason.
+chung | Mỗi nguyên nhân đều có thể truy ra. | Every cause can be traced back.
+chung | Hiểu nguyên nhân thì bớt khó chịu. | Understanding the cause eases the irritation.
+chung | Quan sát đủ lâu, quy luật sẽ lộ ra. | Observe long enough and the pattern will show.
+chung | Thói quen của máy cũng là thói quen của người. | The habits of the machine are also your habits.
+chung | Giờ làm việc nào máy nặng nhất, bạn có biết? | Which hours is the machine heaviest? Do you know?
+chung | Bạn dùng máy theo cách nào, số liệu sẽ phản ánh. | How you use the machine will show in the numbers.
+chung | Số liệu không khen không chê. | Numbers neither praise nor blame.
+chung | Thay đổi nhỏ có thể thấy được nếu để ý. | Small changes can be seen if you pay attention.
+chung | Giữ máy sạch sẽ, gọn gàng cũng là chăm sóc. | Keeping the machine tidy is also care.
+chung | Một chiếc máy được chú ý sẽ bền hơn. | A machine that is watched lasts longer.
+chung | Chú ý đến máy cũng là chú ý đến việc của mình. | Attending to the machine is attending to your own work.
+chung | Quan sát là cách chăm sóc nhẹ nhất. | Observing is the gentlest form of care.
+chung | Mỗi sáng mở máy là một ngày bắt đầu. | Each morning you open the machine is a new day.
+chung | Chiếc máy nhớ giúp ta những điều ta quên. | The machine remembers for you what you forget.
+chung | Một chút chú ý hôm nay, đỡ phiền ngày mai. | A little attention today saves trouble tomorrow.
+chung | Máy không biết mệt, nhưng có giới hạn. | The machine does not tire, but it has limits.
+chung | Biết giới hạn của máy cũng là biết giới hạn của mình. | Knowing the machine's limits is knowing your own.
+chung | Nhìn máy bằng sự tử tế. | Look at the machine with kindness.
+chung | Đừng đợi máy chậm rồi mới nhìn. | Do not wait for the machine to slow before you look.
+chung | Nhìn lúc máy ổn để biết thế nào là bình thường. | Look when the machine is well, so you know what normal is.
+chung | Quen với số đo bình thường, sẽ nhận ra số đo lạ. | Get used to normal numbers and you will notice the strange ones.
+chung | Hiểu thói quen của máy trong một tuần là đủ. | A week of watching is enough to know the machine's habits.
+chung | Ngày dài, máy cũng cần nghỉ. | A long day; the machine also needs rest.
+chung | Máy yên thì tâm yên. | When the machine is calm, the mind is calm.
+chung | Một cái nhìn, một hơi thở. | One look, one breath.
+chung | Việc đang làm là việc quan trọng nhất lúc này. | The task at hand is the most important one right now.
+chung | Tắt bớt thông báo cũng là cách giữ tâm yên. | Turning off some notifications also keeps the mind calm.
+chung | Mỗi lúc chỉ một việc, làm cho rõ. | One task at a time, done clearly.
+chung | Cuối ngày hãy nhìn lại máy một lần. | At the end of the day, look at the machine once more.
+chung | Biết hôm nay máy đã làm gì cho mình. | Know what the machine did for you today.
+chung | Sampajañña nhìn giúp, bạn cứ làm việc. | Sampajañña watches for you; you just keep working.
+chung | Ứng dụng này ở đây để quan sát, không để quảng cáo. | This app is here to observe, not to advertise.
+chung | Không thu thập gì về bạn, chỉ đo chiếc máy. | Nothing about you is collected; only the machine is measured.
+chung | Ít nhất là ít làm phiền. | At least, it causes little disturbance.
+chung | Chạy nhẹ để máy bạn được nhẹ. | Running lightly so your machine stays light.
+chung | Không biểu tượng nháy, không thông báo ồn. | No blinking icons, no noisy alerts.
+chung | Chỉ nói khi có điều cần nói. | Speak only when there is something to say.
+chung | Im lặng khi mọi thứ ổn. | Be silent when all is well.
+chung | Lời ít, ý rõ. | Few words, clear meaning.
+chung | Thông tin đủ dùng, không dư. | Only information you need, nothing extra.
+chung | Giản dị là cách tôn trọng người dùng. | Simplicity is respect for the user.
+chung | Rõ ràng là cách tôn trọng thời gian. | Clarity is respect for time.
+on | Máy đang ổn, không có gì cần làm. | Machine is normal right now; nothing needs doing.
+on | Tài nguyên còn rộng rãi. | The machine is fine; nothing to do.
+on | Không phát hiện điều bất thường. | No abnormal behaviour detected.
+on | Mọi thứ nằm trong mức bình thường. | Everything is within the normal range.
+on | Hôm nay máy nhẹ nhàng. | The machine is light today.
+on | Nhiệt độ ở mức dễ chịu. | Temperature is comfortable.
+on | Bộ nhớ còn dư cho việc tiếp theo. | Memory is still enough for what comes next.
+on | CPU đang nhàn rỗi, nghỉ ngơi. | CPU is idle; resting.
+on | Chưa có dấu hiệu quá tải. | No sign of overload yet.
+on | Không có gì cần can thiệp lúc này. | Nothing needs intervening right now.
+on | Một lúc yên tĩnh của chiếc máy. | A quiet moment of the machine.
+on | Hệ thống đang ổn định. | The system is stable.
+on | Không cảnh báo nào đang mở. | No alert is open.
+on | Pin đang tiêu thụ vừa phải. | Battery use is moderate.
+on | Ổ đĩa còn chỗ trống. | The disk still has room.
+on | Máy làm việc đều đặn. | The machine works steadily.
+on | Một trạng thái đáng yên tâm. | A state worth feeling at ease about.
+on | Mọi chỉ số nằm trong giới hạn. | Every reading is within its limits.
+on | Không có gì đáng lo, cứ tiếp tục. | Nothing to worry about; carry on.
+on | Cứ làm việc, máy vẫn ổn. | Keep working; the machine is still fine.
+on | Yên tĩnh cũng là một dữ liệu. | Quiet is also a kind of data.
+on | Ngày nhẹ tải, tận dụng để dọn dẹp nếu cần. | A light-load day; use it to tidy up if needed.
+on | Máy khoẻ, không cần làm gì thêm. | The machine is healthy; nothing more to do.
+on | Ổn là đủ, không cần tối ưu thêm. | Fine is enough; no need to optimise further.
+on | Không có tiến trình nào ngốn tài nguyên. | No process is draining resources.
+on | Chưa thấy ứng dụng nào làm máy nặng. | No app has yet made the machine heavy.
+on | Các ứng dụng đang dùng tài nguyên vừa phải. | Running apps use a moderate amount of resources.
+on | Quạt chưa phải làm việc nhiều. | The fan has little work to do.
+on | Máy mát, bộ nhớ còn dư. | The machine is cool and memory is spare.
+on | Tình trạng tốt, ghi nhận và tiếp tục. | Good condition: note it and carry on.
+on | Không tìm thấy điều gì phải lưu ý. | Nothing needing attention has been found.
+on | Bình thường là một tin tốt. | Normal is good news.
+on | Chiếc máy đang làm việc thong thả. | The machine is working at an unhurried pace.
+on | Nhẹ tải, chạy êm. | Light load, running smoothly.
+on | Hệ thống đang ở trạng thái cân bằng. | The system is in balance.
+on | Dung lượng ổ vẫn đủ dùng. | Disk space is still enough.
+on | Mọi thứ đang đúng chỗ. | Everything is where it should be.
+on | Không có gì bất thường trong mười phút qua. | Nothing abnormal in the last ten minutes.
+on | Mức dùng tài nguyên ổn định. | Resource use is steady.
+on | Máy đang nghỉ ngơi giữa các việc. | The machine is resting between tasks.
+on | Một khoảng lặng của hệ thống. | A quiet pause in the system.
+on | Chưa cần đóng ứng dụng nào. | No need to close any app yet.
+on | Chưa cần khởi động lại. | No restart needed yet.
+on | Nhiệt độ ổn, hiệu năng ổn. | Temperature and performance are fine.
+on | Máy chạy đúng tốc độ của nó. | The machine runs at its own speed.
+on | Việc đang chạy đều nhẹ. | Running tasks are light.
+on | Số đo hôm nay giống một ngày bình yên. | Today's numbers look like a peaceful day.
+on | Không có dấu hiệu máy bị ép làm quá sức. | No sign the machine is being pushed beyond its strength.
+on | Máy có chỗ để thở. | The machine has room to breathe.
+on | Hôm nay máy dư sức. | Today the machine has plenty to spare.
+on | Hôm nay máy không đòi hỏi gì. | Today the machine asks for nothing.
+on | Chiếc máy đang thư thái. | The machine is at ease.
+on | Một ngày yên của hệ thống. | A peaceful day for the system.
+on | Máy đang ngồi yên, đợi bạn. | The machine is waiting for you.
+on | Mọi thứ chạy êm. | Everything runs smoothly.
+on | Không tiếng quạt, không lo âu. | No fan noise, no worry.
+on | Tài nguyên đủ cho mọi việc bạn định làm. | Resources are enough for everything you plan to do.
+on | Máy sẵn sàng khi bạn cần. | The machine is ready when you need it.
+on | Pin và nhiệt đều ổn. | Battery and temperature are both fine.
+on | Sức khoẻ máy tốt, cứ yên tâm làm việc. | Good machine health; carry on with your work.
+on | Không có gì thay đổi lớn trong mười phút qua. | Nothing big has changed in the last ten minutes.
+on | Mọi tiến trình đều nhẹ nhàng. | All processes are light.
+on | Ổn định cũng là một điều đáng ghi nhận. | Stability is also worth noting.
+on | Hãy tận dụng lúc máy khoẻ để làm việc cần tập trung. | Use the machine's healthy moment for focused work.
+on | Không điều gì cần sửa lúc này. | Nothing needs fixing right now.
+on | Cứ để máy yên. | Leave the machine alone.
+ban | Máy đang bận hơn thường lệ. | The machine is busier than usual.
+ban | Nhiều việc đang được xử lý cùng lúc. | Many tasks are being handled at once.
+ban | CPU đang làm việc nhiều. | CPU is doing a lot of work.
+ban | Bộ nhớ đang được dùng khá nhiều. | Memory is being used quite heavily.
+ban | Có vài ứng dụng đang cần nhiều tài nguyên. | A few apps need a lot of resources.
+ban | Hãy quan sát thêm trước khi can thiệp. | Observe a little longer before you step in.
+ban | Tải cao thường chỉ là tạm thời. | High load is usually temporary.
+ban | Một việc nặng đang chạy, đợi nó xong. | One heavy task is running; wait for it to finish.
+ban | Đừng vội đóng, hãy xem việc gì đang chạy. | Do not close in a hurry; see what is running.
+ban | Tải tăng lên là chuyện bình thường khi làm việc nặng. | Load rising is normal when doing heavy work.
+ban | Máy đang làm hết sức, cho nó chút thời gian. | The machine is doing its best; give it a moment.
+ban | Nhiều tiến trình cùng hoạt động. | Several processes are running together.
+ban | Xem danh sách ứng dụng để biết việc nào nặng nhất. | Look at the app list to see which task is heaviest.
+ban | Tài nguyên đang được dùng tích cực. | Resources are being used actively.
+ban | Quạt có thể quay nhanh hơn lúc này. | The fan may spin faster now.
+ban | Chờ việc nặng qua đi rồi hãy đánh giá. | Wait for the heavy work to pass before judging.
+ban | Mức dùng đang cao, chưa phải bất thường. | Usage is high, but not abnormal.
+ban | Có ứng dụng đang chiếm nhiều bộ nhớ. | Some app is using a lot of memory.
+ban | Xem ứng dụng nào đang nặng, rồi tự quyết. | See which app is heavy, then decide for yourself.
+ban | Việc nặng rồi cũng xong. | Heavy work will finish in time.
+ban | Nếu máy chậm, hãy xem phần ứng dụng. | If the machine is slow, look at the app section.
+ban | Một ứng dụng đang dùng nhiều CPU hơn các ứng dụng khác. | One app is using more CPU than the others.
+ban | Số đo cao không có nghĩa là có lỗi. | A high reading does not mean there is a fault.
+ban | Hãy xem số đo trong mười phút, không phải một giây. | Look at the readings over ten minutes, not a single second.
+ban | Máy bận vì bạn đang bận. | The machine is busy because you are busy.
+ban | Tạm dừng một việc nặng có thể giúp máy dễ thở. | Pausing one heavy task may help the machine breathe.
+ban | Khi tải xuống, máy sẽ tự nhẹ lại. | When it downloads, the machine will lighten itself.
+ban | Chưa cần làm gì, chỉ cần để ý. | Nothing needs doing yet; just keep an eye on it.
+ban | Giữ bình tĩnh khi máy chậm. | Stay calm when the machine is slow.
+ban | Tài nguyên đang được dùng nhiều, nhưng còn trong giới hạn. | Resources are in heavy use, but within limits.
+ban | Một lúc bận rộn của chiếc máy. | A busy moment for the machine.
+ban | Đợi một chút rồi nhìn lại. | Wait a little, then look again.
+ban | Đang có nhiều việc chạy nền. | Many background tasks are running.
+ban | Kết thúc việc không cần thiết nếu muốn máy nhẹ hơn. | Ending unnecessary tasks can make the machine lighter.
+ban | Đóng bớt thẻ trình duyệt thường giúp ích. | Closing some browser tabs usually helps.
+ban | Việc nặng nhất có thể không phải việc đang mở. | The heaviest task may not be the one you have open.
+ban | Nhìn trước, đóng sau. | Look first, close later.
+ban | Hôm nay máy làm việc nhiều hơn mọi hôm. | The machine is working harder than on any other day.
+ban | Máy cần thêm chút thời gian. | The machine needs a little more time.
+ban | Có việc đang tăng tải, theo dõi thêm. | Load is climbing; keep watching.
+ban | Bận không phải là hỏng. | Being busy is not being broken.
+ban | Chia việc ra, máy sẽ nhẹ hơn. | Split the work up and the machine will be lighter.
+ban | Đừng chạy nhiều việc nặng một lúc. | Do not run many heavy tasks at once.
+ban | Mỗi lần chỉ một việc nặng là đủ. | One heavy task at a time is enough.
+ban | Việc đang nặng, kết quả sẽ có sau. | A heavy task is running; the result will come later.
+ban | Hãy uống một ngụm nước trong lúc máy làm. | Drink some water while the machine works.
+ban | Cho máy làm xong rồi hãy bấm tiếp. | Let the machine finish before you press again.
+ban | Bấm liên tục không làm máy nhanh hơn. | Pressing repeatedly does not make the machine faster.
+ban | Nhiều cửa sổ mở thì máy nhiều việc. | Many open windows mean more work for the machine.
+ban | Hãy đóng thẻ trình duyệt đã đọc xong. | Close browser tabs you have finished reading.
+ban | Biết việc nào nặng thì chọn được việc nào hoãn. | Knowing which task is heavy lets you choose which to defer.
+ban | Máy đang gánh nhiều việc, hãy nhẹ tay. | The machine is carrying much; go lightly.
+ban | Tải cao kéo dài mới đáng quan tâm. | Sustained high load is what deserves attention.
+ban | Chờ thêm một chút, rồi xem số đo. | Wait a little more, then look at the readings.
+ban | Tải cao lúc cài đặt, cập nhật là bình thường. | High load during installs and updates is normal.
+ban | Việc nền đang chạy, như tìm kiếm hay đồng bộ. | Background work such as search or sync is running.
+canh | Có điều cần lưu ý. | Something needs your attention.
+canh | Một vài dấu hiệu cần xem kỹ. | Some signs need a closer look.
+canh | Có thứ đang vượt mức thông thường. | Something is beyond the usual range.
+canh | Máy đang cần thêm không gian. | The machine needs more space.
+canh | Nhiệt độ cao hơn bình thường. | Temperature is higher than normal.
+canh | Một ứng dụng đang chiếm nhiều tài nguyên. | One app is using a lot of resources.
+canh | Hãy xem kỹ trước khi tiếp tục. | Look carefully before going on.
+canh | Có sự thay đổi đáng chú ý. | There has been a noticeable change.
+canh | Đây là lời nhắc nhẹ, chưa phải báo động. | This is a gentle reminder, not yet an alarm.
+canh | Có thể đến lúc kiểm tra thêm. | It may be time to check further.
+canh | Máy đang nóng, hãy cho nó thoáng khí. | The machine is hot; give it some air.
+canh | Nhấc máy khỏi chăn, nệm nếu đang đặt trên đó. | Lift the machine off blankets or pillows if it is on them.
+canh | Bộ nhớ gần đầy, nên đóng bớt ứng dụng. | Memory is nearly full; close some apps.
+canh | Ổ đĩa gần đầy, nên dọn bớt tệp. | The disk is nearly full; clear some files.
+canh | Pin đã chai nhiều, nên tính chuyện thay. | The battery has worn quite a lot; consider replacing it.
+canh | CPU giảm tốc để tự bảo vệ. | The CPU is slowing down to protect itself.
+canh | Một cảnh báo đang mở, hãy xem trang Cảnh báo. | One alert is open; see the Alerts page.
+canh | Đừng bỏ qua cảnh báo kéo dài. | Do not ignore alerts that persist.
+canh | Cảnh báo ngắn có thể bỏ qua, cảnh báo dài nên xem. | A short alert can be passed over; a long one should be read.
+canh | Máy nóng lâu sẽ mau hao. | Heat that lasts long will wear the machine out sooner.
+canh | Hãy xem ứng dụng nào làm máy nóng. | Look at which app is making the machine hot.
+canh | Có việc cần quyết định, nhưng không gấp. | Something needs a decision, but not urgently.
+canh | Xem lại số đo rồi mới quyết định. | Look at the readings again before deciding.
+canh | Máy đang báo hiệu, hãy lắng nghe. | The machine is signalling; listen.
+canh | Nhẹ nhàng đóng bớt việc đang mở. | Gently close some of the open work.
+canh | Lưu công việc trước khi làm gì khác. | Save your work before doing anything else.
+canh | Khi nghi ngờ, hãy lưu việc trước. | When in doubt, save first.
+canh | Một ứng dụng có thể đang bị treo. | An app may be frozen.
+canh | Nếu máy quá nóng, hãy cho nó nghỉ. | If the machine is too hot, let it rest.
+canh | Hãy chọn nơi đặt máy thoáng và phẳng. | Choose a place for the machine that is airy and flat.
+canh | Cắm sạc liên tục nhiều ngày thì nên bật giới hạn sạc. | Charging constantly for many days? Consider turning on a charge limit.
+canh | Pin nóng thì chậm sạc lại một chút. | When the battery is hot, charge it more slowly for a while.
+canh | Quạt quay mạnh là dấu hiệu máy đang vất vả. | A fast-spinning fan means the machine is working hard.
+canh | Hãy cho máy nghỉ nếu đã làm việc lâu. | If you have been working long, let the machine rest.
+canh | Điều bất thường nên được xem, không nên bỏ qua. | Something unusual should be looked at, not ignored.
+canh | Xem nguyên nhân trước khi khởi động lại. | Look at the cause before restarting.
+canh | Đóng ứng dụng nặng nhất trước. | Close the heaviest app first.
+canh | Nhìn trang Máy để biết thêm chi tiết. | Look at the Machine page for more detail.
+canh | Máy đang gắng sức hơn mức nên. | The machine is working harder than it should.
+canh | Chưa nguy hiểm, nhưng nên chú ý. | Not dangerous yet, but worth watching.
+canh | Máy báo hiệu bằng nhiệt độ, hãy nhìn nhiệt độ. | The machine signals through temperature; look at the temperature.
+canh | Không cần hoảng, chỉ cần xem. | No need to panic; just look.
+canh | Cảnh báo là thông tin, không phải lỗi của bạn. | An alert is information, not your fault.
+canh | Xem trang Cảnh báo để biết rõ điều gì đang xảy ra. | Look at the Alerts page to see clearly what is happening.
+canh | Lúc máy nóng, tạm dừng một việc nặng. | When the machine is hot, pause one heavy task.
+canh | Máy nóng thường vì thông gió kém. | Heat often comes from poor ventilation.
+canh | Hãy chạm vào đáy máy: nóng thì cho nghỉ. | Feel the bottom of the machine: if it is hot, let it rest.
+canh | Bụi bám lâu cũng làm máy nóng. | Dust that builds up over time also heats the machine.
+canh | Dọn bụi, thoáng khí cũng là chăm sóc. | Cleaning dust and keeping air moving is also care.
+canh | Nhớ lưu việc đang làm. | Remember to save the work you are doing.
+canh | Kiểm tra pin nếu cảnh báo lặp lại nhiều lần. | Check the battery if an alert keeps returning.
+canh | Một cảnh báo xuất hiện nhiều lần đáng được xem kỹ. | An alert that keeps appearing deserves a closer look.
+giaoly | Sắc, thọ, tưởng, hành, thức: năm nhóm để nhìn một đời sống. | Knowing is the beginning of wisdom.
+giaoly | Rūpa là phần vật chất của chiếc máy. | Rūpa is the physical part of the machine.
+giaoly | Vedanā là điều ta cảm nhận được: nóng, mát, hao pin. | Vedanā is what can be felt: heat, cool, battery drain.
+giaoly | Saññā là sự nhận ra: ứng dụng nào đang nặng. | Saññā is recognition: which app is heavy.
+giaoly | Saṅkhāra là những việc đang được tạo tác và chạy. | Saṅkhāra is what is being made and run.
+giaoly | Viññāṇa là sự biết: hệ điều hành và cảnh báo. | Viññāṇa is awareness: the operating system and alerts.
+giaoly | Mọi thứ do điều kiện mà có. | Everything arises from conditions.
+giaoly | Có điều kiện thì có hiện tượng. | Where there are conditions, there are phenomena.
+giaoly | Hết điều kiện thì hiện tượng lắng xuống. | When the conditions cease, phenomena subside.
+giaoly | Tiến trình sinh lên rồi sẽ diệt. | A process arises, and will pass away.
+giaoly | Không có tiến trình nào chạy mãi. | No process runs forever.
+giaoly | Tải cao rồi cũng sẽ qua. | Heavy load will also pass.
+giaoly | Nhiệt độ lên rồi sẽ xuống. | When temperature rises, it will fall again.
+giaoly | Bộ nhớ đầy rồi sẽ được giải phóng. | Full memory will be freed in time.
+giaoly | Mọi hiện tượng đều thay đổi. | Every phenomenon changes.
+giaoly | Điều gì sinh lên đều có thể diệt đi. | Whatever arises can also pass away.
+giaoly | Quan sát sự thay đổi mà không bám vào nó. | Observe change without clinging to it.
+giaoly | Không nắm giữ con số, chỉ thấy nó đi qua. | Do not hold on to the number; just see it pass.
+giaoly | Biết con số, không dính vào con số. | Know the number without being caught by it.
+giaoly | Thấy sự thay đổi là thấy một sự thật. | Seeing change is seeing a truth.
+giaoly | Vô thường cũng có mặt trong chiếc máy. | Impermanence is present in the machine too.
+giaoly | Không có gì ở yên một chỗ. | Nothing stays in one place.
+giaoly | Mỗi giây số đo lại khác. | Each second the reading is different.
+giaoly | Các nhóm tồn tại nương vào nhau. | Groups exist by leaning on one another.
+giaoly | Cái này có thì cái kia có. | When this is, that is.
+giaoly | Không có tiến trình nào đứng riêng một mình. | No process stands alone.
+giaoly | Chiếc máy là sự hợp lại của nhiều phần. | The machine is the coming together of many parts.
+giaoly | Phần cứng và phần mềm nương vào nhau mà chạy. | Hardware and software run by leaning on each other.
+giaoly | Tỉnh giác trong từng việc đang làm. | Mindfulness in each task at hand.
+giaoly | Sampajañña là sự rõ biết trong lúc đang làm. | Sampajañña is clear knowing while doing.
+giaoly | Sati là nhớ để ý, sampajañña là biết rõ. | Sati is remembering to attend; sampajañña is knowing clearly.
+giaoly | Biết mình đang làm gì là bước đầu. | Knowing what you are doing is the first step.
+giaoly | Biết rõ việc đang diễn ra, không thêm, không bớt. | Know clearly what is happening, adding nothing and taking nothing away.
+giaoly | Rõ biết không cần vội vàng. | Clear knowing needs no haste.
+giaoly | Rõ biết là thấy đúng như nó là. | Clear knowing is seeing things as they are.
+giaoly | Thấy đúng thì ít khổ vì chuyện không đáng. | Seeing rightly means less suffering over things that do not matter.
+giaoly | Không mong máy khác đi, chỉ biết nó đang thế nào. | Do not wish the machine were different; just know how it is.
+giaoly | Không cố thay đổi điều chưa thấy rõ. | Do not try to change what you have not yet seen clearly.
+giaoly | Nhìn trước, hiểu sau, làm sau cùng. | Look first, understand later, act last.
+giaoly | Mỗi việc làm đều có hệ quả. | Every action has consequences.
+giaoly | Nghiệp là việc làm; máy cũng ghi lại việc đã làm. | Kamma is action; the machine also records what was done.
+giaoly | Điều đã chạy để lại dấu trong nhật ký. | What has run leaves a mark in the log.
+giaoly | Hành động hôm nay hình thành tình trạng ngày mai. | Today's actions shape tomorrow's condition.
+giaoly | Chăm sóc nhỏ mỗi ngày dễ hơn sửa lớn một lần. | Small daily care is easier than one large repair.
+giaoly | Chừng mực là biết đủ. | Moderation is knowing what is enough.
+giaoly | Biết đủ cũng là cách tiết kiệm tài nguyên. | Knowing enough is also a way of saving resources.
+giaoly | Ít việc chạy nền thì máy ít mệt. | Few background tasks mean a less tired machine.
+giaoly | Tránh nhiều việc cùng lúc cũng là một cách chọn. | Avoiding many things at once is also a choice.
+giaoly | Giữ giản dị, ứng dụng vẫn đủ dùng. | Keep it simple, and the app is still enough.
+giaoly | Nhìn thấy khổ nhỏ trước khi nó thành khổ lớn. | See small troubles before they become large.
+giaoly | Chú tâm vào một việc thì làm tốt việc ấy. | Attend to one thing and you will do it well.
+giaoly | Điều ta đang chú ý sẽ rõ lên. | What you attend to becomes clear.
+giaoly | Tâm yên thì thấy rõ hơn. | With a calm mind, you see more clearly.
+giaoly | Hơi thở vào, hơi thở ra, một lần quan sát. | Breathe in, breathe out: one observation.
+giaoly | Nghỉ giữa giờ là cách giữ tâm và máy khoẻ. | A break in the middle of the hour keeps both mind and machine healthy.
+giaoly | Việc gì cũng có lúc nghỉ. | Every task has a time to rest.
+giaoly | Không vội, không chậm, đúng lúc. | Neither hurrying nor lagging, at the right time.
+giaoly | Thấy chiếc máy như thấy một hiện tượng. | See the machine as you would see a phenomenon.
+giaoly | Không có chủ nhân thật sự của các con số. | There is no true owner of the numbers.
+giaoly | Số đo đến rồi đi, ta chỉ nhìn. | The reading comes and goes; we only watch.
+giaoly | Thấy rõ thì biết khi nào nên dừng. | Seeing clearly tells you when to stop.
+giaoly | Biết dừng cũng là một sự hiểu biết. | Knowing when to stop is also a kind of understanding.
+giaoly | Biết hơi thở, biết máy, biết việc đang làm. | Know the breath, know the machine, know the work at hand.
+giaoly | Chánh niệm là nhớ để ý đến hiện tại. | Mindfulness is remembering to attend to the present.
+giaoly | Hiện tại là nơi duy nhất có thể làm việc. | The present is the only place where work can be done.
+giaoly | Quá khứ đã qua, tương lai chưa tới. | The past has passed; the future has not yet come.
+giaoly | Đừng bám vào số đo của giờ trước. | Do not cling to the readings of the last hour.
+giaoly | Điều kiện đổi thì kết quả đổi. | When conditions change, the results change.
+giaoly | Điều gì nương duyên sinh thì nương duyên diệt. | Whatever arises through conditions passes away through conditions.
+giaoly | Không khen không chê, chỉ thấy. | Neither praise nor blame; only see.
+giaoly | Thấy như thật là bắt đầu của hiểu. | Seeing things as they are is the beginning of understanding.
+giaoly | Hiểu đúng là điều kiện của hành động đúng. | Right understanding is the condition for right action.
+giaoly | Biết đủ là giàu. | Knowing enough is wealth.
+giaoly | Ít mong cầu thì ít bận rộn. | Few desires mean few worries.
+giaoly | Một việc làm xong, một việc buông. | One task finished, one task let go.
+giaoly | Làm xong thì buông, đừng mang theo. | Finish the work and let it go; do not carry it with you.
+giaoly | Nhẹ nhàng đón nhận điều đang đến. | Welcome what comes gently.
+giaoly | Bình thản trước tải cao, bình thản trước tải thấp. | Be calm before high load, calm before low load.
+giaoly | Cả hai đều chỉ là trạng thái đang đi qua. | Both are only states passing by.
