@@ -353,7 +353,7 @@ const QHash<QString, Pair>& table() {
         {"ov.ex.os", {"Hệ điều hành", "Operating system"}},
         {"ov.ex.alerts", {"Cảnh báo đang mở", "Open alerts"}},
         {"tip.ov.self.title", {"Chính Sampajañña", "Sampajañña itself"}},
-        {"tip.ov.self.body", {"CPU và RAM mà chính ứng dụng này đang dùng, đo mỗi 30 giây. Mức cho phép: dưới 0,3% CPU và 80 MB RAM khi nhàn rỗi. Vượt thì thẻ báo Quá mức.", "The CPU and RAM this app itself uses, measured every 30 seconds. Allowed: under 0.3% CPU and 80 MB RAM when idle. Beyond that the card shows Over budget."}},
+        {"tip.ov.self.body", {"CPU (trung bình 5 phút) và RAM mà chính ứng dụng này đang dùng, đo mỗi 30 giây. Mức cho phép: dưới 0,3% CPU và 80 MB RAM khi nhàn rỗi. Vượt thì thẻ báo Quá mức.", "The CPU (5-minute average) and RAM this app itself uses, measured every 30 seconds. Allowed: under 0.3% CPU and 80 MB RAM when idle. Beyond that the card shows Over budget."}},
         {"sum.cpu", {"CPU thấp", "CPU low"}},
         {"sum.ram", {"bộ nhớ còn dư", "memory to spare"}},
         {"sum.noalert", {"không có cảnh báo", "no alerts"}},

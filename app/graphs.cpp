@@ -87,6 +87,10 @@ TweenedChart::TweenedChart(int rows, QWidget* parent) : QWidget(parent), rows_(s
 }
 
 void TweenedChart::setTargets(const std::vector<QVector<double>>& targets) {
+    // Số mới giống hệt số đang hiện thì không làm gì (không chạy lại hiệu ứng, không vẽ lại).
+    bool same = true;
+    for (size_t r = 0; r < rows_.size() && r < targets.size() && same; ++r) same = rows_[r].to == targets[r];
+    if (same && hasData()) return;
     for (size_t r = 0; r < rows_.size() && r < targets.size(); ++r) {
         Row& row = rows_[r];
         row.to = targets[r];
