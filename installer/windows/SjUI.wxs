@@ -16,8 +16,6 @@
       <TextStyle Id="Sj_Font_Hint" FaceName="Tahoma" Size="8" Red="89" Green="99" Blue="110" />
       <Property Id="DefaultUIFont" Value="WixUI_Font_Normal" />
       <Property Id="WixUI_Mode" Value="Custom" />
-      <!-- Trang chào ghi rõ số phiên bản (Sư dặn 08/12/2026). -->
-      <Text Id="WelcomeDlgDescription">The Setup Wizard will install [ProductName] version [ProductVersion] on your computer. Click Next to continue or Cancel to exit the Setup Wizard.</Text>
 
       <DialogRef Id="ErrorDlg" />
       <DialogRef Id="FatalError" />
