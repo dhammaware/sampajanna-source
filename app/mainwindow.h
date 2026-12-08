@@ -21,6 +21,7 @@
 #include "service.h"
 #include "theme.h"
 #include "security.h"
+#include "maintenance.h"
 #include "widgets.h"
 #include <QElapsedTimer>
 #include <vector>
@@ -39,6 +40,8 @@ class QVBoxLayout;
 class QHBoxLayout;
 class QGridLayout;
 class QFrame;
+class QProgressBar;
+class QToolButton;
 
 namespace sj {
 
@@ -108,6 +111,9 @@ private:
     QWidget* pageApps();
     QWidget* pageConfig();
     QWidget* pageReminders();
+    QWidget* pageCare();
+    void refreshCare();
+    void runMaintenance(MaintKind k);
 
     Service* service_ = nullptr;
     bool stale_ = false;
@@ -198,6 +204,18 @@ private:
     std::deque<double> sparkData_[4];
     int trendHours_ = 1;
     QTableWidget* apps_ = nullptr;
+    // Tab Bảo trì
+    Maintenance* maint_ = nullptr;
+    QLabel* careRes_[2] = {};        // dòng kết quả (chấm màu + chữ)
+    QLabel* careSub_[2] = {};        // lần cuối + mô tả
+    QPushButton* careGo_[2] = {};
+    QPushButton* careStop_ = nullptr;
+    QProgressBar* careBar_ = nullptr;
+    QLabel* careReco_ = nullptr;
+    QVBoxLayout* careHistLay_ = nullptr;
+    QWidget* careHistBody_ = nullptr;
+    QToolButton* careHistBtn_ = nullptr;
+    QString careHistKey_;
     qint64 gPerfT_ = -1, gBattT_ = -1;   // dấu của lần dựng đồ thị gần nhất (chỉ dựng lại khi đổi)
     int gPerfH_ = -1, gBattH_ = -1;
     // Tab Máy: bốn thẻ thông tin, câu dưới tiêu đề, dòng chỉ dẫn (mẫu duyệt 08/12/2026)

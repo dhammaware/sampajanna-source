@@ -324,7 +324,7 @@ void MainWindow::buildUi() {
     connect(noise_, &NoisePage::openSettings, this, [this] { goTo(6); });
     noise_->setSkin(g_pal);
     stack_->addWidget(noise_);
-    stack_->addWidget(pageSoon("nav.care", "soon.care"));
+    stack_->addWidget(pageCare());
     stack_->addWidget(pageReminders());
     stack_->addWidget(pageConfig());
 
@@ -659,7 +659,11 @@ void MainWindow::refreshMachine() {
     // Ổ hệ thống: sức khỏe do tab Bảo trì cung cấp; chưa có thì nói thật là chưa kiểm tra
     if (disk >= 0) {
         setT(mVal_[2], T("ov.diskused").arg(num(disk, 0)));
-        setT(mSub_[2], T("may.disksub").arg(num(double(*ld.diskFree) / 1e9, 0), T("may.health.none")));
+        QString health = T("may.health.none");
+        MaintEntry chk;
+        if (maint_ && maint_->lastOf(MaintKind::Check, chk) && (chk.result == MaintResult::Ok || chk.result == MaintResult::Issues))
+            health = T(chk.result == MaintResult::Ok ? "may.health.ok" : "may.health.issues").arg(QDateTime::fromSecsSinceEpoch(chk.when).toString("dd/MM"));
+        setT(mSub_[2], T("may.disksub").arg(num(double(*ld.diskFree) / 1e9, 0), health));
     } else { setT(mVal_[2], T("na")); setT(mSub_[2], QString()); }
     // Hệ điều hành
     if (info) {
@@ -675,6 +679,196 @@ void MainWindow::refreshMachine() {
     add(s.firewall, "may.fw"); add(s.encryption, "may.enc"); add(s.sip, "may.sip");
     setT(mSec_, sec.join(QString::fromUtf8(" · ")));
     mSec_->setVisible(!sec.isEmpty());
+}
+
+// ---------- Tab Bảo trì (mẫu Sư duyệt 08/12/2026) ----------
+static QString dateText(qint64 t) { return QDateTime::fromSecsSinceEpoch(t).toString("dd/MM/yyyy"); }
+
+QWidget* MainWindow::pageCare() {
+    auto* w = new QWidget; auto* v = new QVBoxLayout(w); v->setContentsMargins(18, 8, 18, 8); v->setSpacing(8);
+    auto* head = new QHBoxLayout; head->setSpacing(10);
+    auto* title = new QLabel(T("nav.care")); title->setProperty("title", true); title->setStyleSheet("font-size:22px;");
+    head->addWidget(title); head->addWidget(label(T("care.sub"), "sub"), 1);
+    v->addLayout(head);
+    auto* line = label(T("care.line"), "sub");
+    line->setStyleSheet("font-family:'Source Serif 4','Georgia',serif; font-style:italic; font-size:13px;");
+    v->addWidget(line);
+
+    maint_ = new Maintenance(this);
+    connect(maint_, &Maintenance::changed, this, [this] { refreshCare(); refreshMachine(); });
+    connect(maint_, &Maintenance::progress, this, [this](int p) {
+        if (!careBar_) return;
+        careBar_->setRange(0, p < 0 ? 0 : 100);   // không biết phần trăm thì thanh chạy qua lại
+        if (p >= 0) careBar_->setValue(p);
+    });
+
+    // Hai thẻ: kiểm tra và tối ưu
+    auto* cards = new QGridLayout; cards->setSpacing(8);
+    const char* titles[2] = {"care.check", "care.opt"};
+    const char* tips[2] = {"care.check", "care.opt"};
+    const char* goKeys[2] = {"care.check.go", "care.opt.go"};
+    for (int i = 0; i < 2; ++i) {
+        auto* f = new QFrame; f->setObjectName("tile");
+        auto* tv = new QVBoxLayout(f); tv->setContentsMargins(12, 8, 10, 8); tv->setSpacing(4);
+        auto* th = new QHBoxLayout;
+        auto* tt = new QLabel(T(titles[i])); tt->setStyleSheet("font-weight:700;");
+        th->addWidget(tt); th->addStretch(); th->addWidget(new InfoButton(tips[i]));
+        tv->addLayout(th);
+        careRes_[i] = new QLabel; careRes_[i]->setStyleSheet("font-size:15px; font-weight:700;");
+        careSub_[i] = label(QString(), "sub"); careSub_[i]->setWordWrap(true); careSub_[i]->setStyleSheet("font-size:11px;");
+        tv->addWidget(careRes_[i]); tv->addWidget(careSub_[i]);
+        if (i == 0) {
+            careBar_ = new QProgressBar; careBar_->setRange(0, 100); careBar_->setTextVisible(false); careBar_->setFixedHeight(8); careBar_->setVisible(false);
+            tv->addWidget(careBar_);
+        }
+        auto* row = new QHBoxLayout;
+        careGo_[i] = new QPushButton(T(goKeys[i])); careGo_[i]->setCursor(Qt::PointingHandCursor);
+        TipRegistry::exempt(careGo_[i], QString::fromUtf8("nút chạy: (i) cạnh tên thẻ đã giải thích việc này"));
+        const MaintKind k = i == 0 ? MaintKind::Check : MaintKind::Optimize;
+        connect(careGo_[i], &QPushButton::clicked, this, [this, k] { runMaintenance(k); });
+        row->addWidget(careGo_[i]);
+        if (i == 0) {
+            careStop_ = new QPushButton(T("care.stop")); careStop_->setVisible(false);
+            TipRegistry::exempt(careStop_, QString::fromUtf8("nút Dừng: (i) cạnh tên thẻ đã giải thích"));
+            connect(careStop_, &QPushButton::clicked, this, [this] { maint_->cancel(); });
+            row->addWidget(careStop_);
+        }
+        row->addStretch();
+        tv->addLayout(row); tv->addStretch();
+        cards->addWidget(f, 0, i); cards->setColumnStretch(i, 1);
+    }
+    v->addLayout(cards);
+
+    // Khuyến nghị: chỉ nêu việc có căn cứ từ số đo thật
+    auto* reco = new QFrame; reco->setObjectName("tile");
+    auto* rv = new QVBoxLayout(reco); rv->setContentsMargins(12, 8, 10, 8); rv->setSpacing(2);
+    auto* rh = new QHBoxLayout;
+    auto* rt = new QLabel(T("care.reco")); rt->setStyleSheet("font-weight:700;");
+    rh->addWidget(rt); rh->addStretch(); rh->addWidget(new InfoButton("care.reco"));
+    rv->addLayout(rh);
+    careReco_ = label(QString(), "sub"); careReco_->setWordWrap(true);
+    rv->addWidget(careReco_);
+    v->addWidget(reco);
+
+    // Lịch sử (thu gọn được)
+    auto* hist = new QFrame; hist->setObjectName("tile");
+    auto* hv = new QVBoxLayout(hist); hv->setContentsMargins(12, 6, 10, 6); hv->setSpacing(2);
+    auto* hh = new QHBoxLayout;
+    careHistBtn_ = new QToolButton; careHistBtn_->setCheckable(true); careHistBtn_->setChecked(true);
+    careHistBtn_->setToolButtonStyle(Qt::ToolButtonTextOnly); careHistBtn_->setCursor(Qt::PointingHandCursor);
+    careHistBtn_->setStyleSheet("font-weight:700; border:none;");
+    TipRegistry::exempt(careHistBtn_, QString::fromUtf8("nút thu gọn lịch sử: (i) bên cạnh đã giải thích"));
+    hh->addWidget(careHistBtn_); hh->addWidget(new InfoButton("care.hist")); hh->addStretch();
+    hv->addLayout(hh);
+    careHistBody_ = new QWidget; careHistLay_ = new QVBoxLayout(careHistBody_); careHistLay_->setContentsMargins(0, 0, 0, 0); careHistLay_->setSpacing(1);
+    hv->addWidget(careHistBody_);
+    auto* nt = new QHBoxLayout;
+    auto* nl = label(T("care.hist.note"), "sub"); nl->setWordWrap(true); nl->setStyleSheet("font-size:10.5px;");
+    nt->addWidget(nl, 1);
+    hv->addLayout(nt);
+    connect(careHistBtn_, &QToolButton::toggled, this, [this](bool on) { careHistBody_->setVisible(on); refreshCare(); });
+    v->addWidget(hist);
+    v->addStretch();
+    refreshCare();
+    return scrollWrap(w);
+}
+
+// Xác nhận rồi chạy; Windows còn hỏi quyền quản trị.
+void MainWindow::runMaintenance(MaintKind k) {
+    if (!maint_ || maint_->running()) return;
+#if defined(_WIN32)
+    const QString admin = T("care.confirm.admin");
+#else
+    const QString admin;
+#endif
+    const auto answer = QMessageBox::question(this, T(k == MaintKind::Check ? "care.check" : "care.opt"),
+        T(k == MaintKind::Check ? "care.confirm.check" : "care.confirm.opt").arg(admin),
+        QMessageBox::Yes | QMessageBox::No, QMessageBox::No);   // mặc định là Không
+    if (answer != QMessageBox::Yes) return;
+    maint_->start(k);
+}
+
+void MainWindow::refreshCare() {
+    if (!maint_ || !careReco_) return;
+    const bool running = maint_->running();
+    const MaintKind cur = maint_->current();
+    const QString dot = QString::fromUtf8("● ");
+    auto setRes = [&](int i, const QString& text, const QColor& c) {
+        careRes_[i]->setText(QString("<span style='color:%1'>●</span> %2").arg(c.name(), text.toHtmlEscaped()));
+    };
+    // Thẻ kiểm tra / thẻ tối ưu
+    for (int i = 0; i < 2; ++i) {
+        const MaintKind k = i == 0 ? MaintKind::Check : MaintKind::Optimize;
+        MaintEntry last; const bool has = maint_->lastOf(k, last);
+        const bool sup = Maintenance::supported(k);
+        const bool mine = running && cur == k;
+        QString sub;
+        if (mine) {
+            setRes(i, T(i == 0 ? "care.check.running" : "care.opt.running"), g_pal.wn);
+            sub = T("care.running.note");
+        } else if (!has) {
+            setRes(i, T(i == 0 ? "care.check.none" : "care.opt.none"), g_pal.tx2);
+        } else if (i == 0) {
+            const bool ok = last.result == MaintResult::Ok;
+            setRes(i, T(ok ? "care.check.ok" : last.result == MaintResult::Issues ? "care.check.issues" : "care.check.failed"), ok ? g_pal.ok : last.result == MaintResult::Issues ? g_pal.wn : g_pal.bad);
+        } else {
+            const bool ok = last.result == MaintResult::Done;
+            setRes(i, T(ok ? "care.opt.done" : "care.opt.failed"), ok ? g_pal.tx2 : g_pal.bad);
+        }
+        if (!mine) {
+            QString how;
+#if defined(_WIN32)
+            how = T(i == 0 ? "care.check.how.win" : "care.opt.how.win");
+#elif defined(__APPLE__)
+            how = T(i == 0 ? "care.check.how.mac" : "care.opt.how.mac");
+#else
+            how = T(i == 0 ? "care.check.how.none" : "care.opt.how.none");
+#endif
+            sub = (has ? T(i == 0 ? "care.check.last" : "care.opt.last").arg(dateText(last.when)) + " " : QString()) + how;
+        }
+        careSub_[i]->setText(sub);
+        careGo_[i]->setVisible(sup && !mine);
+        careGo_[i]->setEnabled(sup && !running);
+    }
+    careBar_->setVisible(running && cur == MaintKind::Check);
+    careStop_->setVisible(running && cur == MaintKind::Check);
+    if (running && cur == MaintKind::Optimize) { /* tối ưu không có Dừng: tiến trình đã nâng quyền không dừng được từ đây */ }
+
+    // Khuyến nghị theo số đo thật
+    QString reco = T("care.reco.none");
+    MaintEntry chk; const bool hasChk = maint_->lastOf(MaintKind::Check, chk);
+    const auto& ld = snap_.load;
+    const double disk = (ld.diskFree && ld.diskTotal && *ld.diskTotal > 0) ? 100.0 * (1.0 - double(*ld.diskFree) / double(*ld.diskTotal)) : -1.0;
+    const qint64 ageDays = hasChk ? (QDateTime::currentSecsSinceEpoch() - chk.when) / 86400 : 0;
+    if (hasChk && chk.result == MaintResult::Issues) reco = T("care.reco.issues");
+    else if (disk >= 90) reco = T("care.reco.full").arg(num(disk, 0));
+    else if (!hasChk && Maintenance::supported(MaintKind::Check)) reco = T("care.reco.never");
+    else if (hasChk && ageDays > 90) reco = T("care.reco.old").arg(ageDays);
+    careReco_->setText(reco);
+
+    // Lịch sử: dựng lại chỉ khi đổi
+    const auto hist = maint_->history();
+    careHistBtn_->setText((careHistBtn_->isChecked() ? QString::fromUtf8("▾ ") : QString::fromUtf8("▸ ")) + T("care.hist").arg(hist.size()));
+    QString key = QString::number(hist.size()) + (hist.isEmpty() ? QString() : QString::number(hist.first().when)) + (lang() == Lang::Vi ? "v" : "e");
+    if (key != careHistKey_) {
+        careHistKey_ = key;
+        while (auto* it = careHistLay_->takeAt(0)) { delete it->widget(); delete it; }
+        if (hist.isEmpty()) careHistLay_->addWidget(label(T("care.hist.empty"), "sub"));
+        int shown = 0;
+        for (const auto& e : hist) {
+            if (++shown > 10) break;
+            auto* r = new QWidget; auto* rl = new QHBoxLayout(r); rl->setContentsMargins(0, 1, 0, 1); rl->setSpacing(8);
+            auto* d = new QLabel(dateText(e.when)); d->setMinimumWidth(78);
+            auto* n = new QLabel(T(e.kind == MaintKind::Check ? "care.check" : "care.opt")); n->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+            auto* m = label(T(e.kind == MaintKind::Check ? "care.mode.check" : "care.mode.opt"), "sub");
+            const char* rk = e.result == MaintResult::Ok ? "care.res.ok" : e.result == MaintResult::Issues ? "care.res.issues" : e.result == MaintResult::Done ? "care.res.done"
+                           : e.result == MaintResult::Cancelled ? "care.res.cancelled" : "care.res.failed";
+            const QColor c = e.result == MaintResult::Ok ? g_pal.ok : e.result == MaintResult::Issues ? g_pal.wn : e.result == MaintResult::Failed ? g_pal.bad : g_pal.tx2;
+            auto* res = new QLabel(QString("<span style='color:%1'>●</span> %2").arg(c.name(), T(rk))); res->setMinimumWidth(84);
+            rl->addWidget(d); rl->addWidget(n, 1); rl->addWidget(m); rl->addWidget(res);
+            careHistLay_->addWidget(r);
+        }
+    }
 }
 
 QWidget* MainWindow::pageConfig() {
