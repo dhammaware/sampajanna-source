@@ -42,7 +42,7 @@ bool systemIsDark() {
 QString styleSheet(const Palette& p) {
     auto c = [](const QColor& x) { return x.name(); };
     return QString(R"(
-QWidget { background: %1; color: %3; font-family: "Inter", "Segoe UI", "SF Pro Text", sans-serif; font-size: 14px; }
+QWidget { background: %1; color: %3; font-family: "Segoe UI", "SF Pro Text", ".AppleSystemUIFont", "Helvetica Neue", sans-serif; font-size: 14px; }
 QLabel { background: transparent; }
 QLabel[sub="true"] { color: %4; font-size: 12px; }
 QLabel[big="true"] { font-size: 22px; font-weight: 600; }
