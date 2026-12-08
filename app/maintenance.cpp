@@ -97,7 +97,9 @@ void Maintenance::load() {
     QFile f(QString::fromStdString(sj::dataDir() + "/maintenance.log"));
     if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return;
     QTextStream in(&f);
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
     in.setCodec("UTF-8");
+#endif
     while (!in.atEnd()) { MaintEntry e; if (decodeEntry(in.readLine(), e)) hist_.prepend(e); }
     while (hist_.size() > 50) hist_.removeLast();
 }
