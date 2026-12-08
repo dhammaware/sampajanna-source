@@ -61,6 +61,8 @@ pkgbuild --root "$WORK/uninst-root" --component-plist "$WORK/comp-un.plist" --in
   --identifier org.dhammaware.sampajanna.uninstaller --version "$VER" "$WORK/pkgs/sampajanna-uninstaller.pkg"
 
 cp -R "$HERE/res/." "$WORK/res/"
+# Ghi số phiên bản vào trang chào và trang kết thúc của bộ cài.
+for f in "$WORK"/res/*.lproj/welcome.html "$WORK"/res/*.lproj/conclusion.html; do sed -i.bak "s/SJ_VERSION/$VER/g" "$f"; rm -f "$f.bak"; done
 for l in en.lproj vi.lproj; do cp "$ROOT/LICENSE" "$WORK/res/$l/license.txt"; done
 sed "s/SJ_VERSION/$VER/" "$HERE/distribution.xml" > "$WORK/distribution.xml"
 if [ "$HUB" = 0 ]; then
