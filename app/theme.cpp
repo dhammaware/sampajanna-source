@@ -39,10 +39,20 @@ bool systemIsDark() {
     return QGuiApplication::palette().color(QPalette::Window).lightness() < 128;
 }
 
+// Phông chữ giao diện theo từng hệ: tên cụ thể, có sẵn trên máy. Bản trước dùng tên nội bộ
+// ".AppleSystemUIFont" và "SF Pro Text" nên trên Mac khoảng trắng sau dấu phẩy và dấu chấm bị mất (ảnh Sư, 08/12).
+#if defined(__APPLE__)
+#define SJ_UI_FONT "\"Helvetica Neue\", \"Arial\", sans-serif"
+#elif defined(_WIN32)
+#define SJ_UI_FONT "\"Segoe UI\", \"Arial\", sans-serif"
+#else
+#define SJ_UI_FONT "\"DejaVu Sans\", \"Arial\", sans-serif"
+#endif
+
 QString styleSheet(const Palette& p) {
     auto c = [](const QColor& x) { return x.name(); };
     return QString(R"(
-QWidget { background: %1; color: %3; font-family: "Segoe UI", "SF Pro Text", ".AppleSystemUIFont", "Helvetica Neue", sans-serif; font-size: 14px; }
+QWidget { background: %1; color: %3; font-family: %10; font-size: 14px; }
 QLabel { background: transparent; }
 QLabel[sub="true"] { color: %4; font-size: 12px; }
 QLabel[big="true"] { font-size: 22px; font-weight: 600; }
@@ -89,7 +99,8 @@ QProgressBar { background: %6; border: none; border-radius: 3px; max-height: 6px
 QProgressBar::chunk { background: %7; border-radius: 3px; }
 )")
         .arg(c(p.bg), c(p.bg2), c(p.tx), c(p.tx2), c(p.bd), c(p.bd2), c(p.ac), c(p.onAc))
-        .replace(QLatin1String("%9"), c(p.card));
+        .replace(QLatin1String("%9"), c(p.card))
+        .replace(QLatin1String("%10"), QLatin1String(SJ_UI_FONT));
 }
 
 } // namespace sj
