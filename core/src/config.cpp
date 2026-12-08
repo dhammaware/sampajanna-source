@@ -26,9 +26,9 @@ std::string fmtHm(int minutes) {
 } // namespace
 
 SampleTimes sampleTimes(const std::string& level) {
-    if (level == "eco") return {5, 60, 120};
-    if (level == "fast") return {1, 10, 30};
-    return {2, 30, 60};   // medium, mặc định
+    if (level == "eco") return {5, 60, 120, 15};
+    if (level == "fast") return {1, 10, 30, 3};
+    return {2, 30, 60, 6};   // medium, mặc định
 }
 
 Config configFrom(const KvFile& kv) {

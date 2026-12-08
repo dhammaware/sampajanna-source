@@ -115,6 +115,7 @@ private:
     bool meditating_ = false;   // chế độ hành thiền: tắt mọi tiếng và thông báo nổi
     QLabel* machineLbl_ = nullptr;
 
+    std::vector<ProcSample> lastProcs_;   // danh sách tiến trình mới nhất (lần đọc thưa có thể không kèm)
     HotAction hotAction_ = HotAction::TextOnly;
     int hotThreshold_ = 90;               // ngưỡng nhiệt CPU để làm việc đã chọn: 80, 85, 90 hoặc 95 °C
     HotWatcher hot_;

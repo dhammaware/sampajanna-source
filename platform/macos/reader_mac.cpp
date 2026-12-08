@@ -93,7 +93,8 @@ public:
         }
         if (auto c = macCpuTemp()) s.thermal.cpuC = Reading<double>::measured(*c, Source::CpuSensor);
         readLoad(s.load);
-        readProcs(s);
+        if (has(scope_, Scope::Procs)) readProcs(s);   // nhịp thưa: Sampler có thể bỏ qua lần này
+        s.scope = scope_;
         finalizeSnapshot(s);
         return s;
     }

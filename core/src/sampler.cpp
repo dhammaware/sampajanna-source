@@ -87,6 +87,7 @@ void Sampler::start(const Config& cfg0) {
         int64_t nextTimerAt = clock.steadyMs() + 60000;
         Snapshot lastSnap;
         bool haveSnap = false;
+        int64_t lastProcsAt = -1;     // lần đọc danh sách tiến trình gần nhất (steady ms); -1: chưa đọc
 
         // ---- Engine (tuỳ chọn)
         std::unique_ptr<Engine> engine;
@@ -237,9 +238,9 @@ void Sampler::start(const Config& cfg0) {
                     break;
                 case Command::SetVisible:
                     visible = c.flag; publishInterval();
-                    if (visible) nextAt = clock.steadyMs();   // mở cửa sổ: đọc ngay, không chờ hết nhịp
+                    if (visible) { nextAt = clock.steadyMs(); lastProcsAt = -1; }   // mở cửa sổ: đọc ngay, kể cả tiến trình
                     break;
-                case Command::RefreshNow: nextAt = clock.steadyMs(); break;
+                case Command::RefreshNow: nextAt = clock.steadyMs(); lastProcsAt = -1; break;
                 case Command::CalibrationStart:
                     if (engine && haveSnap && kCalibrationUi == CalUi::Full) { applyEffects(engine->calibrationStart(lastSnap.battery)); changed = true; }
                     break;
@@ -300,7 +301,13 @@ void Sampler::start(const Config& cfg0) {
                 const int64_t t0 = now;
                 Snapshot snap;
                 bool ok = true;
-                try { snap = reader->read(); }
+                // Danh sách tiến trình chỉ đọc khi đến hạn; các lần khác chỉ đọc pin, nhiệt, tải.
+                const SampleTimes stp = sampleTimes(cfg.sampleLevel);
+                const int procSec = visible ? stp.openProcsSec : stp.bgProcsSec;
+                const bool wantProcs = lastProcsAt < 0 || t0 - lastProcsAt >= int64_t(procSec) * 1000 - 200 ||
+                                       (d.openMsOverride > 0 || d.bgMsOverride > 0);   // thử với nhịp ép sẵn: luôn đọc đủ
+                reader->setScope(wantProcs ? Scope::All : (Scope::All & ~(Scope::Procs | Scope::Gpu)));
+                try { snap = reader->read(); if (wantProcs) lastProcsAt = t0; }
                 catch (...) { ok = false; }
                 if (sh->stopped.load()) break;    // bị tách trong lúc đọc: không chạm gì nữa
                 const int64_t t1 = clock.steadyMs();

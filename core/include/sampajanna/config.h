@@ -23,7 +23,8 @@ struct Config {
     int quietEndMin = 7 * 60;            // start > end nghĩa là qua nửa đêm
 };
 
-struct SampleTimes { int openSec, bgSec, bgProcsSec; };
+// openProcsSec: nhịp đọc danh sách tiến trình khi cửa sổ mở (thưa hơn openSec); bgProcsSec: khi chạy nền.
+struct SampleTimes { int openSec, bgSec, bgProcsSec, openProcsSec; };
 // Bảng chu kỳ lấy mẫu theo mức; mức lạ trả mức vừa.
 SampleTimes sampleTimes(const std::string& level);
 

@@ -14,6 +14,10 @@
 namespace sj {
 
 enum class Scope : uint8_t { Battery = 1, Thermal = 2, Load = 4, Procs = 8, Gpu = 16, All = 31 };  // cờ bit
+constexpr Scope operator|(Scope a, Scope b) { return Scope(uint8_t(a) | uint8_t(b)); }
+constexpr Scope operator&(Scope a, Scope b) { return Scope(uint8_t(a) & uint8_t(b)); }
+constexpr Scope operator~(Scope a) { return Scope(uint8_t(~uint8_t(a)) & uint8_t(Scope::All)); }
+constexpr bool has(Scope set, Scope bit) { return (uint8_t(set) & uint8_t(bit)) != 0; }
 
 struct Battery {
     bool present = false;
