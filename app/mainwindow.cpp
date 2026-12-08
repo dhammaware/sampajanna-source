@@ -635,8 +635,13 @@ void MainWindow::refreshMachine() {
 
     // Bộ xử lý
     QString name = info && info->cpuName.v ? QString::fromStdString(*info->cpuName.v) : T("na");
+    // Tên chip rút gọn cho vừa thẻ: bỏ (R), (TM), "CPU", khoảng trắng thừa; tên đầy đủ vẫn ở chú giải khi rê chuột.
+    const QString fullName = name;
+    name.remove("(R)").remove("(TM)").remove("(r)").remove("(tm)");
+    name.replace(" CPU ", " ");
+    name = name.simplified();
     setT(mVal_[0], mVal_[0]->fontMetrics().elidedText(name, Qt::ElideRight, std::max(120, mVal_[0]->width())));
-    mVal_[0]->setToolTip(name);
+    mVal_[0]->setToolTip(fullName);
     QString cs;
     if (info && info->physicalCores.v && info->logicalCores.v) cs = T("may.cpusub").arg(*info->physicalCores.v).arg(*info->logicalCores.v).arg(cpu >= 0 ? num(cpu, 0) : QString::fromUtf8("—"));
     else if (cpu >= 0) cs = T("may.cpuonly").arg(num(cpu, 0));   // máy không báo số nhân thì vẫn nói mức đang dùng
