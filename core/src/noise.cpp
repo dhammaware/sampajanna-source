@@ -43,8 +43,32 @@ void LevelMeter::feed(const int16_t* s, size_t n) {
             peakRms_ = std::max(peakRms_, ms);
             ++blocks_;
             sumSq_ = 0; inBlock_ = 0;
+            if (onBlock_) onBlock_(rmsToDb(ms));
         }
     }
+}
+
+void LiveLevels::push(double db) {
+    std::lock_guard<std::mutex> g(m_);
+    recent_.push_back(float(db));
+    if (recent_.size() > size_t(kLiveKeepBlocks)) recent_.pop_front();
+    energy_ += std::pow(10.0, db / 10.0);
+    peak_ = count_ == 0 ? db : std::max(peak_, db);
+    now_ = db; ++count_;
+}
+
+LiveSnapshot LiveLevels::snapshot() const {
+    std::lock_guard<std::mutex> g(m_);
+    LiveSnapshot s;
+    s.recent.assign(recent_.begin(), recent_.end());
+    s.count = count_; s.now = now_; s.peak = peak_;
+    s.avg = count_ ? 10.0 * std::log10(energy_ / count_) : 0;
+    return s;
+}
+
+void LiveLevels::reset() {
+    std::lock_guard<std::mutex> g(m_);
+    recent_.clear(); energy_ = 0; peak_ = 0; now_ = 0; count_ = 0;
 }
 
 bool LevelMeter::result(NoiseResult& out) const {

@@ -271,6 +271,7 @@ void MainWindow::applyTheme() {
     const bool dark = themeMode_ == ThemeMode::Dark || (themeMode_ == ThemeMode::Auto && systemIsDark());
     g_pal = sj::palette(dark, skin_);
     if (noise_) noise_->setSkin(g_pal);
+    if (footMic_) footMic_->setStyleSheet(QString("color:%1;font-weight:700;").arg(g_pal.wn.name()));
     qApp->setStyleSheet(sj::styleSheet(g_pal));
     updateBar();
     if (stack_) goTo(stack_->currentIndex());   // tô lại biểu tượng menu theo màu mới
@@ -332,7 +333,9 @@ void MainWindow::buildUi() {
     auto* fh = new QHBoxLayout(foot); fh->setContentsMargins(18, 0, 18, 0); fh->setSpacing(10);
     footDot_ = new QLabel; footDot_->setFixedSize(10, 10);
     footText_ = new QLabel;
-    fh->addWidget(footDot_); fh->addWidget(footText_, 1);
+    footMic_ = new QLabel(T("noise.live.foot")); footMic_->setVisible(false); footMic_->setStyleSheet(QString("color:%1;font-weight:700;").arg(g_pal.wn.name()));
+    fh->addWidget(footDot_); fh->addWidget(footText_, 1); fh->addWidget(footMic_);
+    connect(noise_, &NoisePage::liveChanged, this, [this](bool on) { footMic_->setVisible(on); });
     v->addWidget(foot);
 
     setCentralWidget(root);
@@ -372,6 +375,7 @@ QWidget* MainWindow::sideBar() {
 
 void MainWindow::goTo(int page) {
     if (!stack_ || page < 0 || page >= 7) return;
+    if (page != 3 && noise_) noise_->stopLive(NoisePage::LiveEnd::Left);   // micro không mở khi không ở tab Độ ồn
     stack_->setCurrentIndex(page);
     nav_[page]->setChecked(true);
     const char* icons[7] = {"nav-overview", "nav-machine", "nav-battery", "nav-noise", "nav-care", "nav-alerts", "nav-settings"};
@@ -1544,7 +1548,7 @@ void MainWindow::refreshReminders() {
 
 // ---------- Sự kiện cửa sổ ----------
 void MainWindow::showEvent(QShowEvent* e) { QMainWindow::showEvent(e); wasOnScreen_ = onScreen(); if (service_) service_->setVisible(true); refresh(); }
-void MainWindow::hideEvent(QHideEvent* e) { QMainWindow::hideEvent(e); wasOnScreen_ = false; if (service_) service_->setVisible(countDlg_ != nullptr); }   // đang đếm lùi: vẫn đọc dày
+void MainWindow::hideEvent(QHideEvent* e) { QMainWindow::hideEvent(e); wasOnScreen_ = false; if (noise_) noise_->stopLive(NoisePage::LiveEnd::Hidden); if (service_) service_->setVisible(countDlg_ != nullptr); }   // đang đếm lùi: vẫn đọc dày
 
 // Cửa sổ có đang hiện cho người dùng thấy không: thu nhỏ vào Dock hay thanh tác vụ thì Qt vẫn báo isVisible()
 // và không gửi hideEvent, nên phải xét thêm isMinimized() để chuyển sang lấy mẫu thưa.
@@ -1563,6 +1567,7 @@ void MainWindow::changeEvent(QEvent* e) {
             if (dark != g_pal.dark) { applyTheme(); refresh(); }
         }
     }
+    if (e->type() == QEvent::WindowStateChange && noise_ && !onScreen()) noise_->stopLive(NoisePage::LiveEnd::Hidden);
     if (e->type() == QEvent::WindowStateChange && service_) {
         const bool on = onScreen();
         if (on != wasOnScreen_) {

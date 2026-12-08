@@ -9,8 +9,10 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -41,7 +43,10 @@ public:
     void feed(const int16_t* s, size_t n);
     bool result(NoiseResult& out) const;   // false nếu chưa đủ một khối
     int blocks() const { return blocks_; }
+    // Gọi mỗi khi đủ một khối 100 ms, kèm mức dB ước lượng của khối (chạy trong luồng đang feed).
+    void setOnBlock(std::function<void(double)> f) { onBlock_ = std::move(f); }
 private:
+    std::function<void(double)> onBlock_;
     int rate_, blockLen_;
     size_t inBlock_ = 0;
     double sumSq_ = 0;
@@ -49,6 +54,26 @@ private:
     int blocks_ = 0;
     double totalEnergy_ = 0;   // trung bình bình phương các khối
     double peakRms_ = 0;
+};
+
+// Nghe trực tiếp: các khối 100 ms mới nhất, chỉ giữ MẤY GIÂY CUỐI trong bộ nhớ (không ghi âm, không ghi đĩa).
+// Luồng thu đẩy vào, luồng giao diện đọc ảnh chụp; an toàn giữa hai luồng.
+constexpr int kLiveKeepBlocks = 300;   // 30 giây
+struct LiveSnapshot {
+    std::vector<float> recent;   // dB các khối gần nhất, cũ trước mới sau
+    double now = 0, avg = 0, peak = 0;   // avg: trung bình năng lượng cả phiên nghe
+    int count = 0;               // số khối đã nghe trong phiên
+};
+class LiveLevels {
+public:
+    void push(double db);
+    LiveSnapshot snapshot() const;
+    void reset();
+private:
+    mutable std::mutex m_;
+    std::deque<float> recent_;
+    double energy_ = 0, peak_ = 0, now_ = 0;
+    int count_ = 0;
 };
 
 enum class MicAccess : uint8_t { Unknown, Granted, Denied, NoDevice };

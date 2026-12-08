@@ -156,6 +156,7 @@ private:
     QLabel* stateIcon_ = nullptr;
     QLabel* footDot_ = nullptr;
     QLabel* footText_ = nullptr;
+    QLabel* footMic_ = nullptr;   // "Micro đang mở" khi nghe trực tiếp ở tab Độ ồn
     QLabel* tileIcon_[5] = {};
     QLabel* tileName_[5] = {};
     QLabel* tileVal_[5] = {};
