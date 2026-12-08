@@ -8,6 +8,7 @@
 #include "sampajanna/fsutil.h"
 #include "sampajanna/kvfile.h"
 #include <QCheckBox>
+#include <QComboBox>
 #include <QDesktopServices>
 #include <QMessageBox>
 #include <QUrl>
@@ -17,6 +18,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPointer>
 #include <QPushButton>
 #include <QScrollArea>
@@ -24,6 +26,7 @@
 #include <QVariant>
 #include <QVBoxLayout>
 #include <algorithm>
+#include <cmath>
 
 namespace sj {
 namespace {
@@ -149,6 +152,55 @@ private:
     Palette pal_ = sj::palette(false);
 };
 
+// Sóng 10 giây gần nhất (mẫu Sư duyệt 08/12/2026): đường mảnh, trục dB bên trái, nền ba vùng nhạt,
+// nhãn "10 giây trước" và "bây giờ", chú thích màu ở dưới. Mỗi điểm là mức của một khối 100 ms.
+class LiveStrip : public QWidget {
+public:
+    explicit LiveStrip(QWidget* p = nullptr) : QWidget(p) { setMinimumHeight(150); }
+    void setData(std::vector<float> d) { data_ = std::move(d); update(); }
+    void setPal(const Palette& p) { pal_ = p; update(); }
+protected:
+    void paintEvent(QPaintEvent*) override {
+        QPainter g(this); g.setRenderHint(QPainter::Antialiasing);
+        const double lo = 30, hi = 90;
+        const QRectF p(58, 6, width() - 66, height() - 52);
+        auto y = [&](double db) { return p.bottom() - p.height() * (std::min(hi, std::max(lo, db)) - lo) / (hi - lo); };
+        const struct { double a, b; QColor c; } zones[] = {{lo, 40, pal_.ok}, {40, 55, pal_.ok}, {55, 70, pal_.wn}, {70, hi, pal_.bad}};
+        for (const auto& z : zones) { QColor k = z.c; k.setAlphaF(0.08); g.fillRect(QRectF(p.left(), y(z.b), p.width(), y(z.a) - y(z.b)), k); }
+        QFont f = font(); f.setPixelSize(11); g.setFont(f);
+        for (double t : {40.0, 55.0, 70.0}) {
+            g.setPen(QPen(pal_.bd2, 1, Qt::DashLine)); g.drawLine(QPointF(p.left(), y(t)), QPointF(p.right(), y(t)));
+            g.setPen(pal_.tx2); g.drawText(QRectF(0, y(t) - 8, p.left() - 6, 16), Qt::AlignRight | Qt::AlignVCenter, QString::number(int(t)) + " dB");
+        }
+        const int window = 100;   // 10 giây
+        const size_t n = std::min(data_.size(), size_t(window));
+        const size_t from = data_.size() - n;
+        if (n > 1) {
+            QPainterPath path;
+            for (size_t i = 0; i < n; ++i) {
+                const double x = p.right() - p.width() * double(n - 1 - i) / double(window - 1);
+                const double v = y(data_[from + i]);
+                if (i == 0) path.moveTo(x, v); else path.lineTo(x, v);
+            }
+            QPen lp(pal_.ac, 2); lp.setJoinStyle(Qt::RoundJoin); g.setPen(lp); g.setBrush(Qt::NoBrush); g.drawPath(path);
+        }
+        g.setPen(pal_.tx2);
+        g.drawText(QRectF(p.left(), p.bottom() + 3, 160, 16), Qt::AlignLeft, T("noise.live.past"));
+        g.drawText(QRectF(p.right() - 160, p.bottom() + 3, 160, 16), Qt::AlignRight, T("noise.live.now"));
+        const char* lg[] = {"noise.lvl.quiet", "noise.lvl.normal", "noise.lvl.loud", "noise.lvl.very"};
+        const QColor lc[] = {pal_.ok, pal_.ok, pal_.wn, pal_.bad};
+        double x = p.left();
+        for (int i = 0; i < 4; ++i) {
+            g.setPen(Qt::NoPen); g.setBrush(lc[i]); g.drawEllipse(QPointF(x + 4, height() - 8), 4, 4);
+            g.setPen(pal_.tx2); const QString t = T(lg[i]); g.drawText(QPointF(x + 12, height() - 4), t);
+            x += 14 + g.fontMetrics().horizontalAdvance(t) + 12;
+        }
+    }
+private:
+    std::vector<float> data_;
+    Palette pal_ = sj::palette(false);
+};
+
 // Công tắc nằm ở noise.ini (KvFile, mặc định tắt); không dùng QSettings (lint C7).
 static std::string iniPath() { return fsx::join(dataDir(), "noise.ini"); }
 
@@ -156,6 +208,21 @@ bool NoisePage::enabled() {
     KvFile f("noise", 1);
     f.load(iniPath());
     return f.getBool("enabled", false);
+}
+
+int NoisePage::liveMinutes() {
+    KvFile f("noise", 1);
+    f.load(iniPath());
+    const int m = int(f.getInt("liveMinutes", 5, 1, 15));
+    return m <= 1 ? 1 : m >= 15 ? 15 : 5;
+}
+
+static void writeLiveMinutes(int m) {
+    KvFile f("noise", 1);
+    f.load(iniPath());
+    f.setInt("liveMinutes", m);
+    fsx::makeDirs(dataDir());
+    f.save(iniPath());
 }
 
 static void writeEnabled(bool on) {
@@ -193,9 +260,13 @@ NoisePage::NoisePage(QWidget* parent)
     wordRow->addWidget(lvlWord_); wordRow->addWidget(lvlDb_, 0, Qt::AlignBottom); wordRow->addStretch();
     bv->addLayout(wordRow);
     gauge_ = new NoiseGauge; bv->addWidget(gauge_);
+    strip_ = new LiveStrip; strip_->setVisible(false); bv->addWidget(strip_);
+    pill_ = new QLabel; pill_->setVisible(false); bv->addWidget(pill_, 0, Qt::AlignLeft);
     measureWrap_ = new QWidget; auto* mh = new QHBoxLayout(measureWrap_); mh->setContentsMargins(0, 0, 0, 0);
     measureBtn_ = new QPushButton(T("noise.measure")); measureBtn_->setProperty("primary", true);
-    mh->addWidget(withInfo(measureBtn_, "noise.measure")); mh->addStretch();
+    mh->addWidget(withInfo(measureBtn_, "noise.measure"));
+    liveBtn_ = new QPushButton(T("noise.live"));
+    mh->addWidget(withInfo(liveBtn_, "noise.live")); mh->addStretch();
     bv->addWidget(measureWrap_);
     settingsWrap_ = new QWidget; auto* sh = new QHBoxLayout(settingsWrap_); sh->setContentsMargins(0, 0, 0, 0);
     settingsBtn_ = new QPushButton(T("noise.opensettings") + QString::fromUtf8(" ›"));
@@ -227,17 +298,21 @@ NoisePage::NoisePage(QWidget* parent)
 
     connect(measureBtn_, &QPushButton::clicked, this, [this] { if (state_ == State::Measuring) stopMeasure(); else startMeasure(); });
     connect(settingsBtn_, &QPushButton::clicked, this, &NoisePage::openSettings);
+    connect(liveBtn_, &QPushButton::clicked, this, [this] { if (liveOn_) stopLive(LiveEnd::User); else startLive(); });
+    liveTick_ = new QTimer(this); liveTick_->setInterval(100);
+    connect(liveTick_, &QTimer::timeout, this, &NoisePage::refreshLive);
     tick_ = new QTimer(this); tick_->setInterval(250);
     connect(tick_, &QTimer::timeout, this, [this] { if (state_ == State::Measuring) apply(); });
     reload();
 }
 
 NoisePage::~NoisePage() {
+    liveOn_ = false;
     cancel_ = true;
     if (worker_.joinable()) worker_.join();
 }
 
-void NoisePage::setSkin(const Palette& p) { pal_ = p; gauge_->setPal(p); dots_->setPal(p); apply(); }
+void NoisePage::setSkin(const Palette& p) { pal_ = p; gauge_->setPal(p); dots_->setPal(p); strip_->setPal(p); apply(); }
 
 void NoisePage::resizeEvent(QResizeEvent* e) { QWidget::resizeEvent(e); layoutFor(width()); }
 
@@ -261,7 +336,7 @@ void NoisePage::reload() {
 
 void NoisePage::apply() {
     // Trạng thái suy ra từ công tắc, quyền và các lần đo.
-    if (state_ != State::Measuring) {
+    if (state_ != State::Measuring && state_ != State::Live) {
         if (!enabled()) state_ = State::Off;
         else if (lastAccess_ == MicAccess::NoDevice) state_ = State::NoMic;
         else if (lastAccess_ == MicAccess::Denied) state_ = State::Denied;
@@ -278,9 +353,11 @@ void NoisePage::apply() {
     case State::Measuring: {
         const int s = int(std::min<qint64>(kNoiseMeasureSec, (QDateTime::currentMSecsSinceEpoch() - startedMs_) / 1000));
         title = T("noise.v.measuring.t").arg(s).arg(kNoiseMeasureSec); sub = T("noise.v.measuring.s"); dot = pal_.ok; break; }
+    case State::Live: title = T("noise.live.t"); sub = T("noise.live.s"); dot = pal_.wn; break;
     case State::Result: break;
     }
-    if (last && (state_ == State::Result || state_ == State::Measuring || state_ == State::Off || state_ == State::None)) {
+    if (!liveNote_.isEmpty() && state_ != State::Live) sub = liveNote_ + " " + sub;
+    if (last && state_ != State::Live && (state_ == State::Result || state_ == State::Measuring || state_ == State::Off || state_ == State::None)) {
         const NoiseLevel lv = noiseLevelOf(last->avgDb);
         const char* nm[] = {"noise.lvl.quiet", "noise.lvl.normal", "noise.lvl.loud", "noise.lvl.very"};
         lvlWord_->setText(T(nm[int(lv)])); lvlDb_->setText(QString::number(int(last->avgDb + 0.5)) + " dB");
@@ -298,7 +375,15 @@ void NoisePage::apply() {
     measureWrap_->setVisible(state_ != State::Off);
     settingsWrap_->setVisible(state_ == State::Off || state_ == State::Denied);
     measureBtn_->setText(state_ == State::Measuring ? T("noise.stop") : T("noise.measure"));
-    measureBtn_->setEnabled(state_ == State::Measuring || state_ == State::None || state_ == State::Result);
+    const bool idle = state_ == State::None || state_ == State::Result;
+    measureBtn_->setEnabled(state_ == State::Measuring || idle);
+    liveBtn_->setText(state_ == State::Live ? T("noise.live.stop") : T("noise.live"));
+    liveBtn_->setEnabled(state_ == State::Live || idle);
+    if (state_ == State::Live) { measureBtn_->setEnabled(false); }
+    strip_->setVisible(state_ == State::Live);
+    gauge_->setVisible(state_ != State::Live);
+    pill_->setVisible(state_ == State::Live);
+    pill_->setStyleSheet(QString("background:%1;color:%2;border-radius:9px;padding:2px 10px;font-weight:600;").arg(pal_.wn.name(), pal_.onAc.name()));
 
     // Ba thẻ nhỏ: chỉ có số khi có lần đo; đếm theo ngày địa phương.
     int today = 0; std::vector<NoiseResult> todays;
@@ -310,11 +395,13 @@ void NoisePage::apply() {
     tileVal_[2]->setText(QString::number(today));
     tileSub_[2]->setText(T("noise.tile.count.s"));
     dots_->setData(todays);
+    if (state_ == State::Live) { refreshLive(); if (!liveTick_->isActive()) liveTick_->start(); } else liveTick_->stop();
     if (state_ == State::Measuring) { if (!tick_->isActive()) tick_->start(); } else tick_->stop();
 }
 
 void NoisePage::startMeasure() {
-    if (!enabled() || state_ == State::Measuring) return;
+    if (!enabled() || state_ == State::Measuring || state_ == State::Live) return;
+    liveNote_.clear();
     if (worker_.joinable()) worker_.join();
     cancel_ = false; startedMs_ = QDateTime::currentMSecsSinceEpoch();
     state_ = State::Measuring;
@@ -343,6 +430,71 @@ void NoisePage::finished(int access, bool ok, double avg, double peak, int secon
         lastAccess_ = a;
     }   // huỷ giữa chừng hoặc chưa đủ một khối: không đổi quyền
     reload();
+}
+
+void NoisePage::startLive() {
+    if (!enabled() || state_ == State::Measuring || state_ == State::Live) return;
+    if (worker_.joinable()) worker_.join();
+    liveNote_.clear();
+    live_.reset();
+    cancel_ = false;
+    const int minutes = liveMinutes();
+    liveEndMs_ = QDateTime::currentMSecsSinceEpoch() + qint64(minutes) * 60000;
+    const int gen = ++gen_;
+    liveOn_ = true;
+    state_ = State::Live;
+    apply();
+    emit liveChanged(true);
+    worker_ = std::thread([this, gen, minutes] {
+        LevelMeter lm(meter_->sampleRate());
+        lm.setOnBlock([this](double db) { live_.push(db); });   // chỉ đẩy mức dB; âm thanh không đi đâu khác
+        const MicAccess a = meter_->capture(minutes * 60, cancel_, lm);
+        const int blocks = lm.blocks();
+        QMetaObject::invokeMethod(this, [this, gen, a, blocks] { liveEnded(gen, int(a), blocks); }, Qt::QueuedConnection);
+    });
+}
+
+void NoisePage::refreshLive() {
+    if (!liveOn_) return;
+    if (QDateTime::currentMSecsSinceEpoch() >= liveEndMs_) { stopLive(LiveEnd::Time); return; }
+    if (!isVisible()) return;   // không vẽ khi trang không hiện
+    const LiveSnapshot sn = live_.snapshot();
+    if (sn.count > 0) {
+        const NoiseLevel lv = noiseLevelOf(sn.now);
+        const char* nm[] = {"noise.lvl.quiet", "noise.lvl.normal", "noise.lvl.loud", "noise.lvl.very"};
+        lvlWord_->setText(T(nm[int(lv)])); lvlDb_->setText(QString::number(int(sn.now + 0.5)) + " dB");
+        gauge_->setValue(sn.now);
+        tileVal_[0]->setText(QString::number(int(sn.avg + 0.5)) + " dB");
+        tileVal_[1]->setText(QString::number(int(sn.peak + 0.5)) + " dB");
+    } else {
+        lvlWord_->setText(QString::fromUtf8("—")); lvlDb_->clear(); gauge_->setValue(-1);
+    }
+    tileSub_[0]->setText(T("noise.live.tile.s")); tileSub_[1]->setText(T("noise.live.tile.s"));
+    strip_->setData(sn.recent);
+    const int left = int(std::max<qint64>(0, (liveEndMs_ - QDateTime::currentMSecsSinceEpoch() + 999) / 1000));
+    pill_->setText(T("noise.live.pill").arg(QString("%1:%2").arg(left / 60).arg(left % 60, 2, 10, QChar('0'))));
+}
+
+void NoisePage::stopLive(LiveEnd why) {
+    if (!liveOn_) return;
+    liveOn_ = false;
+    cancel_ = true;   // luồng thu dừng trong vòng 100 ms và tắt micro
+    const char* k = why == LiveEnd::Left ? "noise.live.off.leave" : why == LiveEnd::Time ? "noise.live.off.time"
+                  : why == LiveEnd::Hidden ? "noise.live.off.hidden" : why == LiveEnd::Fail ? "noise.live.off.fail" : nullptr;
+    liveNote_ = k ? T(k) : QString();
+    state_ = State::None;
+    live_.reset();   // không giữ gì sau khi tắt
+    emit liveChanged(false);
+    reload();
+}
+
+void NoisePage::liveEnded(int gen, int access, int blocks) {
+    if (gen != gen_) return;   // phiên cũ, đã có phiên mới
+    if (worker_.joinable()) worker_.join();
+    const MicAccess a = MicAccess(access);
+    if (a == MicAccess::NoDevice || a == MicAccess::Denied) lastAccess_ = a;
+    if (!liveOn_) return;      // đã tắt theo yêu cầu
+    stopLive(a != MicAccess::Granted || blocks == 0 ? LiveEnd::Fail : LiveEnd::Time);
 }
 
 QString NoisePage::permText() const {
@@ -409,6 +561,12 @@ QWidget* NoisePage::settingsSection() {
     b->addWidget(rv);
     refreshPerm();
     connect(sys, &QPushButton::clicked, this, [] { const QString u = sysSettingsUrl(); if (!u.isEmpty()) QDesktopServices::openUrl(QUrl(u)); });
+    auto* lr = new QHBoxLayout; lr->addWidget(new QLabel(T("noise.cfg.live")));
+    auto* mins = new QComboBox;
+    for (int m : {1, 5, 15}) mins->addItem(T("noise.live.min").arg(m), m);
+    mins->setCurrentIndex(mins->findData(liveMinutes()));
+    lr->addWidget(withInfo(mins, "noise.cfg.live")); lr->addStretch(); b->addLayout(lr);
+    connect(mins, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [mins](int) { writeLiveMinutes(mins->currentData().toInt()); });
     connect(on, &QCheckBox::toggled, this, [this, on](bool v) {
         writeEnabled(v);
         if (v) {
@@ -420,6 +578,7 @@ QWidget* NoisePage::settingsSection() {
             });
         } else {
             stopMeasure();
+            stopLive(LiveEnd::User);
         }
         reload();
         refreshPerm();

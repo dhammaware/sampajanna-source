@@ -85,6 +85,24 @@ int main() {
         check(st.load().size() == 1, "dòng hỏng bị bỏ qua");
         check(st.clear() && st.load().empty(), "xoá hết");
     }
+    {   // nghe trực tiếp: gọi lại theo từng khối, chỉ giữ 30 giây cuối, trung bình theo năng lượng
+        LevelMeter m(16000);
+        LiveLevels live;
+        m.setOnBlock([&](double db) { live.push(db); });
+        std::vector<int16_t> loud(1600, 3000), quiet(1600, 30);
+        m.feed(loud.data(), loud.size());
+        m.feed(quiet.data(), quiet.size());
+        auto s = live.snapshot();
+        check(s.count == 2 && s.recent.size() == 2, "mỗi khối 100 ms gọi lại một lần");
+        check(std::fabs(s.now - estimateDb(20 * std::log10(30 / 32768.0))) < 0.01, "mức hiện tại là khối mới nhất");
+        check(s.peak > s.now + 30 && s.avg > s.now + 30 && s.avg < s.peak, "trung bình năng lượng nằm giữa, đỉnh là khối to nhất");
+        for (int i = 0; i < 400; ++i) m.feed(quiet.data(), quiet.size());
+        s = live.snapshot();
+        check(s.recent.size() == size_t(kLiveKeepBlocks), "chỉ giữ 30 giây cuối trong bộ nhớ");
+        check(s.count == 402, "số khối của cả phiên vẫn đếm đủ");
+        live.reset();
+        check(live.snapshot().count == 0 && live.snapshot().recent.empty(), "reset xoá sạch");
+    }
     if (failures == 0) std::printf("noise: ok\n");
     return failures == 0 ? 0 : 1;
 }
