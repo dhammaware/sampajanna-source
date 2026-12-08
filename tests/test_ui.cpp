@@ -6,6 +6,7 @@
 #include "../app/banner.h"
 #include "../app/infobutton.h"
 #include "../app/theme.h"
+#include "../app/security.h"
 #include <cmath>
 #include <algorithm>
 #include <QApplication>
@@ -59,6 +60,20 @@ static double contrast(const QColor& a, const QColor& b) {
     const double x = lum(a), y = lum(b);
     return (std::max(x, y) + 0.05) / (std::min(x, y) + 0.05);
 }
+// Đọc kết quả lệnh bảo mật (chữ lệnh macOS luôn tiếng Anh); chữ lạ thì "không rõ", không đoán.
+static void testSecurityParse() {
+    using namespace sj;
+    CHECK(parseFdesetup("FileVault is On.\n") == Tri::On);
+    CHECK(parseFdesetup("FileVault is Off.\n") == Tri::Off);
+    CHECK(parseFdesetup("") == Tri::Unknown);
+    CHECK(parseSocketFilter("Firewall is disabled. (State = 0)") == Tri::Off);
+    CHECK(parseSocketFilter("Firewall is enabled. (State = 1)") == Tri::On);
+    CHECK(parseSocketFilter("lỗi lạ") == Tri::Unknown);
+    CHECK(parseCsrutil("System Integrity Protection status: enabled.") == Tri::On);
+    CHECK(parseCsrutil("System Integrity Protection status: disabled.") == Tri::Off);
+    CHECK(parseCsrutil("command not found") == Tri::Unknown);
+}
+
 static void testSkins() {
     for (bool dark : {false, true}) {
         const Palette d = palette(dark), t = palette(dark, Skin::Temple);
@@ -156,7 +171,7 @@ static void testBanner() {
 int main(int argc, char** argv) {
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QApplication app(argc, argv);
-    testKeys(); testInfoButton();
+    testKeys(); testSecurityParse(); testInfoButton();
     std::printf("%d/%d dat\n", total - fails, total);
     testSkins(); testBanner();
     return fails ? 1 : 0;
