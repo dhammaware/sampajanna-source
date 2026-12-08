@@ -226,7 +226,6 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), history_(History:
     scheduleTimer_->start();
     applySchedule();
 
-    setWindowTitle(QString::fromUtf8("Sampajañña"));
     setWindowIcon(appIcon());
     // Cỡ theo mẫu; màn hình nhỏ hơn thì thu lại cho vừa.
     const QSize room = QGuiApplication::primaryScreen() ? QGuiApplication::primaryScreen()->availableGeometry().size() - QSize(0, 32) : QSize(1100, 780);
@@ -288,6 +287,7 @@ void MainWindow::updateBar() {
 }
 
 void MainWindow::buildUi() {
+    setWindowTitle(QString::fromUtf8("Sampajañña \u2014 ") + T("app.motto"));   // đổi theo ngôn ngữ
     const int cur = stack_ ? stack_->currentIndex() : 0;
     iconKey_.clear(); stateKey_.clear(); remKey_.clear(); histAt_ = 0;   // giao diện dựng mới: vẽ lại ở lần đọc kế
     auto* root = new QWidget;
