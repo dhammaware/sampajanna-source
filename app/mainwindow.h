@@ -210,6 +210,11 @@ private:
     QLabel* careSub_[2] = {};        // lần cuối + mô tả
     QPushButton* careGo_[2] = {};
     QPushButton* careStop_ = nullptr;
+    QLabel* careMemRes_ = nullptr; QLabel* careMemSub_ = nullptr; QLabel* careMemTop_ = nullptr;
+    QProgressBar* careMemBar_ = nullptr; QPushButton* careMemGo_ = nullptr; QPushButton* careMemProcs_ = nullptr;
+    bool careMemBusy_ = false; qint64 careMemFreeBefore_ = -1, careMemFreeAfter_ = -1; QString careMemAt_;
+    void runMemTrim();
+    QStringList memTop2_; bool memHigh_ = false;
     QProgressBar* careBar_ = nullptr;
     QLabel* careReco_ = nullptr;
     QVBoxLayout* careHistLay_ = nullptr;

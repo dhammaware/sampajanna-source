@@ -2,6 +2,10 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright (C) 2026 Ujudhammo. See LICENSE.
 #include "mainwindow.h"
+#include "memtrim.h"
+#include <QThread>
+#include <QTime>
+#include <algorithm>
 #include "graphs.h"
 #include "noisepage.h"
 #include <functional>
@@ -739,6 +743,44 @@ QWidget* MainWindow::pageCare() {
     }
     v->addLayout(cards);
 
+    // Giải phóng bộ nhớ: Windows có nút thu gọn; hệ khác chỉ cho xem (hệ điều hành tự quản lý)
+    {
+        auto* mf = new QFrame; mf->setObjectName("tile");
+        auto* mv = new QVBoxLayout(mf); mv->setContentsMargins(12, 8, 10, 8); mv->setSpacing(4);
+        auto* mh = new QHBoxLayout;
+        auto* mt = new QLabel(T("care.mem")); mt->setStyleSheet("font-weight:700;");
+        mh->addWidget(mt); mh->addStretch(); mh->addWidget(new InfoButton(memTrimSupported() ? "care.mem.win" : "care.mem.other"));
+        mv->addLayout(mh);
+        auto* mg = new QHBoxLayout; mg->setSpacing(14);
+        auto* left = new QVBoxLayout; left->setSpacing(3);
+        careMemRes_ = new QLabel; careMemRes_->setStyleSheet("font-size:15px; font-weight:700;");
+        careMemSub_ = label(QString(), "sub"); careMemSub_->setWordWrap(true); careMemSub_->setStyleSheet("font-size:11px;");
+        careMemBar_ = new QProgressBar; careMemBar_->setRange(0, 100); careMemBar_->setTextVisible(false); careMemBar_->setFixedHeight(8);
+        left->addWidget(careMemRes_); left->addWidget(careMemSub_); left->addWidget(careMemBar_);
+        auto* right = new QVBoxLayout; right->setSpacing(4);
+        auto* shortNote = label(T(memTrimSupported() ? "care.mem.short.win" : "care.mem.short.other"), "sub");
+        shortNote->setWordWrap(true); shortNote->setStyleSheet("font-size:11px;");
+        right->addWidget(shortNote);
+        if (memTrimSupported()) {
+            careMemGo_ = new QPushButton(T("care.mem.go")); careMemGo_->setCursor(Qt::PointingHandCursor);
+            TipRegistry::exempt(careMemGo_, QString::fromUtf8("nút thu gọn: (i) cạnh tên thẻ đã giải thích"));
+            connect(careMemGo_, &QPushButton::clicked, this, [this] { runMemTrim(); });
+            auto* br = new QHBoxLayout; br->addWidget(careMemGo_); br->addStretch(); right->addLayout(br);
+        }
+        right->addStretch();
+        mg->addLayout(left, 1); mg->addLayout(right, 1);
+        mv->addLayout(mg);
+        auto* tr = new QHBoxLayout; tr->setSpacing(6);
+        careMemTop_ = label(QString(), "sub"); careMemTop_->setWordWrap(true); careMemTop_->setStyleSheet("font-size:11px;");
+        careMemProcs_ = new QPushButton(T("care.mem.procs")); careMemProcs_->setFlat(true); careMemProcs_->setCursor(Qt::PointingHandCursor);
+        careMemProcs_->setStyleSheet("border:none; text-align:left; font-size:11px; font-weight:700;");
+        TipRegistry::exempt(careMemProcs_, QString::fromUtf8("liên kết sang Tổng quan, nơi có bảng ứng dụng"));
+        connect(careMemProcs_, &QPushButton::clicked, this, [this] { goTo(0); });
+        tr->addWidget(careMemTop_, 1); tr->addWidget(careMemProcs_);
+        mv->addLayout(tr);
+        v->addWidget(mf);
+    }
+
     // Khuyến nghị: chỉ nêu việc có căn cứ từ số đo thật
     auto* reco = new QFrame; reco->setObjectName("tile");
     auto* rv = new QVBoxLayout(reco); rv->setContentsMargins(12, 8, 10, 8); rv->setSpacing(2);
@@ -786,6 +828,28 @@ void MainWindow::runMaintenance(MaintKind k) {
         QMessageBox::Yes | QMessageBox::No, QMessageBox::No);   // mặc định là Không
     if (answer != QMessageBox::Yes) return;
     maint_->start(k);
+}
+
+void MainWindow::runMemTrim() {
+    if (careMemBusy_ || !memTrimSupported() || !maint_) return;
+    careMemBusy_ = true; refreshCare();
+    QThread* th = QThread::create([this] {
+        const TrimResult r = trimMemoryNow();
+        QMetaObject::invokeMethod(this, [this, r] {
+            careMemBusy_ = false;
+            if (r.ok) {
+                careMemFreeBefore_ = r.freeBeforeBytes; careMemFreeAfter_ = r.freeAfterBytes;
+                careMemAt_ = QTime::currentTime().toString("HH:mm");
+                maint_->recordMemory(bytesToMb(r.freedBytes()));   // phát changed: dựng lại thẻ và lịch sử
+            } else {
+                careMemFreeBefore_ = careMemFreeAfter_ = -1;
+                careMemRes_->setText(T("care.mem.failed"));
+            }
+            refreshCare();
+        }, Qt::QueuedConnection);
+    });
+    connect(th, &QThread::finished, th, &QObject::deleteLater);
+    th->start();
 }
 
 void MainWindow::refreshCare() {
@@ -839,6 +903,49 @@ void MainWindow::refreshCare() {
     careStop_->setVisible(running && cur == MaintKind::Check);
     if (running && cur == MaintKind::Optimize) { /* tối ưu không có Dừng: tiến trình đã nâng quyền không dừng được từ đây */ }
 
+    // Thẻ bộ nhớ: số đo thật từ ảnh chụp gần nhất
+    {
+        const auto& l = snap_.load;
+        const bool has = l.ramUsed.has() && l.ramTotal.has() && *l.ramTotal > 0;
+        const double pct = has ? 100.0 * double(*l.ramUsed) / double(*l.ramTotal) : -1.0;
+        const bool high = pct >= 75.0;
+        const QColor c = !has ? g_pal.tx2 : high ? g_pal.wn : g_pal.ok;
+        if (careMemBusy_) {
+            careMemRes_->setText(QString("<span style='color:%1'>●</span> %2").arg(g_pal.tx2.name(), T("care.mem.busy").toHtmlEscaped()));
+        } else if (careMemFreeBefore_ >= 0 && careMemFreeAfter_ >= 0) {
+            const qint64 freed = careMemFreeAfter_ > careMemFreeBefore_ ? careMemFreeAfter_ - careMemFreeBefore_ : 0;
+            const QString amount = freed >= 1000000000 ? gb(uint64_t(freed), 1) : num(double(bytesToMb(freed)), 0) + " MB";
+            careMemRes_->setText(QString("<span style='color:%1'>●</span> %2").arg(g_pal.ok.name(), (freed > 0 ? T("care.mem.freed").arg(amount) : T("care.mem.freed.none")).toHtmlEscaped()));
+        } else if (has) {
+            careMemRes_->setText(QString("<span style='color:%1'>●</span> %2").arg(c.name(), (memTrimSupported()
+                ? T("care.mem.free").arg(num(double(*l.ramTotal - *l.ramUsed) / 1e9, 1), num(100.0 - pct, 0)) : T("care.mem.ok")).toHtmlEscaped()));
+            if (!memTrimSupported() && high) careMemRes_->setText(QString("<span style='color:%1'>●</span> %2").arg(c.name(), T("care.mem.free").arg(num(double(*l.ramTotal - *l.ramUsed) / 1e9, 1), num(100.0 - pct, 0)).toHtmlEscaped()));
+        } else careMemRes_->setText(T("na"));
+        if (careMemFreeBefore_ >= 0 && careMemFreeAfter_ >= 0 && !careMemBusy_)
+            careMemSub_->setText(T("care.mem.freed.note").arg(num(double(careMemFreeBefore_) / 1e9, 1), num(double(careMemFreeAfter_) / 1e9, 1), careMemAt_));
+        else if (has)
+            careMemSub_->setText(T(high ? "care.mem.use.high" : "care.mem.use").arg(num(double(*l.ramUsed) / 1e9, 1), num(double(*l.ramTotal) / 1e9, 1), num(pct, 0)));
+        else careMemSub_->clear();
+        careMemBar_->setValue(has ? int(pct + 0.5) : 0);
+        careMemBar_->setStyleSheet(QString("QProgressBar::chunk{background:%1;}").arg(c.name()));
+        if (careMemGo_) {
+            careMemGo_->setEnabled(!careMemBusy_);
+            careMemGo_->setText(T(careMemBusy_ ? "care.mem.busy" : careMemFreeBefore_ >= 0 ? "care.mem.again" : "care.mem.go"));
+        }
+        // Ba ứng dụng giữ nhiều bộ nhớ nhất (từ bảng đã gom ở lõi)
+        static const std::vector<AppLoad> none;
+        std::vector<AppLoad> byRam = view_ ? view_->top30 : none;
+        std::sort(byRam.begin(), byRam.end(), [](const AppLoad& a, const AppLoad& b) { return a.ramBytes > b.ramBytes; });
+        QStringList parts;
+        for (size_t i = 0; i < byRam.size() && i < 3; ++i)
+            parts << QString("<b>%1</b> %2").arg(QString::fromStdString(byRam[i].app).toHtmlEscaped(), gb(byRam[i].ramBytes, 1));
+        careMemTop_->setTextFormat(Qt::RichText);
+        careMemTop_->setText(parts.isEmpty() ? QString() : T("care.mem.top").toHtmlEscaped() + " " + parts.join(" · "));
+        memTop2_ = byRam.size() >= 2 ? QStringList{QString::fromStdString(byRam[0].app), QString::fromStdString(byRam[1].app)}
+                 : byRam.size() == 1 ? QStringList{QString::fromStdString(byRam[0].app)} : QStringList();
+        memHigh_ = high;
+    }
+
     // Khuyến nghị theo số đo thật
     QString reco = T("care.reco.none");
     MaintEntry chk; const bool hasChk = maint_->lastOf(MaintKind::Check, chk);
@@ -849,6 +956,7 @@ void MainWindow::refreshCare() {
     else if (disk >= 90) reco = T("care.reco.full").arg(num(disk, 0));
     else if (!hasChk && Maintenance::supported(MaintKind::Check)) reco = T("care.reco.never");
     else if (hasChk && ageDays > 90) reco = T("care.reco.old").arg(ageDays);
+    else if (memHigh_ && !memTop2_.isEmpty()) reco = T("care.reco.mem").arg(memTop2_.join(T("care.reco.mem.or")));
     careReco_->setText(reco);
 
     // Lịch sử: dựng lại chỉ khi đổi
@@ -864,11 +972,12 @@ void MainWindow::refreshCare() {
             if (++shown > 10) break;
             auto* r = new QWidget; auto* rl = new QHBoxLayout(r); rl->setContentsMargins(0, 1, 0, 1); rl->setSpacing(8);
             auto* d = new QLabel(dateText(e.when)); d->setMinimumWidth(78);
-            auto* n = new QLabel(T(e.kind == MaintKind::Check ? "care.hist.check" : "care.opt")); n->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+            auto* n = new QLabel(T(e.kind == MaintKind::Check ? "care.hist.check" : e.kind == MaintKind::Memory ? "care.hist.mem" : "care.opt")); n->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
             const char* rk = e.result == MaintResult::Ok ? "care.res.ok" : e.result == MaintResult::Issues ? "care.res.issues" : e.result == MaintResult::Done ? "care.res.done"
                            : e.result == MaintResult::Cancelled ? "care.res.cancelled" : "care.res.failed";
             const QColor c = e.result == MaintResult::Ok ? g_pal.ok : e.result == MaintResult::Issues ? g_pal.wn : e.result == MaintResult::Failed ? g_pal.bad : g_pal.tx2;
-            auto* res = new QLabel(QString("<span style='color:%1'>●</span> %2").arg(c.name(), T(rk))); res->setMinimumWidth(84);
+            const QString rtxt = e.kind == MaintKind::Memory ? T("care.hist.mem.res").arg(e.value >= 1000 ? num(double(e.value) / 1024.0, 1) + " GB" : QString::number(e.value) + " MB") : T(rk);
+            auto* res = new QLabel(QString("<span style='color:%1'>●</span> %2").arg(c.name(), rtxt.toHtmlEscaped())); res->setMinimumWidth(84);
             rl->addWidget(d); rl->addWidget(n, 1); rl->addWidget(res);
             careHistLay_->addWidget(r);
         }

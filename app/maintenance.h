@@ -18,13 +18,14 @@ class QProcess;
 
 namespace sj {
 
-enum class MaintKind { Check, Optimize };
+enum class MaintKind { Check, Optimize, Memory };
 enum class MaintResult { Ok, Issues, Done, Failed, Cancelled };
 
 struct MaintEntry {
     qint64 when = 0;                  // giây từ 1970
     MaintKind kind = MaintKind::Check;
     MaintResult result = MaintResult::Failed;
+    qint64 value = 0;                 // Memory: số MB đã trả lại (đo thật); loại khác: 0
 };
 
 class Maintenance : public QObject {
@@ -37,6 +38,7 @@ public:
     MaintKind current() const { return kind_; }
     void start(MaintKind k);                 // bỏ qua nếu đang chạy hoặc không hỗ trợ
     void cancel();
+    void recordMemory(qint64 freedMb);       // ghi một lần thu gọn bộ nhớ vào lịch sử
     QList<MaintEntry> history() const { return hist_; }   // mới nhất ở đầu
     bool lastOf(MaintKind k, MaintEntry& out) const;      // lần gần nhất đã xong (không tính "đã dừng")
 signals:

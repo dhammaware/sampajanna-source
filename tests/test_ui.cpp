@@ -8,6 +8,7 @@
 #include "../app/theme.h"
 #include "../app/security.h"
 #include "../app/maintenance.h"
+#include "../app/memtrim.h"
 #include <cmath>
 #include <algorithm>
 #include <QApplication>
@@ -76,6 +77,13 @@ static void testMaintParse() {
     MaintEntry d;
     CHECK(decodeEntry(encodeEntry(e), d) && d.when == e.when && d.kind == e.kind && d.result == e.result);
     CHECK(!decodeEntry("rác", d));
+    MaintEntry m; m.when = 1700000000; m.kind = MaintKind::Memory; m.result = MaintResult::Done; m.value = 420;
+    CHECK(encodeEntry(m) == "1700000000|memory|done|420");
+    CHECK(decodeEntry(encodeEntry(m), d) && d.kind == MaintKind::Memory && d.value == 420);
+    CHECK(!decodeEntry("1700000000|memory|done|-5", d));
+    CHECK(bytesToMb(0) == 0 && bytesToMb(-5) == 0 && bytesToMb(420LL << 20) == 420);
+    TrimResult tr; tr.freeBeforeBytes = 100; tr.freeAfterBytes = 50;
+    CHECK(tr.freedBytes() == 0);   // không bao giờ báo số âm
 }
 // Đọc kết quả lệnh bảo mật (chữ lệnh macOS luôn tiếng Anh); chữ lạ thì "không rõ", không đoán.
 static void testSecurityParse() {

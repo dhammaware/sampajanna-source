@@ -18,22 +18,27 @@
 
 namespace sj {
 
-static const char* kindName(MaintKind k) { return k == MaintKind::Check ? "check" : "optimize"; }
+static const char* kindName(MaintKind k) { return k == MaintKind::Check ? "check" : k == MaintKind::Memory ? "memory" : "optimize"; }
 static const char* resName(MaintResult r) {
     switch (r) { case MaintResult::Ok: return "ok"; case MaintResult::Issues: return "issues"; case MaintResult::Done: return "done";
                  case MaintResult::Cancelled: return "cancelled"; default: return "failed"; }
 }
 
-QString encodeEntry(const MaintEntry& e) { return QString("%1|%2|%3").arg(e.when).arg(kindName(e.kind), resName(e.result)); }
+QString encodeEntry(const MaintEntry& e) {
+    QString s = QString("%1|%2|%3").arg(e.when).arg(kindName(e.kind), resName(e.result));
+    if (e.kind == MaintKind::Memory) s += "|" + QString::number(e.value);
+    return s;
+}
 
 bool decodeEntry(const QString& line, MaintEntry& out) {
     const QStringList f = line.trimmed().split('|');
-    if (f.size() != 3) return false;
+    if (f.size() != 3 && f.size() != 4) return false;
     bool ok = false;
     const qint64 t = f[0].toLongLong(&ok);
     if (!ok || t <= 0) return false;
     MaintEntry e; e.when = t;
-    if (f[1] == "check") e.kind = MaintKind::Check; else if (f[1] == "optimize") e.kind = MaintKind::Optimize; else return false;
+    if (f[1] == "check") e.kind = MaintKind::Check; else if (f[1] == "optimize") e.kind = MaintKind::Optimize; else if (f[1] == "memory") e.kind = MaintKind::Memory; else return false;
+    if (f.size() == 4) { bool vok = false; e.value = f[3].toLongLong(&vok); if (!vok || e.value < 0) return false; }
     if (f[2] == "ok") e.result = MaintResult::Ok; else if (f[2] == "issues") e.result = MaintResult::Issues;
     else if (f[2] == "done") e.result = MaintResult::Done; else if (f[2] == "cancelled") e.result = MaintResult::Cancelled;
     else if (f[2] == "failed") e.result = MaintResult::Failed; else return false;
@@ -86,7 +91,7 @@ bool Maintenance::supported(MaintKind k) {
 #if defined(_WIN32)
     Q_UNUSED(k); return true;
 #elif defined(__APPLE__)
-    return k == MaintKind::Check;   // macOS tự tối ưu
+    return k == MaintKind::Check;   // macOS tự tối ưu và tự quản lý bộ nhớ
 #else
     Q_UNUSED(k); return false;
 #endif
@@ -124,8 +129,15 @@ void Maintenance::finish(MaintResult r) {
     emit changed();
 }
 
+void Maintenance::recordMemory(qint64 freedMb) {
+    MaintEntry e; e.when = QDateTime::currentSecsSinceEpoch(); e.kind = MaintKind::Memory; e.result = MaintResult::Done;
+    e.value = freedMb < 0 ? 0 : freedMb;
+    append(e);
+    emit changed();
+}
+
 void Maintenance::start(MaintKind k) {
-    if (running_ || !supported(k)) return;
+    if (running_ || k == MaintKind::Memory || !supported(k)) return;   // Memory đi đường riêng (memtrim)
     kind_ = k; running_ = true;
     emit progress(-1);
     emit changed();
