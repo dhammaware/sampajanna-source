@@ -48,15 +48,23 @@ private:
 };
 
 // Hiệu suất: CPU, RAM, nhiệt độ; mỗi dãy một biểu đồ có số nhỏ nhất · trung bình · lớn nhất.
+// Hiệu suất: sáu dòng (CPU, RAM, ổ đĩa, nhiệt độ; nhóm Sampajañña: CPU, RAM của chính ứng dụng).
+// Mỗi dòng: số mới nhất, tên, ghi chú ở bên trái; đường nhỏ ở bên phải. Không hoạt ảnh liên tục, chỉ vẽ khi có số mới.
 class PerfChart : public TweenedChart {
     Q_OBJECT
 public:
     explicit PerfChart(QWidget* parent = nullptr);
     void setData(const std::vector<PerfSample>& samples, int64_t fromT, int64_t toT);
+    void setBrand(const QColor& c) { brand_ = c; update(); }
+    void setUpdatedText(const QString& s) { updated_ = s; update(); }
+    void setLabels(const QString& selfGroup, const QString& cpuSub, const QString& temp, const QString& disk, const QString& sensor, const QString& limitCpu, const QString& limitRam);
 protected:
     void paintEvent(QPaintEvent*) override;
 private:
     int64_t fromT_ = 0, toT_ = 0;
+    QColor brand_{0x8C, 0x5A, 0x7C};
+    QString updated_, selfGroup_, cpuSub_, tempName_, diskName_, sensor_, limitCpu_, limitRam_;
+    double last_[6] = {-1, -1, -1, -1, -1, -1};
 };
 
 } // namespace sj

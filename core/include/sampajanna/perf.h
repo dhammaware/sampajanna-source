@@ -16,6 +16,9 @@ struct PerfSample {
     double ramPct = -1;         // % RAM đang dùng
     double diskBytesPerSec = -1;
     double tempC = -1;          // độ C; âm: máy không báo
+    double diskPct = -1;        // % ổ hệ thống đã dùng
+    double selfCpuPct = -1;     // % CPU của chính Sampajañña (một lõi = 100)
+    double selfRamMb = -1;      // RAM thường trú của chính Sampajañña, MB
 };
 
 struct MetricSummary {

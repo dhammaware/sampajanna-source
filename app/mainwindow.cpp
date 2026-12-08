@@ -18,6 +18,14 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QCloseEvent>
+#include <QMouseEvent>
+#include <QResizeEvent>
+#include <QFontMetrics>
+#include <QFile>
+#include <QStyle>
+#include <QSysInfo>
+#include <QDate>
+#include "sampajanna/paths.h"
 #include <QComboBox>
 #include <QDateTime>
 #include <QDesktopServices>
@@ -135,6 +143,17 @@ QWidget* scrollWrap(QWidget* w) {
     return s;
 }
 
+// Thẻ bấm được (Ngũ Uẩn): bấm thì mở dải chi tiết. (i) nằm trong thẻ có việc riêng của nó.
+class ClickCard : public QFrame {
+public:
+    std::function<void()> onClick;
+protected:
+    void mouseReleaseEvent(QMouseEvent* e) override {
+        QFrame::mouseReleaseEvent(e);
+        if (e->button() == Qt::LeftButton && rect().contains(e->pos()) && onClick) onClick();
+    }
+};
+
 QColor levelColor(Level l) { return l == Level::Nong ? g_pal.bad : l == Level::CanXem ? g_pal.wn : g_pal.ok; }
 
 QString gb(uint64_t b, int d = 1) { return num(double(b) / 1e9, d) + " GB"; }
@@ -210,7 +229,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), history_(History:
     setWindowIcon(appIcon());
     // Cỡ theo mẫu; màn hình nhỏ hơn thì thu lại cho vừa.
     const QSize room = QGuiApplication::primaryScreen() ? QGuiApplication::primaryScreen()->availableGeometry().size() - QSize(0, 32) : QSize(1100, 780);
-    setMinimumSize(QSize(900, 600).boundedTo(room));
+    setMinimumSize(QSize(560, 560).boundedTo(room));
     resize(QSize(1100, 780).boundedTo(room));
     applyTheme();
     buildUi();
@@ -255,12 +274,12 @@ void MainWindow::applyTheme() {
     if (stack_) goTo(stack_->currentIndex());   // tô lại biểu tượng menu theo màu mới
 }
 
-// Kiểu Thiền viện: thanh trên cao 150 px có ảnh và chữ logo; kiểu Mặc định: thanh phẳng, chữ thường.
+// Kiểu Thiền viện: thanh trên cao 100 px (mẫu duyệt 08/12/2026) có ảnh và chữ logo; kiểu Mặc định: thanh phẳng, chữ thường.
 void MainWindow::updateBar() {
     if (!bar_) return;
     const bool temple = skin_ == Skin::Temple;
     bar_->setSkin(skin_, g_pal);
-    bar_->setFixedHeight(temple ? 150 : 64);
+    bar_->setFixedHeight(temple ? 100 : 64);
     wordmark_->setVisible(temple);
     motto_->setVisible(temple);
     plainName_->setVisible(!temple);
@@ -308,11 +327,12 @@ void MainWindow::buildUi() {
     auto* fh = new QHBoxLayout(foot); fh->setContentsMargins(18, 0, 18, 0); fh->setSpacing(10);
     footDot_ = new QLabel; footDot_->setFixedSize(10, 10);
     footText_ = new QLabel;
-    fh->addWidget(footDot_); fh->addWidget(footText_); fh->addStretch();
+    fh->addWidget(footDot_); fh->addWidget(footText_, 1);
     v->addWidget(foot);
 
     setCentralWidget(root);
     updateBar();
+    applyNarrow();
     goTo(cur);
     refresh();
 }
@@ -334,10 +354,14 @@ QWidget* MainWindow::sideBar() {
         v->addWidget(nav_[i]);
     }
     v->addStretch();
-    v->addWidget(new DhammaWheel, 0, Qt::AlignHCenter);
+    sideFoot_ = new QWidget;
+    auto* fv = new QVBoxLayout(sideFoot_); fv->setContentsMargins(0, 0, 0, 0); fv->setSpacing(6);
+    fv->addWidget(new DhammaWheel, 0, Qt::AlignHCenter);
     auto* cr = label(QString::fromUtf8("DhammaWare\nCopyright © 2026 Ujudhammo."), "sub");
     cr->setAlignment(Qt::AlignHCenter);
-    v->addWidget(cr);
+    fv->addWidget(cr);
+    v->addWidget(sideFoot_);
+    sidebar_ = side;
     return side;
 }
 
@@ -377,117 +401,121 @@ static QWidget* rangeChips(int* hours, const std::function<void()>& onPick) {
     return row;
 }
 
-QWidget* MainWindow::pageOverview() {
-    auto* w = new QWidget; auto* v = new QVBoxLayout(w); v->setContentsMargins(22, 10, 22, 8); v->setSpacing(8);
+static QPixmap appPixmap(const sj::AppLoad& a);
 
-    auto* head = new QHBoxLayout; head->setSpacing(8);
-    auto* title = new QLabel(T("nav.overview")); title->setProperty("title", true);
-    head->addWidget(title); head->addWidget(new InfoButton("overview")); head->addStretch();
-    head->addWidget(label(T("ov.sampling"), "sub"));
+QWidget* MainWindow::pageOverview() {
+    auto* w = new QWidget; auto* v = new QVBoxLayout(w); v->setContentsMargins(18, 8, 18, 6); v->setSpacing(6);
+
+    // Tiêu đề "Hôm nay" và một câu tóm tắt do ứng dụng tự tổng hợp từ số đo mới nhất.
+    auto* head = new QHBoxLayout; head->setSpacing(10);
+    stateTitle_ = new QLabel(T("ov.today")); stateTitle_->setProperty("title", true); stateTitle_->setStyleSheet("font-size:22px;");
+    quote_ = new QLabel; quote_->setProperty("sub", true); quote_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    quote_->setStyleSheet("font-family:'Source Serif 4','Georgia',serif; font-style:italic; font-size:13px;");
+    head->addWidget(stateTitle_); head->addWidget(quote_, 1);
     v->addLayout(head);
 
-    // Bốn thẻ số đo
-    auto* tiles = new QGridLayout; tiles->setSpacing(10);
-    const char* names[4] = {"tile.battery", "ov.temp", "col.ram", "ov.disk"};
-    const char* tips[4] = {"ov.battery", "ov.temp", "ov.ram", "ov.disk"};
-    for (int i = 0; i < 4; ++i) {
-        auto* f = new QFrame; f->setObjectName("tile");
-        auto* tv = new QVBoxLayout(f); tv->setContentsMargins(14, 8, 14, 4); tv->setSpacing(0);
-        auto* th = new QHBoxLayout; th->setSpacing(8);
-        tileIcon_[i] = new QLabel;
-        tileName_[i] = new QLabel(i == 2 ? QStringLiteral("RAM") : T(names[i]));
-        tileName_[i]->setStyleSheet("font-weight:600;");
-        th->addWidget(tileIcon_[i]); th->addWidget(tileName_[i]); th->addStretch(); th->addWidget(new InfoButton(tips[i]));
-        tv->addLayout(th);
-        tileVal_[i] = new QLabel(QString::fromUtf8("—")); tileVal_[i]->setProperty("num", true);
-        tileSub_[i] = label(QString(), "sub");
-        spark_[i] = new Sparkline;
-        for (double x : sparkData_[i]) spark_[i]->push(x);   // dựng lại giao diện thì giữ số đã có
-        tv->addWidget(tileVal_[i]); tv->addWidget(tileSub_[i]); tv->addWidget(spark_[i]);
-        tiles->addWidget(f, 0, i);
-        tiles->setColumnStretch(i, 1);
-    }
-    v->addLayout(tiles);
-
-    // Tình trạng chung
-    auto* state = new QFrame; state->setObjectName("banner");
-    auto* sh = new QHBoxLayout(state); sh->setContentsMargins(18, 7, 18, 7); sh->setSpacing(14);
-    stateIcon_ = new QLabel; stateIcon_->setFixedSize(34, 34); stateIcon_->setAlignment(Qt::AlignCenter);
-    auto* st = new QVBoxLayout; st->setSpacing(0);
-    stateTitle_ = new QLabel; stateTitle_->setStyleSheet("font-size:18px; font-weight:700;");
-    sentence_ = label(QString(), "sub");
-    st->addWidget(stateTitle_); st->addWidget(sentence_);
-    sh->addWidget(stateIcon_); sh->addLayout(st, 1); sh->addWidget(new InfoButton("ov.state"));
-    v->addWidget(state);
-
-    // Năm uẩn
-    auto* kh = new QHBoxLayout; kh->setSpacing(10);
-    auto* kt = new QLabel(T("ov.khandha")); kt->setProperty("heading", true);
-    kh->addWidget(kt); kh->addWidget(new InfoButton("ov.khandha")); kh->addStretch();
-    v->addLayout(kh);
-    auto* kr = new QGridLayout; kr->setSpacing(10);
+    // Ngũ Uẩn: năm thẻ ngang, bấm để mở chi tiết
+    khGrid_ = new QGridLayout; khGrid_->setSpacing(8);
     const char* pali[5] = {"Rūpa", "Vedanā", "Saññā", "Saṅkhāra", "Viññāṇa"};
     const char* desc[5] = {"ov.rupa", "ov.vedana", "ov.sanna", "ov.sankhara", "ov.vinnana"};
     for (int i = 0; i < 5; ++i) {
-        auto* f = new QFrame; f->setObjectName("tile");
-        auto* kv = new QVBoxLayout(f); kv->setContentsMargins(8, 8, 8, 6); kv->setSpacing(2);
-        khandhaIcon_[i] = new QLabel; khandhaIcon_[i]->setFixedSize(44, 44); khandhaIcon_[i]->setAlignment(Qt::AlignCenter);
-        auto* n = new QLabel(QString::fromUtf8(pali[i])); n->setStyleSheet("font-size:17px; font-weight:700;"); n->setAlignment(Qt::AlignHCenter);
-        auto* d = label(T(desc[i]), "sub"); d->setAlignment(Qt::AlignHCenter | Qt::AlignTop); d->setMinimumHeight(32);
-        auto* ih = new QGridLayout;   // (i) ở góc phải, không làm thẻ cao thêm
-        ih->addWidget(khandhaIcon_[i], 0, 0, Qt::AlignHCenter);
-        ih->addWidget(new InfoButton(desc[i]), 0, 0, Qt::AlignRight | Qt::AlignTop);
-        kv->addLayout(ih); kv->addWidget(n); kv->addWidget(d);
-        kr->addWidget(f, 0, i);
-        kr->setColumnStretch(i, 1);
+        auto* f = new ClickCard; f->setObjectName("tile"); f->setCursor(Qt::PointingHandCursor);
+        f->onClick = [this, i] { toggleKhandha(i); };
+        auto* h = new QHBoxLayout(f); h->setContentsMargins(10, 6, 6, 6); h->setSpacing(8);
+        khandhaIcon_[i] = new QLabel; khandhaIcon_[i]->setFixedSize(28, 28); khandhaIcon_[i]->setAlignment(Qt::AlignCenter);
+        auto* tx = new QVBoxLayout; tx->setSpacing(0);
+        khName_[i] = new QLabel(QString::fromUtf8(pali[i])); khName_[i]->setStyleSheet("font-size:14px; font-weight:700;");
+        khDesc_[i] = label(T(desc[i]), "sub"); khDesc_[i]->setStyleSheet("font-size:11px;"); khDesc_[i]->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred); khDesc_[i]->setMinimumWidth(40);
+        tx->addWidget(khName_[i]); tx->addWidget(khDesc_[i]);
+        auto* rt = new QVBoxLayout; rt->setSpacing(0);
+        auto* chev = new QLabel(QString::fromUtf8("▾")); chev->setProperty("sub", true); chev->setAlignment(Qt::AlignRight);
+        rt->addWidget(new InfoButton(desc[i]), 0, Qt::AlignRight); rt->addWidget(chev, 0, Qt::AlignRight); rt->addStretch();
+        h->addWidget(khandhaIcon_[i], 0, Qt::AlignVCenter); h->addLayout(tx, 1); h->addLayout(rt);
+        khCard_[i] = f;
+        khGrid_->addWidget(f, 0, i);
+        khGrid_->setColumnStretch(i, 1);
     }
-    v->addLayout(kr);
+    v->addLayout(khGrid_);
 
-    // Biểu đồ và năm ứng dụng
-    auto* low = new QHBoxLayout; low->setSpacing(10);
-    auto* chart = new QFrame; chart->setObjectName("box");
-    auto* cv = new QVBoxLayout(chart); cv->setContentsMargins(14, 8, 14, 8); cv->setSpacing(4);
-    auto* ch = new QHBoxLayout; ch->setSpacing(4);
-    trendTitle_ = new QLabel(T("ov.trend")); trendTitle_->setStyleSheet("font-weight:700;");
-    ch->addWidget(trendTitle_); ch->addWidget(new InfoButton("ov.trend")); ch->addStretch();
-    auto* hg = new QButtonGroup(chart);
+    // Dải chi tiết khi bấm một uẩn: chỉ những số các thẻ bên dưới không có
+    exStrip_ = new QFrame; exStrip_->setObjectName("tile"); exStrip_->setVisible(false);
+    auto* eh = new QHBoxLayout(exStrip_); eh->setContentsMargins(14, 6, 14, 6); eh->setSpacing(18);
+    for (int i = 0; i < 3; ++i) {
+        auto* col = new QVBoxLayout; col->setSpacing(0);
+        exVal_[i] = new QLabel; exVal_[i]->setStyleSheet("font-size:15px; font-weight:700;");
+        exSub_[i] = label(QString(), "sub");
+        col->addWidget(exVal_[i]); col->addWidget(exSub_[i]);
+        eh->addLayout(col, 1);
+    }
+    v->addWidget(exStrip_);
+
+    // Năm thẻ số đo: Pin, Nhiệt độ, RAM, Ổ đĩa, Sampajañña
+    tileGrid_ = new QGridLayout; tileGrid_->setSpacing(8);
+    const char* names[5] = {"tile.battery", "ov.temp", "col.ram", "ov.disk", ""};
+    const char* tips[5] = {"ov.battery", "ov.temp", "ov.ram", "ov.disk", "ov.self"};
+    for (int i = 0; i < 5; ++i) {
+        auto* f = new QFrame; f->setObjectName("tile");
+        if (i == 4) f->setProperty("self", true);
+        auto* tv = new QVBoxLayout(f); tv->setContentsMargins(12, 7, 10, 6); tv->setSpacing(0);
+        auto* th = new QHBoxLayout; th->setSpacing(6);
+        tileIcon_[i] = new QLabel;
+        tileName_[i] = new QLabel(i == 2 ? QStringLiteral("RAM") : i == 4 ? QString::fromUtf8("Sampajañña") : T(names[i]));
+        tileName_[i]->setProperty("sub", true);
+        th->addWidget(tileIcon_[i]); th->addWidget(tileName_[i]);
+        if (i == 4) { selfTag_ = new QLabel; selfTag_->setStyleSheet("font-size:10px; font-weight:700; padding:0 6px; border-radius:7px;"); th->addWidget(selfTag_); }
+        th->addStretch(); th->addWidget(new InfoButton(tips[i]));
+        tv->addLayout(th);
+        tileVal_[i] = new QLabel(QString::fromUtf8("—")); tileVal_[i]->setStyleSheet(QString("font-size:%1px; font-weight:700;").arg(16));
+        tileSub_[i] = label(QString(), "sub"); tileSub_[i]->setStyleSheet("font-size:11px;"); tileSub_[i]->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred); tileSub_[i]->setMinimumWidth(40);
+        tileVal_[i]->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred); tileVal_[i]->setMinimumWidth(40);
+        tv->addWidget(tileVal_[i]); tv->addWidget(tileSub_[i]); tv->addStretch();
+        tileBox_[i] = f;
+        tileGrid_->addWidget(f, 0, i);
+        tileGrid_->setColumnStretch(i, 1);
+    }
+    v->addLayout(tileGrid_);
+
+    // Hiệu suất (trái) và Top 10 ứng dụng (phải)
+    lowLay_ = new QHBoxLayout; lowLay_->setSpacing(10);
+    QVBoxLayout* pb;
+    auto* perfHead = new QWidget; auto* ph = new QHBoxLayout(perfHead); ph->setContentsMargins(0, 0, 0, 0); ph->setSpacing(4);
+    ph->addWidget(new InfoButton("perf"));
+    auto* hg = new QButtonGroup(perfHead);
     const int hours[3] = {1, 6, 24};
     const char* hk[3] = {"ov.h1", "ov.h6", "ov.h24"};
     for (int i = 0; i < 3; ++i) {
-        auto* b = new QPushButton(T(hk[i])); b->setProperty("chip", true); b->setCheckable(true); b->setChecked(trendHours_ == hours[i]);
-        hg->addButton(b);
+        auto* b = new QPushButton(T(hk[i])); b->setProperty("chip", true); b->setCheckable(true); b->setChecked(perfHours_ == hours[i]);
+        hg->addButton(b); perfChip_[i] = b;
         TipRegistry::exempt(b, QString::fromUtf8("chọn khoảng giờ: (i) cạnh tên biểu đồ đã giải thích"));
         const int hr = hours[i];
-        connect(b, &QPushButton::clicked, this, [this, hr] { trendHours_ = hr; trend_->setHours(hr); });
-        ch->addWidget(b);
+        connect(b, &QPushButton::clicked, this, [this, hr] { perfHours_ = hr; updateGraphs(); });
+        ph->addWidget(b);
     }
-    cv->addLayout(ch);
-    trend_ = new TrendChart; trend_->setHours(trendHours_);
-    cv->addWidget(trend_, 1);
-    low->addWidget(chart, 3);
+    auto* perfBox = box(T("perf.title"), &pb, perfHead);
+    perf_ = new sj::PerfChart; perf_->setEmptyText(T("perf.nodata"));
+    pb->addWidget(perf_);
+    lowLay_->addWidget(perfBox, 5);
 
     auto* top = new QFrame; top->setObjectName("box");
-    auto* tg = new QGridLayout(top); tg->setContentsMargins(14, 6, 14, 6); tg->setHorizontalSpacing(10); tg->setVerticalSpacing(2);
+    auto* tl = new QVBoxLayout(top); tl->setContentsMargins(14, 8, 14, 8); tl->setSpacing(2);
     auto* th = new QHBoxLayout;
-    auto* tt = label(T("ov.top")); tt->setStyleSheet("font-weight:700;");
+    auto* tt = new QLabel(T("ov.top")); tt->setStyleSheet("font-weight:700;"); tt->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     th->addWidget(tt, 1); th->addWidget(new InfoButton("ov.top"));
-    tg->addLayout(th, 0, 0, 1, 3);
-    for (int i = 0; i < 5; ++i) {
-        topName_[i] = new QLabel; topCpu_[i] = new QLabel; topRam_[i] = new QLabel;
+    tl->addLayout(th);
+    tl->addWidget(label(T("ov.top.sort"), "sub"));
+    auto* tg = new QGridLayout; tg->setHorizontalSpacing(8); tg->setVerticalSpacing(1);
+    for (int i = 0; i < 10; ++i) {
+        topIcon_[i] = new QLabel; topIcon_[i]->setFixedSize(16, 16);
+        topName_[i] = new QLabel; topCpu_[i] = new QLabel; topRam_[i] = new QLabel; topImp_[i] = new QLabel;
         topName_[i]->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);   // tên dài thì cắt, không đẩy rộng khung
-        topName_[i]->setMinimumWidth(150);
-        topRam_[i]->setProperty("sub", true);
-        tg->addWidget(topName_[i], i + 1, 0); tg->addWidget(topCpu_[i], i + 1, 1); tg->addWidget(topRam_[i], i + 1, 2);
+        topName_[i]->setMinimumWidth(60);
+        for (auto* l : {topCpu_[i], topRam_[i], topImp_[i]}) { l->setProperty("sub", true); l->setAlignment(Qt::AlignRight | Qt::AlignVCenter); }
+        tg->addWidget(topIcon_[i], i, 0); tg->addWidget(topName_[i], i, 1); tg->addWidget(topCpu_[i], i, 2); tg->addWidget(topRam_[i], i, 3); tg->addWidget(topImp_[i], i, 4);
     }
-    tg->setColumnStretch(0, 1);
-    low->addWidget(top, 2);
-    v->addLayout(low, 1);
-
-    QVBoxLayout* pb;
-    auto* perfHead = new QWidget; auto* ph = new QHBoxLayout(perfHead); ph->setContentsMargins(0, 0, 0, 0);
-    ph->addWidget(new InfoButton("perf")); ph->addWidget(rangeChips(&perfHours_, [this] { updateGraphs(); }));
-    v->addWidget(box(T("perf.title"), &pb, perfHead));
-    perf_ = new sj::PerfChart; perf_->setEmptyText(T("perf.empty")); pb->addWidget(perf_);
+    tg->setColumnStretch(1, 1); tg->setColumnMinimumWidth(4, 66);
+    tl->addLayout(tg); tl->addStretch();
+    lowLay_->addWidget(top, 4);
+    v->addLayout(lowLay_, 1);
     return scrollWrap(w);
 }
 
@@ -949,14 +977,121 @@ void MainWindow::record() {
         s.ramPct = ram;
         s.diskBytesPerSec = -1.0;   // chưa có số đo tốc độ ổ đĩa hệ thống
         s.tempC = temp;
+        s.diskPct = disk;
+        // Chính Sampajañña: CPU trung bình 30 giây và RAM thường trú (mỗi 30 giây một lần, không thêm hẹn giờ)
+        SelfUsage cur;
+        if (readSelfUsage(cur)) {
+            const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+            if (haveSelfPrev_ && nowMs > selfPrevAt_) selfCpu_ = selfCpuPercent(selfPrev_, cur, double(nowMs - selfPrevAt_) / 1000.0);
+            selfPrev_ = cur; haveSelfPrev_ = true; selfPrevAt_ = nowMs;
+            selfRamMb_ = double(cur.rssBytes) / 1048576.0;
+        }
+        s.selfCpuPct = selfCpu_; s.selfRamMb = selfRamMb_;
         perfData_.push_back(s);
         while (!battPct_.empty() && now - battPct_.front().t > 24 * 3600) battPct_.pop_front();
         while (!battCharge_.empty() && now - battCharge_.front().t > 24 * 3600) battCharge_.pop_front();
         while (!perfData_.empty() && now - perfData_.front().t > 24 * 3600) perfData_.pop_front();
     }
-    if (!trendData_.empty() && now - trendData_.back().t < 30) return;   // 30 giây một điểm là đủ
-    trendData_.push_back({now, th.cpuC ? *th.cpuC : -1.0, ram});
-    while (!trendData_.empty() && now - trendData_.front().t > 24 * 3600) trendData_.pop_front();
+}
+
+void MainWindow::resizeEvent(QResizeEvent* e) { QMainWindow::resizeEvent(e); applyNarrow(); }
+
+// Cửa sổ hẹp (mẫu duyệt 08/12/2026): menu chỉ biểu tượng, năm uẩn và thẻ hai cột, đồ thị xuống dưới (cho phép cuộn).
+void MainWindow::applyNarrow() {
+    if (!khGrid_ || !sidebar_) return;
+    const bool nw = width() < 860;
+    if (nw == narrow_ && khGrid_->count() == 5) return;
+    narrow_ = nw;
+    const char* keys[7] = {"nav.overview", "nav.machine", "nav.battery", "nav.noise", "nav.care", "nav.alerts", "nav.settings"};
+    sidebar_->setFixedWidth(nw ? 62 : 200);
+    for (int i = 0; i < 7; ++i) {
+        nav_[i]->setText(nw ? QString() : QStringLiteral("  ") + T(keys[i]));
+        nav_[i]->setToolTip(nw ? T(keys[i]) : QString());
+    }
+    sideFoot_->setVisible(!nw);
+    for (int i = 0; i < 5; ++i) { khGrid_->removeWidget(khCard_[i]); tileGrid_->removeWidget(tileBox_[i]); }
+    for (int c = 0; c < 5; ++c) { khGrid_->setColumnStretch(c, 0); tileGrid_->setColumnStretch(c, 0); }
+    for (int i = 0; i < 5; ++i) {
+        if (nw) {
+            if (i == 4) { khGrid_->addWidget(khCard_[i], 2, 0, 1, 2); tileGrid_->addWidget(tileBox_[i], 2, 0, 1, 2); }
+            else { khGrid_->addWidget(khCard_[i], i / 2, i % 2); tileGrid_->addWidget(tileBox_[i], i / 2, i % 2); }
+        } else { khGrid_->addWidget(khCard_[i], 0, i); tileGrid_->addWidget(tileBox_[i], 0, i); }
+    }
+    for (int c = 0; c < (nw ? 2 : 5); ++c) { khGrid_->setColumnStretch(c, 1); tileGrid_->setColumnStretch(c, 1); }
+    lowLay_->setDirection(nw ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    if (perf_) perf_->setMinimumHeight(nw ? 300 : 190);
+}
+
+void MainWindow::toggleKhandha(int i) {
+    khOpen_ = (khOpen_ == i) ? -1 : i;
+    fillKhandhaDetail();
+}
+
+// Chi tiết từng uẩn: chỉ số liệu mà năm thẻ bên dưới chưa có.
+void MainWindow::fillKhandhaDetail() {
+    if (!exStrip_) return;
+    for (int i = 0; i < 5; ++i) { khCard_[i]->setProperty("open", i == khOpen_); khCard_[i]->style()->unpolish(khCard_[i]); khCard_[i]->style()->polish(khCard_[i]); }
+    if (khOpen_ < 0) { exStrip_->setVisible(false); return; }
+    QString v[3], t[3];
+    const auto info = view_ ? view_->info : nullptr;
+    const auto& b = snap_.battery; const auto& th = snap_.thermal;
+    switch (khOpen_) {
+    case 0:
+        if (info) {
+            if (info->cpuName.v) { v[0] = QString::fromStdString(*info->cpuName.v); t[0] = T("ov.ex.cpu"); }
+            if (info->physicalCores.v && info->logicalCores.v) { v[1] = T("ov.ex.cores").arg(*info->physicalCores.v).arg(*info->logicalCores.v); t[1] = T("ov.ex.coresnote"); }
+            if (!info->machineModel.empty()) { v[2] = QString::fromStdString(info->machineModel); t[2] = QString::fromStdString(info->arch); }
+        }
+        break;
+    case 1:
+        if (b.present) {
+            if (auto hp = batteryHealthPercent(b)) { v[0] = num(*hp, 0) + "%"; t[0] = T("tile.health"); }
+            if (b.cycles) { v[1] = QString::number(*b.cycles); t[1] = T("cycles"); }
+            if (b.tempC) { v[2] = num(*b.tempC, 0) + QString::fromUtf8(" °C"); t[2] = T("battery.temp"); }
+        }
+        if (th.perfPercent) { for (int k = 0; k < 3; ++k) if (v[k].isEmpty()) { v[k] = num(*th.perfPercent, 0) + "%"; t[k] = T("speed"); break; } }
+        break;
+    case 2:
+        if (view_) { v[0] = QString::number(view_->top30.size()); t[0] = T("ov.ex.apps"); if (!view_->top30.empty()) { v[1] = QString::fromStdString(view_->top30[0].app); t[1] = T("ov.ex.heaviest"); } }
+        break;
+    case 3:
+        if (view_) { size_t n = 0; for (const auto& a : view_->top30) n += size_t(a.procCount); v[0] = QString::number(n); t[0] = T("ov.ex.procs");
+            if (!view_->top30.empty()) { const auto* m = &view_->top30[0]; for (const auto& a : view_->top30) if (a.procCount > m->procCount) m = &a; v[1] = QString::fromStdString(m->app) + " (" + QString::number(m->procCount) + ")"; t[1] = T("ov.ex.mostprocs"); } }
+        break;
+    case 4:
+        if (info) { v[0] = QString::fromStdString(info->osName + " " + info->osVersion).trimmed(); t[0] = T("ov.ex.os"); }
+        if (view_) { v[1] = QString::number(view_->active.size()); t[1] = T("ov.ex.alerts"); }
+        break;
+    }
+    for (int k = 0; k < 3; ++k) { exVal_[k]->setText(v[k].isEmpty() ? (k == 0 ? T("na") : QString()) : v[k]); exSub_[k]->setText(t[k]); }
+    exStrip_->setVisible(true);
+}
+
+// Câu triết lý ở đầu trang, chọn theo tình trạng máy thật (đã có số đo), đổi mỗi ngày. Danh sách mang sẵn một vài câu;
+// tệp quotes.txt trong thư mục dữ liệu (mỗi dòng "nhóm | tiếng Việt | English", nhóm: on, ban, canh, chung, giaoly) thay thế
+// danh sách ấy, để cập nhật bằng bản vá mà không gắn cứng trong mã. Máy ổn lấy nhóm on + chung + giaoly; bận lấy ban + chung + giaoly;
+// có điều cần lưu ý lấy canh + chung + giaoly.
+QString MainWindow::dailyQuote(const char* group) const {
+    struct Q { QString g, vi, en; };
+    std::vector<Q> all;
+    QFile f(QString::fromStdString(sj::dataDir() + "/quotes.txt"));
+    if (f.size() < 65536 && f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        for (const QString& ln : QString::fromUtf8(f.readAll()).split('\n', Qt::SkipEmptyParts)) {
+            const QStringList p = ln.split('|');
+            if (p.size() >= 2 && !p[1].trimmed().isEmpty()) all.push_back({p[0].trimmed(), p[1].trimmed(), (p.size() > 2 ? p[2] : p[1]).trimmed()});
+        }
+    }
+    if (all.empty()) {
+        for (const char* g : {"chung", "on", "ban", "canh"}) {
+            const QString k = QStringLiteral("quote.") + g;
+            all.push_back({g, T(k.toUtf8().constData()), T(k.toUtf8().constData())});
+        }
+    }
+    std::vector<const Q*> pick;
+    for (const Q& q : all) if (q.g == group || q.g == "chung" || q.g == "giaoly") pick.push_back(&q);
+    if (pick.empty()) return QString();
+    const Q* q = pick[size_t(QDate::currentDate().toJulianDay() % qint64(pick.size()))];
+    return lang() == Lang::En ? q->en : q->vi;
 }
 
 void MainWindow::refreshOverview() {
@@ -969,35 +1104,45 @@ void MainWindow::refreshOverview() {
     const QString iconKey = g_pal.gold.name() + g_pal.ok.name() + g_pal.ac.name() + g_pal.onAc.name() + g_pal.wn.name() + g_pal.bd.name();
     if (iconKey != iconKey_) {
         iconKey_ = iconKey;
-        for (int i = 0; i < 4; ++i) { tileIcon_[i]->setPixmap(tinted(tileIcons[i], g_pal.gold, 21)); spark_[i]->setColor(g_pal.ok); }
-        for (int i = 0; i < 5; ++i) {
-            khandhaIcon_[i]->setStyleSheet(QString("background:%1; border-radius:22px;").arg(g_pal.ac.name()));
-            khandhaIcon_[i]->setPixmap(tinted(khandha[i], g_pal.onAc, 22));
-        }
-        trend_->setColors(g_pal.wn, g_pal.ok, g_pal.bd);
+        for (int i = 0; i < 4; ++i) tileIcon_[i]->setPixmap(tinted(tileIcons[i], g_pal.gold, 18));
+        tileIcon_[4]->setPixmap(appIcon().pixmap(18, 18));
+        for (int i = 0; i < 5; ++i) khandhaIcon_[i]->setPixmap(tinted(khandha[i], g_pal.gold, 26));   // không còn vòng tròn nền
+        if (perf_) perf_->setBrand(g_pal.ac);
     }
-    trend_->setData(&trendData_, QDateTime::currentSecsSinceEpoch());
 
-    // Tình trạng chung. Số đo cũ: không bao giờ nói "ổn" từ số cũ (đặc tả 03 mục 3.4).
+    // Câu tóm tắt. Số đo cũ: không bao giờ nói "ổn" từ số cũ (đặc tả 03 mục 3.4).
     Level level = Level::CanXem;
     QString title = T("stale"), text = T("stale.sub");
     if (haveSnap_ && !stale_) {
         level = verdict_.level;
         title = T(level == Level::Tot ? "ov.fine" : level == Level::Nong ? "ov.hot" : "ov.look");
         text = QString::fromStdString(sentenceFor(verdict_, lang()));
+        if (level == Level::Tot) {   // câu tóm tắt tự ghép từ số đo: chỉ nói điều đúng với máy lúc này
+            QStringList parts;
+            if (ld.cpuPercent && *ld.cpuPercent < 50) parts << T("sum.cpu");
+            if (ld.ramTotal && ld.ramUsed && *ld.ramTotal > 0 && double(*ld.ramUsed) / double(*ld.ramTotal) < 0.8) parts << T("sum.ram");
+            if (view_ && view_->active.empty()) parts << T("sum.noalert");
+            text = parts.isEmpty() ? text : parts.join(", ") + ".";
+        }
     }
-    stateTitle_->setText(title);
-    sentence_->setText(text);
-    const QString stateKey = levelColor(level).name() + g_pal.bg.name() + (level == Level::Tot ? "1" : "0");
+    footText_->setText(title + ": " + text);   // thanh dưới cùng: trạng thái thật; câu triết lý nằm ở đầu trang
+    const QString stateKey = levelColor(level).name() + g_pal.bg.name();
     if (stateKey != stateKey_) {
         stateKey_ = stateKey;
-        stateIcon_->setStyleSheet(QString("background:%1; border-radius:17px; color:%2; font-weight:700; font-size:18px;")
-                                      .arg(levelColor(level).name(), g_pal.bg.name()));
-        if (level == Level::Tot) stateIcon_->setPixmap(tinted("check", g_pal.bg, 20)); else { stateIcon_->setPixmap(QPixmap()); stateIcon_->setText("!"); }
         footDot_->setStyleSheet(QString("background:%1; border-radius:5px;").arg(levelColor(level).name()));
     }
-    footText_->setText(title);
+    {   // câu triết lý: đổi mỗi ngày, đọc tệp tối đa một lần mỗi ngày
+        // Câu chọn theo tình trạng máy lúc này: ổn, bận, hoặc có điều cần lưu ý. Đổi theo ngày; đổi tình trạng thì chọn lại.
+        const char* grp = (haveSnap_ && !stale_) ? (level != Level::Tot ? "canh" : (ld.cpuPercent && *ld.cpuPercent >= 50) ? "ban" : "on") : "chung";
+        const QString key = QString::number(QDate::currentDate().toJulianDay()) + (lang() == Lang::En ? "e" : "v") + grp;
+        if (key != quoteKey_ && quote_) { quoteKey_ = key; quote_->setText(dailyQuote(grp)); }
+    }
     if (!haveSnap_) return;
+
+    // Uẩn Viññāṇa: tên hệ điều hành thật, không gõ cứng
+    if (view_ && view_->info && !view_->info->osName.empty())
+        khDesc_[4]->setText(QString::fromStdString(view_->info->osName + " " + view_->info->osVersion).trimmed() + ", " + T("ov.alertsword"));
+    if (khOpen_ >= 0) fillKhandhaDetail();
 
     // Pin
     if (!b.present) { tileVal_[0]->setText(QString::fromUtf8("—")); tileSub_[0]->setText(T("nobattery")); }
@@ -1008,40 +1153,55 @@ void MainWindow::refreshOverview() {
         tileSub_[0]->setText(s);
     }
     tileVal_[0]->setToolTip(src(b.percent.source));
-    // Nhiệt: CPU nếu có, không thì vùng nhiệt ACPI, không thì mức hệ điều hành.
+    // Nhiệt: CPU nếu có, không thì vùng nhiệt ACPI, không thì mức hệ điều hành; không có gì thì "Không hỗ trợ".
     QString tv, ts; Source tsrc = Source::None;
     tileName_[1]->setText(T(th.cpuC ? "ov.cputemp" : "ov.temp"));
     if (th.cpuC) { tv = num(*th.cpuC, 0) + QString::fromUtf8(" °C"); tsrc = th.cpuC.source; }
     else if (th.zoneC) { tv = num(*th.zoneC, 0) + QString::fromUtf8(" °C"); tsrc = th.zoneC.source; }
     else if (th.osLevel) { static const char* lv[] = {"lvl.tot", "lvl.can-xem", "lvl.nong", "lvl.nong"}; tv = T(lv[std::clamp(*th.osLevel, 0, 3)]); tsrc = th.osLevel.source; }
-    else tv = T("na");
+    else tv = T("ov.unsupported");
     if (b.tempC) ts = T("battery.temp") + " " + num(*b.tempC, 0) + QString::fromUtf8(" °C");
     if (th.perfPercent) ts += (ts.isEmpty() ? "" : QString::fromUtf8(" · ")) + T("speed") + " " + num(*th.perfPercent, 0) + "%";
     tileVal_[1]->setText(tv); tileSub_[1]->setText(ts);
-    tileVal_[1]->setToolTip(src(tsrc));
+    tileVal_[1]->setToolTip(src(tsrc));   // tên cảm biến nằm ở chú giải khi rê chuột và trong (i)
     // RAM
     if (ld.ramTotal && ld.ramUsed && *ld.ramTotal > 0) {
-        tileVal_[2]->setText(num(100.0 * double(*ld.ramUsed) / double(*ld.ramTotal), 0) + "%");
-        tileSub_[2]->setText(T("ov.ramof").arg(num(double(*ld.ramUsed) / 1e9, 1), num(double(*ld.ramTotal) / 1e9, 1)));
+        tileVal_[2]->setText(num(double(*ld.ramUsed) / 1e9, 1) + " / " + num(double(*ld.ramTotal) / 1e9, 1) + " GB");
+        tileSub_[2]->setText(T("ov.ramnote").arg(num(100.0 * double(*ld.ramUsed) / double(*ld.ramTotal), 0), num(double(*ld.ramTotal - *ld.ramUsed) / 1e9, 1)));
     } else { tileVal_[2]->setText(T("na")); tileSub_[2]->clear(); }
     // Ổ đĩa
     if (ld.diskFree && ld.diskTotal && *ld.diskTotal > 0) {
-        tileVal_[3]->setText(num(100.0 * (1.0 - double(*ld.diskFree) / double(*ld.diskTotal)), 0) + "%");
+        tileVal_[3]->setText(T("ov.diskused").arg(num(100.0 * (1.0 - double(*ld.diskFree) / double(*ld.diskTotal)), 0)));
         tileSub_[3]->setText(T("ov.used").arg(num(double(*ld.diskFree) / 1e9, 0)));
     } else { tileVal_[3]->setText(T("na")); tileSub_[3]->clear(); }
+    // Chính Sampajañña: CPU và RAM của tiến trình này, so với ngân sách "vô hình"
+    if (selfRamMb_ >= 0) {
+        tileVal_[4]->setText((selfCpu_ >= 0 ? num(selfCpu_, 1) + "%" : QString::fromUtf8("—")) + " CPU");
+        tileSub_[4]->setText(T("ov.selfram").arg(num(selfRamMb_, 0)));
+        const bool light = selfCpu_ <= 0.3 && selfRamMb_ <= 80;   // chưa đo CPU (< 0) cũng tính là nhẹ
+        selfTag_->setText(T(light ? "ov.tag.light" : "ov.tag.over"));
+        selfTag_->setStyleSheet(QString("font-size:10px; font-weight:700; padding:0 6px; border-radius:7px; background:%1; color:%2;")
+                                    .arg((light ? g_pal.ok : g_pal.wn).name(), g_pal.bg.name()));
+    } else { tileVal_[4]->setText(QString::fromUtf8("—")); tileSub_[4]->clear(); selfTag_->clear(); }
 
-    trendTitle_->setText(T(th.cpuC ? "ov.trend" : "ov.trend.ram"));
+    // Top 10 ứng dụng (đã gộp theo ứng dụng ở lõi, xếp theo mức nặng); biểu tượng thật của hãng
     static const std::vector<AppLoad> none;
-    const auto& rows = view_ ? view_->top5 : none;
-    for (int i = 0; i < 5; ++i) {
-        if (i >= int(rows.size())) { topName_[i]->clear(); topCpu_[i]->clear(); topRam_[i]->clear(); continue; }
+    const auto& rows = view_ ? view_->top30 : none;
+    for (int i = 0; i < 10; ++i) {
+        if (i >= int(rows.size())) { topName_[i]->clear(); topCpu_[i]->clear(); topRam_[i]->clear(); topImp_[i]->clear(); topIcon_[i]->clear(); continue; }
         const auto& a = rows[size_t(i)];
-        const QString name = QString::fromStdString(a.app);   // không đánh số 1–5 (Sư dặn 08/12/2026)
-        topName_[i]->setText(topName_[i]->fontMetrics().elidedText(name, Qt::ElideRight, std::max(150, topName_[i]->width())));
-        topName_[i]->setToolTip(QString::fromStdString(a.app));
-        topName_[i]->setStyleSheet(a.heatsMachine ? "color:" + g_pal.bad.name() : QString());
+        QString name = QString::fromStdString(a.app);
+        if (a.procCount > 1) name += " (" + T("ov.procs").arg(a.procCount) + ")";
+        topName_[i]->setText(topName_[i]->fontMetrics().elidedText(name, Qt::ElideRight, std::max(120, topName_[i]->width())));
+        topName_[i]->setToolTip(name);
+        topIcon_[i]->setPixmap(appPixmap(a));
         topCpu_[i]->setText("CPU " + num(a.cpuPercent, 0) + "%");
-        topRam_[i]->setText("RAM " + gb(a.ramBytes, 1));
+        topRam_[i]->setText(gb(a.ramBytes, 1));
+        // Mức ảnh hưởng: chữ và chấm màu, người dùng phổ thông hiểu ngay
+        const bool high = a.heatsMachine || a.cpuPercent >= 5, mid = a.cpuPercent >= 2, low = a.cpuPercent >= 0.5;
+        const char* key = high ? "imp.high" : mid ? "imp.mid" : low ? "imp.low" : "imp.idle";
+        const QColor c = high ? g_pal.bad : mid ? g_pal.wn : low ? g_pal.ok : g_pal.tx2;
+        topImp_[i]->setText(QString("<span style='color:%1'>●</span> %2").arg(c.name(), T(key)));
     }
 }
 
@@ -1049,7 +1209,11 @@ void MainWindow::updateGraphs() {
     const qint64 now = QDateTime::currentSecsSinceEpoch();
     auto points = [](const std::deque<sj::TracePoint>& d) { return std::vector<sj::TracePoint>(d.begin(), d.end()); };
     if (batt_) batt_->setData(points(battPct_), points(battCharge_), now - qint64(battHours_) * 3600, now);
-    if (perf_) perf_->setData(std::vector<sj::PerfSample>(perfData_.begin(), perfData_.end()), now - qint64(perfHours_) * 3600, now);
+    if (perf_) {
+        perf_->setLabels(T("perf.self"), T("perf.cpusub"), T("perf.temp"), T("ov.disk"), tileVal_[1] ? tileVal_[1]->toolTip() : QString(), T("perf.limitcpu"), T("perf.limitram"));
+        perf_->setUpdatedText(T("perf.updated").arg(QDateTime::currentDateTime().toString("HH:mm")));
+        perf_->setData(std::vector<sj::PerfSample>(perfData_.begin(), perfData_.end()), now - qint64(perfHours_) * 3600, now);
+    }
 }
 
 void MainWindow::refresh() {
@@ -1132,6 +1296,18 @@ static QIcon realAppIcon(const sj::AppLoad& a) {
         if (!icon.isNull()) { cache.insert(path, icon); return icon; }
     }
     return QIcon();
+}
+
+// Biểu tượng nhỏ cho Top 10: nhớ theo tên ứng dụng để khỏi hỏi hệ điều hành mỗi lần đọc (tiết kiệm CPU).
+static QPixmap appPixmap(const sj::AppLoad& a) {
+    static QHash<QString, QPixmap> cache;
+    const QString key = QString::fromStdString(a.app);
+    auto it = cache.find(key);
+    if (it != cache.end()) return *it;
+    const QIcon ic = realAppIcon(a);
+    QPixmap pm = ic.isNull() ? QPixmap() : ic.pixmap(16, 16);
+    if (!pm.isNull() || !a.pids.empty()) cache.insert(key, pm);
+    return pm;
 }
 
 void MainWindow::fillTable(QTableWidget* t, size_t n, bool full) {

@@ -6,6 +6,7 @@
 #include "sampajanna/series.h"
 #include <QDateTime>
 #include <QEasingCurve>
+#include <QFontMetrics>
 #include <QPainter>
 #include <QPainterPath>
 #include <QVariantAnimation>
@@ -169,26 +170,35 @@ void BatteryChart::paintEvent(QPaintEvent*) {
 
 // ---- Hiệu suất ----
 
-PerfChart::PerfChart(QWidget* parent) : TweenedChart(3, parent) {
-    setMinimumHeight(210);
+PerfChart::PerfChart(QWidget* parent) : TweenedChart(6, parent) {
+    setMinimumHeight(190);
+}
+
+void PerfChart::setLabels(const QString& selfGroup, const QString& cpuSub, const QString& temp, const QString& disk, const QString& sensor, const QString& limitCpu, const QString& limitRam) {
+    selfGroup_ = selfGroup; cpuSub_ = cpuSub; tempName_ = temp; diskName_ = disk; sensor_ = sensor; limitCpu_ = limitCpu; limitRam_ = limitRam;
+    update();
 }
 
 void PerfChart::setData(const std::vector<PerfSample>& samples, int64_t fromT, int64_t toT) {
     fromT_ = fromT; toT_ = toT;
-    auto series = [&](auto pick) {
+    for (double& x : last_) x = -1;
+    auto series = [&](int idx, auto pick) {
         std::vector<TracePoint> pts;
         pts.reserve(samples.size());
         for (const PerfSample& s : samples) {
             const double v = pick(s);
-            if (v >= 0) pts.push_back({s.t, v});   // số âm: máy không đo được
+            if (v >= 0) { pts.push_back({s.t, v}); last_[idx] = v; }   // số âm: máy không đo được
         }
         const auto b = bucketAverages(pts, fromT, toT, kBuckets);
         return QVector<double>(b.begin(), b.end());
     };
     setTargets({
-        series([](const PerfSample& s) { return s.cpuPct; }),
-        series([](const PerfSample& s) { return s.ramPct; }),
-        series([](const PerfSample& s) { return s.tempC; }),
+        series(0, [](const PerfSample& s) { return s.cpuPct; }),
+        series(1, [](const PerfSample& s) { return s.ramPct; }),
+        series(2, [](const PerfSample& s) { return s.diskPct; }),
+        series(3, [](const PerfSample& s) { return s.tempC; }),
+        series(4, [](const PerfSample& s) { return s.selfCpuPct; }),
+        series(5, [](const PerfSample& s) { return s.selfRamMb; }),
     });
 }
 
@@ -196,41 +206,62 @@ void PerfChart::paintEvent(QPaintEvent*) {
     QPainter g(this);
     g.setRenderHint(QPainter::Antialiasing);
     const QColor text = palette().color(QPalette::Text);
+    const QColor sub = palette().color(QPalette::PlaceholderText);
     const QColor grid = palette().color(QPalette::Mid);
-    if (!hasData()) {
-        g.setPen(text);
-        g.drawText(rect(), Qt::AlignCenter, emptyText_);
-        return;
-    }
-    const QColor colors[3] = {QColor(0x2F, 0x81, 0xC7), QColor(0x2D, 0xA4, 0x4E), QColor(0xBF, 0x87, 0x00)};
-    const QString names[3] = {T("perf.cpu"), T("perf.ram"), T("perf.temp")};
-    const double maxima[3] = {100.0, 100.0, 100.0};   // CPU, RAM tính theo %, nhiệt tính theo °C (0–100)
-    const int rowH = height() / 3;
-    for (int k = 0; k < 3; ++k) {
-        const QRectF r(110, k * rowH + 18, width() - 118, rowH - 28);
-        g.setPen(text);
-        QFont f = g.font(); f.setPixelSize(12); g.setFont(f);
-        g.drawText(QRectF(0, k * rowH + 2, 104, 16), Qt::AlignLeft | Qt::AlignVCenter, names[k]);
-        g.setPen(QPen(grid, 1));
-        g.drawRect(r);
+    if (!hasData()) { g.setPen(sub); g.drawText(rect(), Qt::AlignCenter, emptyText_); return; }
+    const QColor colors[6] = {QColor(0x2F, 0x81, 0xC7), QColor(0x2D, 0xA4, 0x4E), QColor(0xA6, 0x8B, 0x5B), QColor(0xD9, 0x77, 0x57), brand_, brand_};
+    const QString names[6] = {"CPU", "RAM", diskName_, tempName_, "CPU", "RAM"};
+    const QString subs[6] = {cpuSub_, QString(), QString(), sensor_, limitCpu_, limitRam_};
+    const QString units[6] = {"%", "%", "%", QString::fromUtf8(" °C"), "%", " MB"};
+    const double maxima[6] = {100.0, 100.0, 100.0, 100.0, 1.0, 100.0};
+    const double limits[6] = {-1, -1, -1, -1, 0.3, 80.0};   // mức cho phép của chính ứng dụng (CLAUDE.md "Ngân sách tài nguyên")
+    const int weights[6] = {40, 32, 22, 22, 28, 28};
+    const int labelW = 116, groupH = 20, upH = 16;
+    const int avail = std::max(120, height() - groupH - upH - 8);
+    int wsum = 0; for (int w : weights) wsum += w;
+    QFont base = g.font(); base.setPixelSize(12);
+    int y = 2;
+    for (int k = 0; k < 6; ++k) {
+        if (k == 4) {
+            g.setPen(grid); g.drawLine(QPointF(0, y + 2), QPointF(width(), y + 2));
+            QFont gf = base; gf.setBold(true); g.setFont(gf); g.setPen(text);
+            g.drawText(QRectF(0, y + 4, width(), groupH - 4), Qt::AlignLeft | Qt::AlignVCenter, selfGroup_);
+            y += groupH;
+        }
+        const int h = std::max(18, avail * weights[k] / wsum);
+        const QRectF r(labelW, y + 1, width() - labelW - 4, h - 3);
+        // Nhãn: số mới nhất đậm, tên, ghi chú nhỏ
+        QString val = last_[k] < 0 ? QString::fromUtf8("—") : (k == 4 ? QString::number(last_[k], 'f', 1) : QString::number(int(std::lround(last_[k])))) + units[k];
+        QFont bf = base; bf.setBold(true); g.setFont(bf); g.setPen(text);
+        const QString head = val + "  ";
+        g.drawText(QRectF(0, y, labelW, 16), Qt::AlignLeft | Qt::AlignVCenter, head);
+        const int hw = QFontMetrics(bf).horizontalAdvance(head);
+        g.setFont(base); g.setPen(text);
+        g.drawText(QRectF(hw, y, labelW - hw, 16), Qt::AlignLeft | Qt::AlignVCenter, names[k]);
+        if (h >= 32 && !subs[k].isEmpty()) {
+            QFont sf = base; sf.setPixelSize(10); g.setFont(sf); g.setPen(sub);
+            g.drawText(QRectF(0, y + 16, labelW - 4, 14), Qt::AlignLeft | Qt::AlignVCenter, QFontMetrics(sf).elidedText(subs[k], Qt::ElideRight, labelW - 4));
+        }
+        // Khung đường: nền nhạt, đường và vùng tô
+        g.setPen(QPen(grid, 1)); g.setBrush(Qt::NoBrush); g.drawRoundedRect(r, 3, 3);
         QVector<QPointF> pts; QVector<bool> ok;
         toPoints(shown(k), r, maxima[k], pts, ok);
         QPainterPath area = smoothRuns(pts, ok);
-        if (area.isEmpty()) continue;
-        QPainterPath fill = area;
-        fill.lineTo(r.right(), r.bottom());
-        fill.lineTo(r.left(), r.bottom());
-        fill.closeSubpath();
-        g.fillPath(fill, QColor(colors[k].red(), colors[k].green(), colors[k].blue(), 90));
-        g.setPen(QPen(colors[k], 1.3, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-        g.setBrush(Qt::NoBrush);
-        g.drawPath(area);
+        if (!area.isEmpty()) {
+            QPainterPath fill = area;
+            fill.lineTo(r.right(), r.bottom()); fill.lineTo(r.left(), r.bottom()); fill.closeSubpath();
+            g.fillPath(fill, QColor(colors[k].red(), colors[k].green(), colors[k].blue(), 80));
+            g.setPen(QPen(colors[k], 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            g.drawPath(area);
+        }
+        if (limits[k] > 0) {   // nét đứt: mức cho phép
+            const double ly = r.bottom() - r.height() * limits[k] / maxima[k];
+            g.setPen(QPen(colors[k], 1, Qt::DashLine)); g.drawLine(QPointF(r.left(), ly), QPointF(r.right(), ly));
+        }
+        y += h;
     }
-    // Trục thời gian ở đáy
-    QFont f = g.font(); f.setPixelSize(11); g.setFont(f);
-    g.setPen(text);
-    g.drawText(QRectF(110, height() - 16, width() / 2, 14), Qt::AlignLeft | Qt::AlignVCenter, QDateTime::fromSecsSinceEpoch(fromT_).toString("HH:mm"));
-    g.drawText(QRectF(width() / 2, height() - 16, width() / 2 - 8, 14), Qt::AlignRight | Qt::AlignVCenter, T("chart.now"));
+    g.setFont(base); g.setPen(sub);
+    g.drawText(QRectF(0, height() - upH, width() - 4, upH), Qt::AlignRight | Qt::AlignVCenter, updated_);
 }
 
 } // namespace sj
