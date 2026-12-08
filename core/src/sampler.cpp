@@ -211,7 +211,7 @@ void Sampler::start(const Config& cfg0) {
                 if (!e) v->verdict = sh->latest ? sh->latest->verdict : Verdict();
                 v->top30 = engine->top(30);   // top5 là 5 dòng đầu của top30 (cùng cách xếp): tính một lần, không hai
                 v->top5.assign(v->top30.begin(), v->top30.begin() + std::min<size_t>(5, v->top30.size()));
-                v->active = engine->activeAlerts(); v->recent = engine->recentAlerts();
+                v->active = engine->activeAlerts(); v->recent = engine->recentAlerts(kAlertKeepDays);
                 v->cal = engine->state().cal; v->drift = engine->state().drift;
                 v->calibrationSuggested = engine->calibrationSuggested();
                 v->update = engine->state().upd;

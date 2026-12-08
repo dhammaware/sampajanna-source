@@ -4,6 +4,11 @@
 // Thử giao diện (offscreen): I-2 (khoá (i) đủ hai ngôn ngữ), I-5 (InfoButton), phần quét của I-1 trên trang thử.
 #include "../app/i18n.h"
 #include "../app/banner.h"
+#include "../app/alertspage.h"
+#include "sampajanna/view.h"
+#include <QScrollArea>
+#include <QDateTime>
+#include <QLabel>
 #include "../app/infobutton.h"
 #include "../app/theme.h"
 #include "../app/security.h"
@@ -193,11 +198,51 @@ static void testBanner() {
     CHECK(plain != temple);
 }
 
+
+// Tab Cảnh báo: hàm thuần, và trang dựng được cho mọi loại cảnh báo, cả hai ngôn ngữ, không nút trần thiếu (i).
+static void testAlerts() {
+    setLang(Lang::Vi);
+    CHECK(alertDuration(30) == QString::fromUtf8("dưới 1 phút"));
+    CHECK(alertDuration(38 * 60) == QString::fromUtf8("38 phút"));
+    CHECK(alertDuration(5 * 3600) == QString::fromUtf8("5 giờ"));
+    CHECK(alertDuration(3 * 86400) == QString::fromUtf8("3 ngày"));
+    double v = 0;
+    CHECK(alertEvidence("perf=78.0;cpu=72.0;cpuC=88.5", "cpuC", v) && v > 88.4 && v < 88.6);
+    CHECK(alertEvidence("perf=78.0;cpu=72.0", "cpu", v) && v == 72.0);   // "cpu" không khớp nhầm "cpuC"
+    CHECK(!alertEvidence("perf=78.0", "cpu", v));
+    Alert a; a.openedAt = 1700000000; a.closedAt = a.openedAt + 3 * 86400;
+    CHECK(alertDaysWithRecords({}, {a}, a.openedAt - 86400, a.closedAt + 86400) >= 3);
+    CHECK(alertDaysWithRecords({}, {a}, a.closedAt + 10 * 86400, a.closedAt + 20 * 86400) == 0);
+    View view;
+    const AlertKind kinds[] = {AlertKind::CpuHot, AlertKind::Throttling, AlertKind::OsThermal, AlertKind::BatteryWorn,
+                               AlertKind::DiskFull, AlertKind::RamFull, AlertKind::LongPlugged, AlertKind::CalibrationAdvice};
+    uint32_t id = 1;
+    const int64_t now = QDateTime::currentSecsSinceEpoch();
+    for (AlertKind k : kinds) {
+        Alert x; x.id = id++; x.kind = k; x.severity = Severity(id % 3); x.openedAt = now - 3600; x.evidence = "cpuC=91.0;perf=70.0;cpu=80.0;os=2;health=65.0;free=3.0;used=95.0;days=4";
+        view.active.push_back(x);
+        Alert y = x; y.id = id++; y.closedAt = now - 86400; y.openedAt = y.closedAt - 600; view.recent.push_back(y);
+    }
+    for (Lang l : {Lang::Vi, Lang::En}) {
+        setLang(l);
+        AlertsPage page; page.resize(900, 700);
+        page.setView(view); page.opened(&view);
+        page.show();
+        CHECK(TipRegistry::interactiveWithoutTip(&page).empty());
+        page.resize(500, 700); page.setView(view);
+        CHECK(TipRegistry::interactiveWithoutTip(&page).empty());
+        View empty; page.setView(empty);
+        CHECK(TipRegistry::interactiveWithoutTip(&page).empty());
+    }
+    setLang(Lang::Vi);
+}
+
 int main(int argc, char** argv) {
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QApplication app(argc, argv);
     testKeys(); testSecurityParse(); testMaintParse(); testInfoButton();
     std::printf("%d/%d dat\n", total - fails, total);
-    testSkins(); testBanner();
+    testSkins(); testBanner(); testAlerts();
+    std::printf("%d/%d dat (sau Cảnh báo)\n", total - fails, total);
     return fails ? 1 : 0;
 }

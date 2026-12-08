@@ -52,6 +52,7 @@ class BatteryChart;
 class PerfChart;
 class HeaderBar;
 class NoisePage;
+class AlertsPage;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -91,7 +92,6 @@ private:
     void showNotice(const QString& title, const QString& body);
     void refresh();
     void refreshCalibration();
-    void refreshReminders();
     void fillTable(QTableWidget* t, size_t n, bool full);
     void onProcHeaderClicked(int column);   // bấm tiêu đề cột: thêm tiêu chí xếp (tối đa 3)
     std::vector<sj::SortSpec> procSort_ = {{sj::SortKey::Score, false}};
@@ -159,6 +159,7 @@ private:
     QTimer* staleTimer_ = nullptr;
     QSystemTrayIcon* tray_ = nullptr;
     QStackedWidget* stack_ = nullptr;
+    AlertsPage* alerts_ = nullptr;    // tab Cảnh báo
     NoisePage* noise_ = nullptr;      // tab Độ ồn (cũng có mục trong Cài đặt)
     QPushButton* nav_[7] = {};
     QLabel* sentence_ = nullptr;
@@ -259,14 +260,12 @@ private:
     std::deque<TracePoint> battPct_, battCharge_;   // mỗi 30 giây một điểm, tối đa 24 giờ, chỉ trong bộ nhớ
     std::deque<PerfSample> perfData_;
     int battHours_ = 24, perfHours_ = 24;
-    QString remKey_;                   // nhắc việc đang hiện; không đổi thì không dựng lại
     qint64 histAt_ = 0;                // lần cuối đọc tệp lịch sử pin (giây)
     QString iconKey_, stateKey_;       // dấu vết màu đã vẽ biểu tượng; đổi thì mới dựng lại (tiết kiệm CPU)
     QLabel* calSteps_[4] = {};
     QLabel* calNote_ = nullptr;
     QPushButton* calStart_ = nullptr;
     QPushButton* calCancel_ = nullptr;
-    QVBoxLayout* remList_ = nullptr;
 };
 
 } // namespace sj
