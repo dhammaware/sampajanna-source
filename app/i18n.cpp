@@ -502,7 +502,7 @@ const QHash<QString, Pair>& table() {
         {"noise.live.pill", {"Micro đang mở · tự tắt sau %1", "Microphone on · turns off in %1"}},
         {"noise.live.foot", {"Micro đang mở (nghe trực tiếp)", "Microphone on (listening live)"}},
         {"noise.live.t", {"Đang nghe trực tiếp", "Listening live"}},
-        {"noise.live.s", {"Số nhảy theo âm thanh quanh máy. Không ghi âm, chỉ giữ 30 giây gần nhất trong bộ nhớ.", "The figure follows the sound around the machine. Nothing is recorded; only the last 30 seconds stay in memory."}},
+        {"noise.live.s", {"Mức âm thanh quanh máy trong 10 giây gần nhất. Không ghi âm; chỉ giữ số dB trong bộ nhớ, xoá khi dừng.", "The loudness of the last 10 seconds around the machine. Nothing is recorded; only dB figures stay in memory and are cleared on stop."}},
         {"noise.live.tile.s", {"phiên nghe này", "this listening session"}},
         {"noise.live.off.leave", {"Đã tự tắt nghe trực tiếp: bạn rời tab Độ ồn.", "Live listening turned off: you left the Noise tab."}},
         {"noise.live.off.time", {"Đã tự tắt nghe trực tiếp: hết giờ.", "Live listening turned off: time is up."}},

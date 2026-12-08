@@ -151,77 +151,33 @@ private:
     Palette pal_ = sj::palette(false);
 };
 
-// Dải 30 giây gần nhất: mỗi cột một khối 100 ms, mới nhất bên phải, thang 20..90 dB, màu theo ngưỡng.
+// Sparkline 10 giây gần nhất: mỗi cột một khối 100 ms (100 cột), mới nhất bên phải, thang 20..90 dB.
+// Màu theo ngưỡng (xanh yên, vàng bình thường/hơi ồn, đỏ ồn), không có vạch chia kiểu đồng hồ.
 class LiveStrip : public QWidget {
 public:
-    explicit LiveStrip(QWidget* p = nullptr) : QWidget(p) { setMinimumHeight(70); }
+    explicit LiveStrip(QWidget* p = nullptr) : QWidget(p) { setMinimumHeight(56); }
     void setData(std::vector<float> d) { data_ = std::move(d); update(); }
     void setPal(const Palette& p) { pal_ = p; update(); }
 protected:
     void paintEvent(QPaintEvent*) override {
-        QPainter g(this);
+        QPainter g(this); g.setRenderHint(QPainter::Antialiasing);
         const QRectF r = QRectF(rect()).adjusted(0, 2, 0, -2);
         const double lo = 20, hi = 90;
-        auto y = [&](double db) { return r.bottom() - r.height() * (std::min(hi, std::max(lo, db)) - lo) / (hi - lo); };
-        g.setPen(QPen(pal_.bd2, 1, Qt::DashLine)); g.drawLine(QPointF(r.left(), y(40)), QPointF(r.right(), y(40)));
-        g.setPen(QPen(pal_.wn, 1, Qt::DashLine)); g.drawLine(QPointF(r.left(), y(55)), QPointF(r.right(), y(55)));
-        const double bw = r.width() / double(kLiveKeepBlocks);
+        const int window = 100;   // 10 giây
+        const size_t n = std::min(data_.size(), size_t(window));
+        const size_t from = data_.size() - n;
+        const double bw = r.width() / double(window);
         g.setPen(Qt::NoPen);
-        const double x0 = r.right() - bw * double(data_.size());
-        for (size_t i = 0; i < data_.size(); ++i) {
-            g.setBrush(levelColor(pal_, noiseLevelOf(data_[i])));
-            const double top = y(data_[i]);
-            g.drawRect(QRectF(x0 + bw * double(i), top, std::max(1.0, bw - 0.3), r.bottom() - top));
+        const double x0 = r.right() - bw * double(n);
+        for (size_t i = 0; i < n; ++i) {
+            const float db = data_[from + i];
+            const double top = r.bottom() - r.height() * (std::min(hi, std::max(lo, double(db))) - lo) / (hi - lo);
+            g.setBrush(levelColor(pal_, noiseLevelOf(db)));
+            g.drawRect(QRectF(x0 + bw * double(i), top, std::max(1.5, bw * 0.7), r.bottom() - top));
         }
     }
 private:
     std::vector<float> data_;
-    Palette pal_ = sj::palette(false);
-};
-
-// Đồng hồ kim kiểu VU: nửa cung tròn 30..90 dB, bốn vùng theo ngưỡng 40/55/70, kim đuổi theo mức đo (mượt, không giật).
-class VuMeter : public QWidget {
-public:
-    explicit VuMeter(QWidget* p = nullptr) : QWidget(p) { setMinimumHeight(130); }
-    void setTarget(double db) { target_ = db; if (needle_ < 0) needle_ = db; }
-    // Mỗi 100 ms kim đi nửa quãng tới mức đo, giữ nguyên thao tác nhẹ (chỉ vẽ lại khi kim còn xê dịch).
-    void step() {
-        if (target_ < 0) return;
-        const double n = needle_ + (target_ - needle_) * 0.5;
-        if (std::fabs(n - needle_) > 0.02) { needle_ = n; update(); }
-    }
-    void reset() { needle_ = -1; target_ = -1; update(); }
-    void setPal(const Palette& p) { pal_ = p; update(); }
-protected:
-    void paintEvent(QPaintEvent*) override {
-        QPainter g(this); g.setRenderHint(QPainter::Antialiasing);
-        const double lo = 30, hi = 90;
-        const double rad = std::min(width() / 2.0 - 24, height() - 40.0);
-        const QPointF c(width() / 2.0, height() - 12.0);
-        const QRectF arc(c.x() - rad, c.y() - rad, rad * 2, rad * 2);
-        const double cuts[] = {lo, 40, 55, 70, hi};
-        const QColor cols[] = {pal_.ok, pal_.ok.lighter(130), pal_.wn, pal_.bad};
-        auto ang = [&](double db) { return 180.0 - 180.0 * (db - lo) / (hi - lo); };   // độ, 180 trái .. 0 phải
-        for (int i = 0; i < 4; ++i) {
-            QColor col = cols[i]; col.setAlpha(170);
-            g.setPen(QPen(col, 10, Qt::SolidLine, Qt::FlatCap));
-            g.drawArc(arc, int(ang(cuts[i]) * 16), int((ang(cuts[i + 1]) - ang(cuts[i])) * 16));
-        }
-        g.setPen(pal_.tx2);
-        for (int i = 0; i < 5; ++i) {
-            const double a = ang(cuts[i]) * M_PI / 180.0;
-            const QPointF q(c.x() + (rad + 14) * std::cos(a), c.y() - (rad + 14) * std::sin(a));
-            g.drawText(QRectF(q.x() - 14, q.y() - 8, 28, 16), Qt::AlignCenter, QString::number(int(cuts[i])));
-        }
-        if (needle_ >= 0) {
-            const double a = ang(std::min(hi, std::max(lo, needle_))) * M_PI / 180.0;
-            g.setPen(QPen(pal_.tx, 3, Qt::SolidLine, Qt::RoundCap));
-            g.drawLine(c, QPointF(c.x() + (rad - 4) * std::cos(a), c.y() - (rad - 4) * std::sin(a)));
-        }
-        g.setBrush(pal_.tx); g.setPen(Qt::NoPen); g.drawEllipse(c, 5, 5);
-    }
-private:
-    double target_ = -1, needle_ = -1;
     Palette pal_ = sj::palette(false);
 };
 
@@ -284,7 +240,6 @@ NoisePage::NoisePage(QWidget* parent)
     wordRow->addWidget(lvlWord_); wordRow->addWidget(lvlDb_, 0, Qt::AlignBottom); wordRow->addStretch();
     bv->addLayout(wordRow);
     gauge_ = new NoiseGauge; bv->addWidget(gauge_);
-    vu_ = new VuMeter; vu_->setVisible(false); bv->addWidget(vu_);
     strip_ = new LiveStrip; strip_->setVisible(false); bv->addWidget(strip_);
     pill_ = new QLabel; pill_->setVisible(false); bv->addWidget(pill_, 0, Qt::AlignLeft);
     measureWrap_ = new QWidget; auto* mh = new QHBoxLayout(measureWrap_); mh->setContentsMargins(0, 0, 0, 0);
@@ -337,7 +292,7 @@ NoisePage::~NoisePage() {
     if (worker_.joinable()) worker_.join();
 }
 
-void NoisePage::setSkin(const Palette& p) { pal_ = p; gauge_->setPal(p); dots_->setPal(p); strip_->setPal(p); vu_->setPal(p); apply(); }
+void NoisePage::setSkin(const Palette& p) { pal_ = p; gauge_->setPal(p); dots_->setPal(p); strip_->setPal(p); apply(); }
 
 void NoisePage::resizeEvent(QResizeEvent* e) { QWidget::resizeEvent(e); layoutFor(width()); }
 
@@ -406,9 +361,7 @@ void NoisePage::apply() {
     liveBtn_->setEnabled(state_ == State::Live || idle);
     if (state_ == State::Live) { measureBtn_->setEnabled(false); }
     strip_->setVisible(state_ == State::Live);
-    vu_->setVisible(state_ == State::Live);
     gauge_->setVisible(state_ != State::Live);
-    if (state_ != State::Live) vu_->reset();
     pill_->setVisible(state_ == State::Live);
     pill_->setStyleSheet(QString("background:%1;color:%2;border-radius:9px;padding:2px 10px;font-weight:600;").arg(pal_.wn.name(), pal_.onAc.name()));
 
@@ -490,13 +443,12 @@ void NoisePage::refreshLive() {
         const NoiseLevel lv = noiseLevelOf(sn.now);
         const char* nm[] = {"noise.lvl.quiet", "noise.lvl.normal", "noise.lvl.loud", "noise.lvl.very"};
         lvlWord_->setText(T(nm[int(lv)])); lvlDb_->setText(QString::number(int(sn.now + 0.5)) + " dB");
-        gauge_->setValue(sn.now); vu_->setTarget(sn.now);
+        gauge_->setValue(sn.now);
         tileVal_[0]->setText(QString::number(int(sn.avg + 0.5)) + " dB");
         tileVal_[1]->setText(QString::number(int(sn.peak + 0.5)) + " dB");
     } else {
         lvlWord_->setText(QString::fromUtf8("—")); lvlDb_->clear(); gauge_->setValue(-1);
     }
-    vu_->step();
     tileSub_[0]->setText(T("noise.live.tile.s")); tileSub_[1]->setText(T("noise.live.tile.s"));
     strip_->setData(sn.recent);
     const int left = int(std::max<qint64>(0, (liveEndMs_ - QDateTime::currentMSecsSinceEpoch() + 999) / 1000));
