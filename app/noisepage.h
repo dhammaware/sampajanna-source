@@ -24,6 +24,7 @@ namespace sj {
 class NoiseGauge;
 class NoiseDots;
 class LiveStrip;
+class VuMeter;
 
 class NoisePage : public QWidget {
     Q_OBJECT
@@ -73,6 +74,7 @@ private:
     QPushButton* liveBtn_ = nullptr;
     QWidget* liveWrap_ = nullptr;
     LiveStrip* strip_ = nullptr;
+    VuMeter* vu_ = nullptr;
     QLabel* pill_ = nullptr;
     qint64 startedMs_ = 0;
     Palette pal_ = sj::palette(false);
