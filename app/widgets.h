@@ -57,6 +57,7 @@ protected:
 private:
     QPixmap pm_;
     double angle_ = 0;
+    void syncSpin();   // quay chỉ khi cửa sổ hiện VÀ ứng dụng đang được dùng (đặc tả hiệu quả tài nguyên 4.3)
     QTimer* spin_ = nullptr;
 };
 
