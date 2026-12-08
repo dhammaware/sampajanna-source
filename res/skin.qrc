@@ -1,6 +1,7 @@
 <RCC>
   <qresource prefix="/skin">
     <file alias="temple-hills.jpg">skin/temple-hills.jpg</file>
+    <file alias="quotes.txt">skin/quotes.txt</file>
     <file alias="check.png">skin/icons/check.png</file>
     <file alias="k-rupa.png">skin/icons/k-rupa.png</file>
     <file alias="k-sankhara.png">skin/icons/k-sankhara.png</file>

@@ -1812,7 +1812,9 @@ void MainWindow::fillKhandhaDetail() {
 QString MainWindow::dailyQuote(const char* group) const {
     struct Q { QString g, vi, en; };
     std::vector<Q> all;
+    // Ưu tiên tệp trong thư mục dữ liệu (để bản vá đổi câu); không có thì dùng danh sách mang trong ứng dụng.
     QFile f(QString::fromStdString(sj::dataDir() + "/quotes.txt"));
+    if (!f.exists()) f.setFileName(QStringLiteral(":/skin/quotes.txt"));
     if (f.size() < 65536 && f.open(QIODevice::ReadOnly | QIODevice::Text)) {
         for (const QString& ln : QString::fromUtf8(f.readAll()).split('\n', Qt::SkipEmptyParts)) {
             const QStringList p = ln.split('|');
