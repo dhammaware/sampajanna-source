@@ -220,7 +220,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), history_(History:
     if (act == int(HotAction::Hibernate) && power::canHibernate()) hotAction_ = HotAction::Hibernate;
     {
         const int thr = st.value("hotThreshold", 90).toInt();
-        hotThreshold_ = (thr == 80 || thr == 85 || thr == 90 || thr == 95) ? thr : 90;   // giá trị lạ về mặc định
+        hotThreshold_ = thr == 80 || thr == 85 ? 80 : thr == 95 ? 95 : 90;   // 85 (bản cũ) tính là Nhạy; giá trị lạ về mặc định
     }
     throttleRestore();   // lần trước tắt ngang lúc đang giảm tải thì trả lại ngay
     mono_.start();
@@ -1180,11 +1180,68 @@ void MainWindow::refreshCare() {
         }
     }
 }
+// Trang Cài đặt: sáu thẻ, hai cột khi đủ rộng; hẹp thì một cột và các thẻ thu gọn (bấm tên thẻ để mở).
+// Chỉ đổi bố cục khi vượt ngưỡng bề rộng; không có hẹn giờ.
+class CfgPage : public QWidget {
+public:
+    explicit CfgPage(QWidget* parent = nullptr) : QWidget(parent) {
+        root_ = new QVBoxLayout(this); root_->setContentsMargins(18, 16, 18, 16); root_->setSpacing(10);
+        cols_ = new QHBoxLayout; cols_->setSpacing(10);
+        left_ = new QVBoxLayout; left_->setSpacing(10);
+        right_ = new QVBoxLayout; right_->setSpacing(10);
+        cols_->addLayout(left_, 1); cols_->addLayout(right_, 1);
+    }
+    QVBoxLayout* rootLayout() { return root_; }
+    // Thêm một thẻ (khung của box()); openNarrow: mở sẵn khi cửa sổ hẹp.
+    void addCard(QWidget* card, bool openNarrow) {
+        auto* head = card->findChild<QFrame*>("boxHead");
+        auto* chev = new QLabel;
+        if (head && head->layout()) { head->layout()->addWidget(chev); head->installEventFilter(this); }
+        cards_.push_back({card, head, chev, openNarrow, true});
+    }
+    void finish() { root_->addLayout(cols_); root_->addStretch(); apply(true); }
+protected:
+    void resizeEvent(QResizeEvent* e) override { QWidget::resizeEvent(e); apply(false); }
+    bool eventFilter(QObject* o, QEvent* e) override {
+        if (narrow_ && e->type() == QEvent::MouseButtonRelease)
+            for (auto& c : cards_) if (c.head == o) { c.open = !c.open; update(c); return true; }
+        return QWidget::eventFilter(o, e);
+    }
+private:
+    struct Card { QWidget* w; QFrame* head; QLabel* chev; bool openNarrow; bool open; };
+    void update(Card& c) {
+        auto* lay = c.w->layout();
+        auto* body = lay && lay->count() > 1 ? lay->itemAt(1)->widget() : nullptr;
+        if (body) body->setVisible(!narrow_ || c.open);
+        c.chev->setVisible(narrow_);
+        c.chev->setText(c.open ? QString::fromUtf8("▾") : QString::fromUtf8("▸"));
+        if (c.head) c.head->setCursor(narrow_ ? Qt::PointingHandCursor : Qt::ArrowCursor);
+    }
+    void apply(bool force) {
+        const bool n = width() < 760;
+        if (!force && n == narrow_) return;
+        narrow_ = n;
+        while (left_->count()) delete left_->takeAt(0);
+        while (right_->count()) delete right_->takeAt(0);
+        for (size_t i = 0; i < cards_.size(); ++i) {
+            auto& c = cards_[i];
+            c.open = narrow_ ? c.openNarrow : true;
+            (narrow_ || i < 3 ? left_ : right_)->addWidget(c.w);
+            update(c);
+        }
+        left_->addStretch(1); right_->addStretch(1);
+        cols_->setStretch(0, 1); cols_->setStretch(1, narrow_ ? 0 : 1);   // hẹp: cột phải rỗng, cột trái lấy hết bề ngang
+    }
+    QVBoxLayout *root_, *left_, *right_; QHBoxLayout* cols_;
+    std::vector<Card> cards_; bool narrow_ = false;
+};
 
 QWidget* MainWindow::pageConfig() {
-    auto* w = new QWidget; auto* v = new QVBoxLayout(w); v->setContentsMargins(18, 16, 18, 16); v->setSpacing(14);
+    auto* w = new CfgPage;
+    auto* sub = label(T("cfg.sub"), "sub"); sub->setWordWrap(true);
+    w->rootLayout()->addWidget(sub);
     QVBoxLayout* b;
-    v->addWidget(box(T("tab.config"), &b));
+    QFrame* cLook = box(T("cfg.g.look"), &b);
 
     auto* langBox = new QComboBox;
     langBox->addItem(QString::fromUtf8("Tiếng Việt"), "vi");
@@ -1219,6 +1276,7 @@ QWidget* MainWindow::pageConfig() {
         skin_ = i == 1 ? Skin::Temple : Skin::Default; QSettings().setValue("skin", i); applyTheme(); refresh();
     });
 
+    QFrame* cNotice = box(T("cfg.g.notice"), &b);
     auto* nt = new QCheckBox(T("cfg.notify")); nt->setChecked(notify_);
     connect(nt, &QCheckBox::toggled, this, [this](bool on) {
         notify_ = on; QSettings().setValue("notify", on);
@@ -1254,6 +1312,7 @@ QWidget* MainWindow::pageConfig() {
     });
 
     // Việc làm khi quá nóng lúc hành thiền; chỉ đưa lựa chọn máy này làm được.
+    QFrame* cHot = box(T("cfg.g.hot"), &b);
     auto* hotBox = new QComboBox;
     hotBox->addItem(T("cfg.hot.text"), int(HotAction::TextOnly));
     if (power::canThrottle()) hotBox->addItem(T("cfg.hot.throttle"), int(HotAction::Throttle));
@@ -1262,16 +1321,19 @@ QWidget* MainWindow::pageConfig() {
     hotBox->setCurrentIndex(hotBox->findData(int(hotAction_)));
     auto* rHot = new QHBoxLayout; rHot->addWidget(new QLabel(T("cfg.hot"))); rHot->addStretch(); rHot->addWidget(withInfo(hotBox, "hotaction"));
     b->addLayout(rHot);
-    // Ngưỡng nhiệt: hộp nhỏ, bấm tam giác thấy các mức (Sư duyệt mẫu 08/12/2026).
+    // Độ nhạy cảnh báo nhiệt (mẫu Sư duyệt 08/12/2026): ba mức thay cho bốn ngưỡng; số °C chỉ ở (i).
+    // Giữ khoá "hotThreshold" cũ: Nhạy = 80, Bình thường = 90, Ít nhắc = 95 (giá trị 85 đã lưu thì tính là Nhạy).
     auto* thrBox = new QComboBox;
-    for (int c : {80, 85, 90, 95}) thrBox->addItem(QString::number(c) + QString::fromUtf8(" °C"), c);
+    thrBox->addItem(T("cfg.thr.sens"), 80);
+    thrBox->addItem(T("cfg.thr.normal"), 90);
+    thrBox->addItem(T("cfg.thr.rare"), 95);
     thrBox->setCurrentIndex(thrBox->findData(hotThreshold_));
     auto* rThr = new QHBoxLayout; rThr->addWidget(new QLabel(T("cfg.hotthr"))); rThr->addStretch(); rThr->addWidget(withInfo(thrBox, "hotthr"));
     b->addLayout(rThr);
     connect(thrBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this, thrBox](int) {
         hotThreshold_ = thrBox->currentData().toInt();
         QSettings().setValue("hotThreshold", hotThreshold_);
-        watchHot();   // đổi ngưỡng giữa lúc đang giảm tải thì xét lại ngay
+        watchHot();   // đổi mức giữa lúc đang giảm tải thì xét lại ngay
     });
     // Ngủ đông của Windows: bấm nút là chạy lệnh (hỏi quyền quản trị), không bắt người dùng gõ lệnh.
     if (power::hibernateSupported()) {
@@ -1302,20 +1364,40 @@ QWidget* MainWindow::pageConfig() {
         watchHot();   // bỏ Giảm tải thì trả tốc độ ngay
     });
 
-    auto* clr = new QPushButton(T("cfg.clear"));
-    auto* done = label(QString(), "sub");
-    connect(clr, &QPushButton::clicked, this, [this, done] { history_.clear(); done->setText(T("cfg.cleared")); histAt_ = 0; refresh(); });
-    auto* r3 = new QHBoxLayout; r3->addWidget(withInfo(clr, "clear")); r3->addWidget(done, 1); b->addLayout(r3);
-
-    if (noise_) v->addWidget(noise_->settingsSection());   // Micro và độ ồn: công tắc, quyền, xoá các lần đo
+    // Thẻ Dữ liệu trên máy: hai hàng xoá, mỗi hàng có số đang giữ và hỏi lại trước khi xoá.
+    QFrame* cData = box(T("cfg.g.data"), &b);
+    if (noise_) b->addWidget(noise_->clearRow());
+    {
+        auto* col = new QVBoxLayout; col->setSpacing(0);
+        col->addWidget(new QLabel(T("cfg.clear")));
+        auto* cnt = label(T("cfg.clear.count").arg(int(history_.load().size())), "sub");
+        col->addWidget(cnt);
+        auto* clr = new QPushButton(T("cfg.delete"));
+        auto* r3 = new QHBoxLayout; r3->addLayout(col, 1); r3->addWidget(withInfo(clr, "clear"));
+        b->addLayout(r3);
+        connect(clr, &QPushButton::clicked, this, [this, cnt] {
+            if (QMessageBox::question(this, T("cfg.clear"), T("cfg.confirm.battery")) != QMessageBox::Yes) return;
+            history_.clear(); histAt_ = 0; cnt->setText(T("cfg.clear.count").arg(0)); refresh();
+        });
+    }
+    auto* stay = label(T("cfg.stay"), "sub"); stay->setWordWrap(true);
+    b->addWidget(stay);
 
     QVBoxLayout* m;
-    v->addWidget(box(T("cfg.machine"), &m));
+    QFrame* cMach = box(T("cfg.machine"), &m);
     machineLbl_ = label(machineText());
     machineLbl_->setWordWrap(true);
-    m->addWidget(machineLbl_);
+    m->addWidget(withInfo(machineLbl_, "cfg.machine"));
     m->addWidget(label(T("cfg.privacy"), "sub"));
-    v->addStretch();
+
+    w->addCard(cLook, true);
+    w->addCard(cNotice, false);
+    w->addCard(cHot, false);
+    QWidget* cMic = noise_ ? noise_->settingsSection() : nullptr;
+    if (cMic) w->addCard(cMic, true);
+    w->addCard(cData, false);
+    w->addCard(cMach, false);
+    w->finish();
     return scrollWrap(w);
 }
 
@@ -1541,6 +1623,7 @@ QString MainWindow::machineText() const {
         lines << c;
     }
     if (i.ramTotal.v) lines << T("info.ram").arg(double(*i.ramTotal.v) / (1024.0 * 1024.0 * 1024.0), 0, 'f', 1);
+    if (snap_.load.diskFree) lines << T("cfg.disk").arg(num(double(*snap_.load.diskFree) / 1e9, 0));   // đúng một số đo thêm, không biến thành Task Manager
     return lines.isEmpty() ? T("na") : lines.join("\n");
 }
 
