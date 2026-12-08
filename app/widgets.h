@@ -52,13 +52,8 @@ public:
     explicit DhammaWheel(QWidget* parent = nullptr);
 protected:
     void paintEvent(QPaintEvent*) override;
-    void showEvent(QShowEvent*) override;
-    void hideEvent(QHideEvent*) override;
 private:
     QPixmap pm_;
-    double angle_ = 0;
-    void syncSpin();   // quay chỉ khi cửa sổ hiện VÀ ứng dụng đang được dùng (đặc tả hiệu quả tài nguyên 4.3)
-    QTimer* spin_ = nullptr;
 };
 
 } // namespace sj

@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright (C) 2026 Ujudhammo. See LICENSE.
 #include "widgets.h"
-#include <QGuiApplication>
 #include <QPainter>
 #include <QPainterPath>
 #include <QTimer>
@@ -82,39 +81,16 @@ void TrendChart::paintEvent(QPaintEvent*) {
     draw(false, ram_);
 }
 
-namespace {
-constexpr int kFrameMs = 250;                      // 4 khung mỗi giây là đủ: mỗi khung chỉ xoay 0,75° (dưới nửa điểm ảnh ở mép)
-constexpr double kDegreesPerFrame = 3.0 * kFrameMs / 1000.0;   // 3° mỗi giây
-}
-
+// Bánh xe Pháp đứng yên (Sư dặn 08/12/2026, vì ngân sách "vô hình"): không hẹn giờ, không vẽ lại định kỳ.
 DhammaWheel::DhammaWheel(QWidget* parent) : QWidget(parent), pm_(QStringLiteral(":/skin/wheel.png")) {
     setFixedSize(68, 68);
-    spin_ = new QTimer(this);
-    // Chỉ tiêu "vô hình" (Sư đặt 07/12/2026): bản Chuẩn dưới 0,3% CPU. Quay 3° mỗi giây, vẽ 4 khung mỗi giây,
-    // mỗi khung 0,75°: mắt vẫn thấy liền mạch, tốn CPU ít hơn 15 lần so với 60 khung.
-    spin_->setTimerType(Qt::CoarseTimer);
-    spin_->setInterval(kFrameMs);
-    QObject::connect(spin_, &QTimer::timeout, this, [this] { angle_ = std::fmod(angle_ + kDegreesPerFrame, 360.0); update(); });
-    // Người dùng chuyển sang ứng dụng khác (cửa sổ vẫn hiện nhưng không ai nhìn kỹ): dừng quay, khỏi vẽ lại.
-    QObject::connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState) { syncSpin(); });
-}
-
-void DhammaWheel::syncSpin() {
-    const bool run = isVisible() && QGuiApplication::applicationState() == Qt::ApplicationActive;
-    if (run && !spin_->isActive()) spin_->start();
-    if (!run && spin_->isActive()) spin_->stop();
 }
 
 void DhammaWheel::paintEvent(QPaintEvent*) {
     QPainter g(this);
     g.setRenderHint(QPainter::Antialiasing);
     g.setRenderHint(QPainter::SmoothPixmapTransform);
-    g.translate(width() / 2.0, height() / 2.0);
-    g.rotate(angle_);
-    g.drawPixmap(QRectF(-width() / 2.0, -height() / 2.0, width(), height()), pm_, QRectF(pm_.rect()));
+    g.drawPixmap(QRectF(0, 0, width(), height()), pm_, QRectF(pm_.rect()));
 }
-
-void DhammaWheel::showEvent(QShowEvent* e) { QWidget::showEvent(e); syncSpin(); }
-void DhammaWheel::hideEvent(QHideEvent* e) { QWidget::hideEvent(e); spin_->stop(); }
 
 } // namespace sj
