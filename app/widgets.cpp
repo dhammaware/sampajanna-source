@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright (C) 2026 Ujudhammo. See LICENSE.
 #include "widgets.h"
+#include <QGuiApplication>
 #include <QPainter>
 #include <QPainterPath>
 #include <QTimer>
@@ -94,6 +95,14 @@ DhammaWheel::DhammaWheel(QWidget* parent) : QWidget(parent), pm_(QStringLiteral(
     spin_->setTimerType(Qt::CoarseTimer);
     spin_->setInterval(kFrameMs);
     QObject::connect(spin_, &QTimer::timeout, this, [this] { angle_ = std::fmod(angle_ + kDegreesPerFrame, 360.0); update(); });
+    // Người dùng chuyển sang ứng dụng khác (cửa sổ vẫn hiện nhưng không ai nhìn kỹ): dừng quay, khỏi vẽ lại.
+    QObject::connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState) { syncSpin(); });
+}
+
+void DhammaWheel::syncSpin() {
+    const bool run = isVisible() && QGuiApplication::applicationState() == Qt::ApplicationActive;
+    if (run && !spin_->isActive()) spin_->start();
+    if (!run && spin_->isActive()) spin_->stop();
 }
 
 void DhammaWheel::paintEvent(QPaintEvent*) {
@@ -105,7 +114,7 @@ void DhammaWheel::paintEvent(QPaintEvent*) {
     g.drawPixmap(QRectF(-width() / 2.0, -height() / 2.0, width(), height()), pm_, QRectF(pm_.rect()));
 }
 
-void DhammaWheel::showEvent(QShowEvent* e) { QWidget::showEvent(e); spin_->start(); }
+void DhammaWheel::showEvent(QShowEvent* e) { QWidget::showEvent(e); syncSpin(); }
 void DhammaWheel::hideEvent(QHideEvent* e) { QWidget::hideEvent(e); spin_->stop(); }
 
 } // namespace sj
