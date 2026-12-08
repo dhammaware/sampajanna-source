@@ -18,6 +18,7 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QTimer>
+#include <QVariant>
 #include <QVBoxLayout>
 #include <algorithm>
 
