@@ -6,6 +6,7 @@
 #include "sampajanna/fsutil.h"
 #include "sampajanna/hub.h"
 #include "sampajanna/history.h"
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
@@ -207,7 +208,8 @@ void Sampler::start(const Config& cfg0) {
             if (engine) {
                 v->verdict = e ? e->verdict : Verdict();
                 if (!e) v->verdict = sh->latest ? sh->latest->verdict : Verdict();
-                v->top5 = engine->top(5); v->top30 = engine->top(30);
+                v->top30 = engine->top(30);   // top5 là 5 dòng đầu của top30 (cùng cách xếp): tính một lần, không hai
+                v->top5.assign(v->top30.begin(), v->top30.begin() + std::min<size_t>(5, v->top30.size()));
                 v->active = engine->activeAlerts(); v->recent = engine->recentAlerts();
                 v->cal = engine->state().cal; v->drift = engine->state().drift;
                 v->calibrationSuggested = engine->calibrationSuggested();

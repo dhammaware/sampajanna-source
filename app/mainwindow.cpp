@@ -1141,31 +1141,48 @@ void MainWindow::fillTable(QTableWidget* t, size_t n, bool full) {
     if (full) procShown_ = rows;
     const QStringList heads = full ? QStringList{T("col.app"), "CPU", "GPU", "RAM", T("col.io"), T("col.weight")}
                                    : QStringList{T("col.app"), "CPU", "RAM", T("col.weight")};
-    t->setColumnCount(heads.size()); t->setHorizontalHeaderLabels(heads);
+    // Dùng lại ô và thanh đã có: không dựng lại cả bảng mỗi lần đọc số (tốn CPU, ngân sách "vô hình" của Sư).
+    if (t->columnCount() != heads.size()) {
+        t->setColumnCount(heads.size()); t->setHorizontalHeaderLabels(heads);
+        t->verticalHeader()->hide(); t->setShowGrid(false);
+        t->setEditTriggers(QAbstractItemView::NoEditTriggers); t->setSelectionMode(QAbstractItemView::NoSelection);
+        t->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+        t->horizontalHeaderItem(0)->setTextAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    }
     t->setRowCount(int(rows.size()));
-    t->verticalHeader()->hide(); t->setShowGrid(false);
-    t->setEditTriggers(QAbstractItemView::NoEditTriggers); t->setSelectionMode(QAbstractItemView::NoSelection);
-    t->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
-    t->horizontalHeaderItem(0)->setTextAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     double maxScore = 1;
     for (const auto& r : rows) maxScore = std::max(maxScore, r.score);
+    auto setText = [t](int row, int col, const QString& text) {
+        QTableWidgetItem* it = t->item(row, col);
+        if (!it) { t->setItem(row, col, new QTableWidgetItem(text)); return; }
+        if (it->text() != text) it->setText(text);
+    };
     for (int i = 0; i < int(rows.size()); ++i) {
         const auto& a = rows[size_t(i)];
         QString name = QString::fromStdString(a.app);
+        const QString appKey = name;
         if (a.procCount > 1) name += QString(" (%1 %2)").arg(a.procCount).arg(T("procs"));
         if (a.heatsMachine) name += QString::fromUtf8(" · ") + T("heats");
-        auto* it = new QTableWidgetItem(name);
-        it->setIcon(realAppIcon(a));
-        if (a.heatsMachine) it->setForeground(g_pal.bad);
-        t->setItem(i, 0, it);
+        setText(i, 0, name);
+        QTableWidgetItem* first = t->item(i, 0);
+        if (first->data(Qt::UserRole + 1).toString() != appKey || !first->data(Qt::UserRole + 2).isValid()) {
+            first->setIcon(realAppIcon(a));   // đổi biểu tượng chỉ khi dòng này đổi sang ứng dụng khác
+            first->setData(Qt::UserRole + 1, appKey);
+            first->setData(Qt::UserRole + 2, true);
+        }
+        first->setForeground(a.heatsMachine ? QBrush(g_pal.bad) : QBrush());
         int c = 1;
-        t->setItem(i, c++, new QTableWidgetItem(num(a.cpuPercent, 1) + "%"));
-        if (full) t->setItem(i, c++, new QTableWidgetItem(gpuSeen_ ? num(a.gpuPercent, 1) + "%" : QString::fromUtf8("—")));
-        t->setItem(i, c++, new QTableWidgetItem(gb(a.ramBytes, 2)));
-        if (full) t->setItem(i, c++, new QTableWidgetItem(num(a.ioBytesPerSec / 1e6, 2) + " MB/s"));
-        auto* bar = new QProgressBar; bar->setRange(0, 100); bar->setTextVisible(false);
-        bar->setValue(int(a.score / maxScore * 100));
-        t->setCellWidget(i, c, bar);
+        setText(i, c++, num(a.cpuPercent, 1) + "%");
+        if (full) setText(i, c++, gpuSeen_ ? num(a.gpuPercent, 1) + "%" : QString::fromUtf8("—"));
+        setText(i, c++, gb(a.ramBytes, 2));
+        if (full) setText(i, c++, num(a.ioBytesPerSec / 1e6, 2) + " MB/s");
+        auto* bar = qobject_cast<QProgressBar*>(t->cellWidget(i, c));
+        if (!bar) {
+            bar = new QProgressBar; bar->setRange(0, 100); bar->setTextVisible(false);
+            t->setCellWidget(i, c, bar);
+        }
+        const int v = int(a.score / maxScore * 100);
+        if (bar->value() != v) bar->setValue(v);
     }
     t->setMinimumHeight(full ? 300 : 36 + 34 * 5);
 }

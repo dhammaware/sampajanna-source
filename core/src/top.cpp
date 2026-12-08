@@ -25,10 +25,11 @@ void TopTracker::add(int64_t t, const std::vector<ProcSample>& procs, bool hot) 
         a.pids.push_back(p.pid);
     }
     frames_.push_back(std::move(f));
+    cacheValid_ = false;
     while (!frames_.empty() && frames_.front().t < t - window_) frames_.pop_front();
 }
 
-std::vector<AppLoad> TopTracker::top(size_t n) const {
+std::vector<AppLoad> TopTracker::computeAll() const {
     std::map<std::string, AppLoad> sum;
     std::map<std::string, int> hotHeavy;
     const double nf = frames_.empty() ? 1.0 : double(frames_.size());
@@ -53,8 +54,13 @@ std::vector<AppLoad> TopTracker::top(size_t n) const {
         out.push_back(a);
     }
     std::sort(out.begin(), out.end(), [](const AppLoad& x, const AppLoad& y) { return x.score > y.score; });
-    if (out.size() > n) out.resize(n);
     return out;
+}
+
+std::vector<AppLoad> TopTracker::top(size_t n) const {
+    if (!cacheValid_) { cache_ = computeAll(); cacheValid_ = true; }
+    const size_t k = std::min(n, cache_.size());
+    return std::vector<AppLoad>(cache_.begin(), cache_.begin() + static_cast<std::ptrdiff_t>(k));
 }
 
 } // namespace sj

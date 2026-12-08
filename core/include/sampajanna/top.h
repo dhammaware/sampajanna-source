@@ -28,8 +28,11 @@ public:
     std::vector<AppLoad> top(size_t n = 5) const;
 private:
     struct Frame { int64_t t; std::map<std::string, AppLoad> apps; bool hot; };
+    std::vector<AppLoad> computeAll() const;
     int window_;
     std::deque<Frame> frames_;
+    mutable std::vector<AppLoad> cache_;   // bảng đã xếp của khung hiện tại: top(1) và top(30) cùng một lần tính
+    mutable bool cacheValid_ = false;
 };
 
 } // namespace sj
