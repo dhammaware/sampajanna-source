@@ -34,6 +34,15 @@ int main(int argc, char** argv) {
     QCoreApplication::setAttribute(Qt::AA_UseHighDpiPixmaps);
 #endif
     QApplication app(argc, argv);
+#if defined(__APPLE__)
+    // Trên Mac, phép kern của phông hệ thống có thể làm mất khoảng trắng sau dấu phẩy và dấu chấm
+    // (ảnh Sư 08/12/2026). Tắt kern cho phông mặc định; chưa kiểm được trên Mac thật.
+    {
+        QFont appFont = QApplication::font();
+        appFont.setKerning(false);
+        QApplication::setFont(appFont);
+    }
+#endif
     QApplication::setOrganizationName("DhammaWare");
     QApplication::setOrganizationDomain("dhammaware.org");
     QApplication::setApplicationName("Sampajanna");
