@@ -20,7 +20,7 @@ template <class T> void check(std::vector<std::string>& out, const char* name, c
 void finalizeSnapshot(Snapshot& s, int failedParts) {
     Battery& b = s.battery;
     fill(b.percent); fill(b.charging); fill(b.onAc); fill(b.designWh); fill(b.fullWh);
-    fill(b.nowWh); fill(b.rateW); fill(b.tempC); fill(b.cycles);
+    fill(b.nowWh); fill(b.rateW); fill(b.adapterW); fill(b.tempC); fill(b.cycles);
     Thermal& t = s.thermal;
     fill(t.cpuC); fill(t.zoneC); fill(t.perfPercent); fill(t.osLevel);
     Load& l = s.load;
@@ -35,7 +35,7 @@ std::vector<std::string> checkSnapshot(const Snapshot& s) {
     check(e, "battery.percent", b.percent); check(e, "battery.charging", b.charging);
     check(e, "battery.onAc", b.onAc); check(e, "battery.designWh", b.designWh);
     check(e, "battery.fullWh", b.fullWh); check(e, "battery.nowWh", b.nowWh);
-    check(e, "battery.rateW", b.rateW); check(e, "battery.tempC", b.tempC);
+    check(e, "battery.rateW", b.rateW); check(e, "battery.adapterW", b.adapterW); check(e, "battery.tempC", b.tempC);
     check(e, "battery.cycles", b.cycles);
     const Thermal& t = s.thermal;
     check(e, "thermal.cpuC", t.cpuC); check(e, "thermal.zoneC", t.zoneC);

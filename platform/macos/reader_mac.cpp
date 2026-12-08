@@ -13,6 +13,8 @@
 #include "cpu_temp_mac.h"
 #include "gpu_mac.h"
 #include <algorithm>
+#include <cmath>
+#include <cstdlib>
 #include <CoreFoundation/CoreFoundation.h>
 #include <IOKit/IOKitLib.h>
 #include <libproc.h>
@@ -35,6 +37,24 @@ std::optional<long long> cfInt(CFDictionaryRef d, const char* key) {
     long long out = 0;
     if (v && CFGetTypeID(v) == CFNumberGetTypeID() && CFNumberGetValue((CFNumberRef)v, kCFNumberLongLongType, &out)) return out;
     return std::nullopt;
+}
+// Số nguyên 64 bit lấy theo bit: IORegistry ghi giá trị âm thành số không dấu rất lớn.
+std::optional<long long> cfInt64Bits(CFDictionaryRef d, const char* key) {
+    CFStringRef k = CFStringCreateWithCString(nullptr, key, kCFStringEncodingUTF8);
+    CFTypeRef v = CFDictionaryGetValue(d, k);
+    CFRelease(k);
+    if (!v || CFGetTypeID(v) != CFNumberGetTypeID()) return std::nullopt;
+    long long out = 0;
+    CFNumberGetValue((CFNumberRef)v, kCFNumberSInt64Type, &out);   // bỏ qua cờ "mất độ chính xác": ta cần đúng bit
+    return out;
+}
+// Số nguyên trong một từ điển con (ví dụ AdapterDetails.Watts).
+std::optional<long long> cfSubInt(CFDictionaryRef d, const char* key, const char* sub) {
+    CFStringRef k = CFStringCreateWithCString(nullptr, key, kCFStringEncodingUTF8);
+    CFTypeRef v = CFDictionaryGetValue(d, k);
+    CFRelease(k);
+    if (!v || CFGetTypeID(v) != CFDictionaryGetTypeID()) return std::nullopt;
+    return cfInt((CFDictionaryRef)v, sub);
 }
 std::optional<bool> cfBool(CFDictionaryRef d, const char* key) {
     CFStringRef k = CFStringCreateWithCString(nullptr, key, kCFStringEncodingUTF8);
@@ -69,9 +89,26 @@ void readBattery(Battery& b) {
             b.percent = Reading<double>::estimated(*b.nowWh / *b.fullWh * 100.0, Source::Derived);
         if (auto c = cfInt(props, "CycleCount")) b.cycles = Reading<int>::measured(int(*c), G);
         if (auto t = cfInt(props, "Temperature")) b.tempC = Reading<double>::measured(double(*t) / 100.0, G);
-        if (auto a = cfInt(props, "Amperage"); a && v > 0) b.rateW = Reading<double>::estimated(double(*a) / 1000.0 * v, G);
         if (auto x = cfBool(props, "ExternalConnected")) b.onAc = Reading<bool>::measured(*x, G);
         if (auto x = cfBool(props, "IsCharging")) b.charging = Reading<bool>::measured(*x, G);
+        // Dòng điện CÓ DẤU: InstantAmperage (âm khi xả; hệ ghi dạng số không dấu 64 bit nên phải đổi lại).
+        // "Amperage" cũ có máy báo dương cả khi xả: chỉ dùng khi đang sạc, đối chiếu với IsCharging.
+        if (v > 0) {
+            const bool charging = b.charging.valueOr(false), plugged = b.onAc.valueOr(false);
+            if (auto a = cfInt64Bits(props, "InstantAmperage"); a && std::llabs(*a) < 50000) {
+                double w = double(*a) / 1000.0 * v;
+                if (charging) w = std::fabs(w);           // đang sạc thì chắc chắn dương
+                else if (!plugged) w = -std::fabs(w);     // rút điện thì chắc chắn âm
+                b.rateW = Reading<double>::estimated(w, G);
+            } else if (auto a2 = cfInt(props, "Amperage"); a2 && std::llabs(*a2) < 50000) {
+                const double w = std::fabs(double(*a2) / 1000.0 * v);
+                b.rateW = Reading<double>::estimated(charging ? w : plugged ? 0.0 : -w, G);
+            }
+        }
+        // Công suất củ sạc: AdapterDetails.Watts (không có khi chưa cắm hoặc củ không báo)
+        if (b.onAc.valueOr(false))
+            if (auto w = cfSubInt(props, "AdapterDetails", "Watts"); w && *w > 0 && *w < 400)
+                b.adapterW = Reading<double>::measured(double(*w), G);
         CFRelease(props);
     }
     IOObjectRelease(svc);

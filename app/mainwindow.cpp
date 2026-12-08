@@ -2,14 +2,22 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright (C) 2026 Ujudhammo. See LICENSE.
 #include "mainwindow.h"
+#include "memtrim.h"
+#include <QGuiApplication>
+#include <QThread>
+#include <QTime>
+#include <algorithm>
 #include "graphs.h"
 #include "noisepage.h"
+#include "alertspage.h"
 #include <functional>
 #include "i18n.h"
 #include "banner.h"
 #include "infobutton.h"
 #include "throttle.h"
+#include "sampajanna/battery_view.h"
 #include "sampajanna/hub.h"
+#include "sampajanna/thresholds.h"
 #include "sampajanna/pages.h"
 #include "sampajanna/power.h"
 #include "sampajanna/exepath.h"
@@ -214,7 +222,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), history_(History:
     if (act == int(HotAction::Hibernate) && power::canHibernate()) hotAction_ = HotAction::Hibernate;
     {
         const int thr = st.value("hotThreshold", 90).toInt();
-        hotThreshold_ = (thr == 80 || thr == 85 || thr == 90 || thr == 95) ? thr : 90;   // giá trị lạ về mặc định
+        hotThreshold_ = thr == 80 || thr == 85 ? 80 : thr == 95 ? 95 : 90;   // 85 (bản cũ) tính là Nhạy; giá trị lạ về mặc định
     }
     throttleRestore();   // lần trước tắt ngang lúc đang giảm tải thì trả lại ngay
     mono_.start();
@@ -226,7 +234,6 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), history_(History:
     scheduleTimer_->start();
     applySchedule();
 
-    setWindowTitle(QString::fromUtf8("Sampajañña"));
     setWindowIcon(appIcon());
     // Cỡ theo mẫu; màn hình nhỏ hơn thì thu lại cho vừa.
     const QSize room = QGuiApplication::primaryScreen() ? QGuiApplication::primaryScreen()->availableGeometry().size() - QSize(0, 32) : QSize(1100, 780);
@@ -271,6 +278,7 @@ void MainWindow::applyTheme() {
     const bool dark = themeMode_ == ThemeMode::Dark || (themeMode_ == ThemeMode::Auto && systemIsDark());
     g_pal = sj::palette(dark, skin_);
     if (noise_) noise_->setSkin(g_pal);
+    if (alerts_) alerts_->setSkin(g_pal);
     qApp->setStyleSheet(sj::styleSheet(g_pal));
     updateBar();
     if (stack_) goTo(stack_->currentIndex());   // tô lại biểu tượng menu theo màu mới
@@ -288,8 +296,13 @@ void MainWindow::updateBar() {
 }
 
 void MainWindow::buildUi() {
+    {
+        const QString full = QString::fromUtf8("Sampajañña \u2014 ") + T("app.motto");
+        QGuiApplication::setApplicationDisplayName(full);   // Windows tự nối tên ứng dụng vào đuôi tiêu đề, trừ khi tiêu đề đã kết thúc bằng đúng tên ấy
+        setWindowTitle(full);   // đổi theo ngôn ngữ
+    }
     const int cur = stack_ ? stack_->currentIndex() : 0;
-    iconKey_.clear(); stateKey_.clear(); remKey_.clear(); histAt_ = 0;   // giao diện dựng mới: vẽ lại ở lần đọc kế
+    iconKey_.clear(); stateKey_.clear(); histAt_ = 0;   // giao diện dựng mới: vẽ lại ở lần đọc kế
     auto* root = new QWidget;
     auto* v = new QVBoxLayout(root); v->setContentsMargins(0, 0, 0, 0); v->setSpacing(0);
 
@@ -324,8 +337,11 @@ void MainWindow::buildUi() {
     connect(noise_, &NoisePage::openSettings, this, [this] { goTo(6); });
     noise_->setSkin(g_pal);
     stack_->addWidget(noise_);
-    stack_->addWidget(pageSoon("nav.care", "soon.care"));
-    stack_->addWidget(pageReminders());
+    stack_->addWidget(pageCare());
+    alerts_ = new AlertsPage;
+    connect(alerts_, &AlertsPage::openSettings, this, [this] { goTo(6); });
+    alerts_->setSkin(g_pal);
+    stack_->addWidget(alerts_);
     stack_->addWidget(pageConfig());
 
     auto* foot = new QFrame; foot->setObjectName("statusbar"); foot->setFixedHeight(36);
@@ -376,7 +392,10 @@ void MainWindow::goTo(int page) {
     nav_[page]->setChecked(true);
     const char* icons[7] = {"nav-overview", "nav-machine", "nav-battery", "nav-noise", "nav-care", "nav-alerts", "nav-settings"};
     for (int i = 0; i < 7; ++i) nav_[i]->setIcon(QIcon(tinted(icons[i], i == page ? g_pal.onAc : g_pal.tx2, 21)));
-    if (page == 5 && service_) service_->markAlertsSeen();   // mở trang Cảnh báo là đã xem
+    if (page == 5) {   // mở trang Cảnh báo là đã xem; nhớ cảnh báo nào còn "Mới" trước khi đánh dấu
+        if (alerts_) alerts_->opened(view_.get());
+        if (service_) service_->markAlertsSeen();
+    }
 }
 
 QWidget* MainWindow::pageSoon(const char* titleKey, const char* textKey) {
@@ -525,45 +544,240 @@ QWidget* MainWindow::pageOverview() {
 }
 
 QWidget* MainWindow::pageBattery() {
-    auto* w = new QWidget; auto* v = new QVBoxLayout(w); v->setContentsMargins(18, 16, 18, 16); v->setSpacing(14);
-    battDetail_ = label(QString());
-    v->addWidget(battDetail_);
+    auto* w = new QWidget; auto* v = new QVBoxLayout(w); v->setContentsMargins(18, 10, 18, 12); v->setSpacing(8);
+    // Tiêu đề + trạng thái ngắn bên cạnh
+    auto* head = new QHBoxLayout;
+    auto* title = new QLabel(T("nav.battery")); title->setProperty("title", true); title->setStyleSheet("font-size:22px;");
+    bSub_ = label(QString(), "sub"); bSub_->setWordWrap(false);
+    head->addWidget(title); head->addWidget(bSub_, 1, Qt::AlignBottom);
+    v->addLayout(head);
 
+    // Câu kết luận, tính từ số thật (batteryVerdict)
+    auto* vd = new QFrame; vd->setObjectName("box");
+    auto* vl = new QHBoxLayout(vd); vl->setContentsMargins(14, 8, 12, 8); vl->setSpacing(10);
+    bDot_ = new QLabel; bDot_->setFixedSize(10, 10);
+    auto* vt = new QVBoxLayout; vt->setSpacing(1);
+    bVerdict_ = new QLabel; bVerdict_->setStyleSheet("font-weight:700; font-size:14px;");
+    bVerdictSub_ = label(QString(), "sub");
+    vt->addWidget(bVerdict_); vt->addWidget(bVerdictSub_);
+    vl->addWidget(bDot_, 0, Qt::AlignTop); vl->addLayout(vt, 1); vl->addWidget(new InfoButton("bat.verdict"), 0, Qt::AlignTop);
+    v->addWidget(vd);
+
+    // Thẻ: Mức pin (lớn nhất), Sức khỏe pin (thứ hai), ba thẻ nhỏ
+    auto mkTile = [&](const char* nameKey, const char* tipKey, QLabel** val, QLabel** sub, QLabel** badge, int valPx) {
+        auto* f = new QFrame; f->setObjectName("tile");
+        auto* tv = new QVBoxLayout(f); tv->setContentsMargins(12, 8, 10, 8); tv->setSpacing(2);
+        auto* th = new QHBoxLayout; th->setSpacing(6);
+        auto* nm = new QLabel(T(nameKey)); nm->setProperty("sub", true);
+        th->addWidget(nm); th->addStretch(); th->addWidget(new InfoButton(tipKey));
+        tv->addLayout(th);
+        auto* vr = new QHBoxLayout; vr->setSpacing(8);
+        *val = new QLabel(QString::fromUtf8("—")); (*val)->setStyleSheet(QString("font-size:%1px; font-weight:700;").arg(valPx));
+        vr->addWidget(*val, 0, Qt::AlignVCenter);
+        if (badge) { *badge = new QLabel; (*badge)->setVisible(false); vr->addWidget(*badge, 0, Qt::AlignVCenter); }
+        vr->addStretch();
+        tv->addLayout(vr);
+        *sub = label(QString(), "sub"); (*sub)->setStyleSheet("font-size:11px;");
+        tv->addWidget(*sub);
+        return f;
+    };
+    bGrid_ = new QGridLayout; bGrid_->setSpacing(8);
+    bTile_[0] = mkTile("bat.level", "bat.level", &bVal_[0], &bSubT_[0], nullptr, 38);
+    bBar_ = new QProgressBar; bBar_->setRange(0, 100); bBar_->setTextVisible(false); bBar_->setFixedHeight(8);
+    static_cast<QVBoxLayout*>(bTile_[0]->layout())->insertWidget(2, bBar_);
+    static_cast<QVBoxLayout*>(bTile_[0]->layout())->addStretch();
+    bTile_[1] = mkTile("bat.health", "bat.health", &bVal_[1], &bSubT_[1], &bBadge_[1], 30);
+    bDays_ = new QPushButton(T("bat.health.days")); bDays_->setFlat(true); bDays_->setCursor(Qt::PointingHandCursor);
+    static_cast<QVBoxLayout*>(bTile_[1]->layout())->addWidget(bDays_, 0, Qt::AlignLeft);
+    chart_ = new HistoryChart; chart_->setMinimumHeight(150); chart_->setVisible(false);
+    static_cast<QVBoxLayout*>(bTile_[1]->layout())->addWidget(chart_);
+    connect(bDays_, &QPushButton::clicked, this, [this] {
+        const bool open = !chart_->isVisible();
+        chart_->setVisible(open); bDays_->setText(T(open ? "bat.health.hide" : "bat.health.days"));
+        if (open) chart_->setData(history_.load(), g_pal);
+    });
+    bTile_[2] = mkTile("bat.cycles", "bat.cycles", &bVal_[2], &bSubT_[2], nullptr, 18);
+    bTile_[3] = mkTile("bat.temp", "bat.temp", &bVal_[3], &bSubT_[3], &bBadge_[3], 18);
+    bTile_[4] = mkTile("bat.power", "bat.power", &bVal_[4], &bSubT_[4], nullptr, 18);
+    for (int i = 0; i < 5; ++i) { bSubT_[i]->setWordWrap(true); bSubT_[i]->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred); bSubT_[i]->setMinimumWidth(40); }
+    v->addLayout(bGrid_);
+    layoutBatteryTiles(false);
+
+    // Đường pin
     QVBoxLayout* eb;
     auto* ecgHead = new QWidget; auto* eh = new QHBoxLayout(ecgHead); eh->setContentsMargins(0, 0, 0, 0);
     eh->addWidget(new InfoButton("bat.ecg")); eh->addWidget(rangeChips(&battHours_, [this] { updateGraphs(); }));
     v->addWidget(box(T("bat.ecg.title"), &eb, ecgHead));
-    batt_ = new sj::BatteryChart; batt_->setEmptyText(T("bat.ecg.empty")); eb->addWidget(batt_);
+    batt_ = new sj::BatteryChart; batt_->setEmptyText(T("bat.ecg.empty")); batt_->setMinimumHeight(140); eb->addWidget(batt_);
     eb->addWidget(label(T("bat.ecg.legend"), "sub"));
 
-    QVBoxLayout* hb;
-    v->addWidget(box(T("hist.title"), &hb));
-    chart_ = new HistoryChart; hb->addWidget(chart_);
-    hb->addWidget(label(T("hist.src"), "sub"));
-
+    // Hai thẻ cuối: Hiệu chuẩn pin, Gợi ý cho máy này
+    bLow_ = new QBoxLayout(QBoxLayout::LeftToRight); bLow_->setSpacing(8);
     QVBoxLayout* cb;
-    v->addWidget(box(T("cal.title"), &cb));
+    auto* calBox = box(T("cal.title"), &cb, new InfoButton("bat.cal"));
+    calState_ = new QLabel; calState_->setStyleSheet("font-weight:700;");
+    cb->addWidget(calState_);
+    cb->addWidget(label(T("bat.cal.note"), "sub"));
+    calToggle_ = new QPushButton(T("bat.cal.steps"));
+    auto* trow = new QHBoxLayout; trow->addWidget(calToggle_); trow->addStretch(); cb->addLayout(trow);
+    calBody_ = new QWidget; auto* cbl = new QVBoxLayout(calBody_); cbl->setContentsMargins(0, 0, 0, 0); cbl->setSpacing(4);
     const char* steps[4] = {"cal.s1", "cal.s2", "cal.s3", "cal.s4"};
-    for (int i = 0; i < 4; ++i) { calSteps_[i] = label(QString::number(i + 1) + ". " + T(steps[i])); cb->addWidget(calSteps_[i]); }
-    calNote_ = label(QString(), "sub"); cb->addWidget(calNote_);
+    for (int i = 0; i < 4; ++i) { calSteps_[i] = label(QString::number(i + 1) + ". " + T(steps[i])); cbl->addWidget(calSteps_[i]); }
+    calNote_ = label(QString(), "sub"); cbl->addWidget(calNote_);
     auto* br = new QHBoxLayout;
     calStart_ = new QPushButton(T("cal.start")); calStart_->setProperty("primary", true);
     calCancel_ = new QPushButton(T("cal.cancel"));
     connect(calStart_, &QPushButton::clicked, this, [this] { service_->calibrationStart(); });
     connect(calCancel_, &QPushButton::clicked, this, [this] { service_->calibrationCancel(); });
     br->addWidget(calStart_); br->addWidget(calCancel_); br->addStretch();
-    cb->addLayout(br);
+    cbl->addLayout(br);
+    calBody_->setVisible(false);
+    cb->addWidget(calBody_);
+    connect(calToggle_, &QPushButton::clicked, this, [this] {
+        const bool open = !calBody_->isVisible();
+        calBody_->setVisible(open); calToggle_->setText(T(open ? "bat.cal.hide" : "bat.cal.steps"));
+    });
+    cb->addStretch();
+    bLow_->addWidget(calBox, 1);
 
     QVBoxLayout* tb;
-    v->addWidget(box(T("tips"), &tb));
-    for (const char* k : {"tip.limit", "tip.range", "tip.cal"}) tb->addWidget(label(QString::fromUtf8("• ") + T(k)));
+    bLow_->addWidget(box(T("bat.adv"), &tb, new InfoButton("bat.adv")), 1);
+    bAdvice_ = label(QString()); tb->addWidget(bAdvice_);
+    tb->addWidget(label(T("bat.adv.note"), "sub"));
 #if defined(_WIN32) || defined(__APPLE__)
     auto* op = new QPushButton(T("open.power"));
     connect(op, &QPushButton::clicked, this, [] { openBatterySettings(); });
     auto* orow = new QHBoxLayout; orow->addWidget(op); orow->addStretch(); tb->addLayout(orow);
 #endif
+    tb->addStretch();
+    v->addLayout(bLow_);
     v->addStretch();
     return scrollWrap(w);
+}
+
+// Xếp lại năm thẻ pin: rộng thì Mức pin bên trái, còn lại bên phải; hẹp thì xếp một cột.
+void MainWindow::layoutBatteryTiles(bool narrow) {
+    if (!bGrid_) return;
+    for (int i = 0; i < 5; ++i) bGrid_->removeWidget(bTile_[i]);
+    for (int c = 0; c < 4; ++c) bGrid_->setColumnStretch(c, 0);
+    if (narrow) {
+        bGrid_->addWidget(bTile_[0], 0, 0, 1, 2); bGrid_->addWidget(bTile_[1], 1, 0, 1, 2);
+        bGrid_->addWidget(bTile_[2], 2, 0); bGrid_->addWidget(bTile_[3], 2, 1); bGrid_->addWidget(bTile_[4], 3, 0, 1, 2);
+        bGrid_->setColumnStretch(0, 1); bGrid_->setColumnStretch(1, 1);
+    } else {
+        bGrid_->addWidget(bTile_[0], 0, 0, 2, 1); bGrid_->addWidget(bTile_[1], 0, 1, 1, 3);
+        bGrid_->addWidget(bTile_[2], 1, 1); bGrid_->addWidget(bTile_[3], 1, 2); bGrid_->addWidget(bTile_[4], 1, 3);
+        bGrid_->setColumnStretch(0, 2); for (int c = 1; c < 4; ++c) bGrid_->setColumnStretch(c, 2);
+    }
+    if (bLow_) bLow_->setDirection(narrow ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+}
+
+// Cập nhật tab Pin từ số đo mới nhất. Chỉ đặt chữ khi đổi.
+void MainWindow::refreshBattery() {
+    if (!bVerdict_ || !haveSnap_) return;
+    const auto& b = snap_.battery;
+    auto setT = [](QLabel* l, const QString& t) { if (l->text() != t) l->setText(t); };
+    auto watt = [](double x) { return num(std::fabs(x), 1); };
+    auto minutesText = [](int m) { return m >= 60 ? T("bat.min.hm").arg(m / 60).arg(m % 60) : T("bat.min.m").arg(m); };
+    auto badge = [](QLabel* l, const QString& text, const QColor& c, const QColor& bg) {
+        l->setVisible(!text.isEmpty());
+        l->setText(text);
+        l->setStyleSheet(QString("font-size:11px; font-weight:600; padding:1px 8px; border-radius:8px; color:%1; background:%2;").arg(c.name(), bg.name()));
+    };
+    const QString na = T("na");
+    const auto hp = batteryHealthPercent(b);
+    const PowerKind pk = powerKind(b);
+
+    // Dòng bên cạnh tiêu đề: "Đang sạc · 49%"
+    if (!b.present) setT(bSub_, T("nobattery"));
+    else {
+        const QString st = b.charging.valueOr(false) ? T("charging") : b.onAc.valueOr(false) ? T("onac") : T("discharging");
+        setT(bSub_, b.percent ? T("bat.sub").arg(st, num(*b.percent, 0)) : st);
+    }
+
+    // Câu kết luận
+    QString head, sub; QColor dot = g_pal.ok;
+    switch (batteryVerdict(b)) {
+    case BatteryVerdict::NoBattery: head = T("bat.v.none"); sub = T("bat.v.none.sub"); dot = g_pal.tx2; break;
+    case BatteryVerdict::NoData: head = T("bat.v.nodata"); sub = T("bat.v.nodata.sub"); dot = g_pal.tx2; break;
+    case BatteryVerdict::Healthy:
+        head = T("bat.v.ok");
+        sub = b.tempC ? T("bat.v.ok.sub").arg(num(hp.value_or(0), 0)) : T("bat.v.ok.sub2").arg(num(hp.value_or(0), 0)); break;
+    case BatteryVerdict::Aging: head = T("bat.v.aging"); sub = T("bat.v.aging.sub").arg(num(hp.value_or(0), 0)); dot = g_pal.wn; break;
+    case BatteryVerdict::Hot: head = T("bat.v.hot"); sub = T("bat.v.hot.sub").arg(num(*b.tempC, 0)); dot = g_pal.bad; break;
+    case BatteryVerdict::WeakSource:
+        head = T("bat.v.weak"); dot = g_pal.wn;
+        sub = b.adapterW ? T("bat.v.weak.sub").arg(num(*b.adapterW, 0)) : T("bat.v.weak.sub2"); break;
+    case BatteryVerdict::SlowCharge:
+        head = T("bat.v.slow"); dot = g_pal.wn;
+        sub = b.rateW && *b.rateW > 0 ? T("bat.v.slow.sub").arg(num(*b.adapterW, 0), watt(*b.rateW)) : T("bat.v.slow.sub2").arg(num(*b.adapterW, 0)); break;
+    }
+    setT(bVerdict_, head); setT(bVerdictSub_, sub);
+    bDot_->setStyleSheet(QString("background:%1; border-radius:5px;").arg(dot.name()));
+
+    // Mức pin
+    if (b.percent) {
+        setT(bVal_[0], num(*b.percent, 0) + "%");
+        bBar_->setValue(int(std::lround(*b.percent)));
+        bBar_->setStyleSheet(QString("QProgressBar{background:%1; border:none; border-radius:4px;} QProgressBar::chunk{background:%2; border-radius:4px;}")
+                                 .arg(g_pal.bd.name(), (*b.percent <= 15 && !b.charging.valueOr(false) ? g_pal.wn : g_pal.ok).name()));
+    } else { setT(bVal_[0], b.present ? na : QString::fromUtf8("—")); bBar_->setValue(0); }
+    bBar_->setVisible(b.present);
+    QString lv = pk == PowerKind::OnBattery ? T("discharging") : b.charging.valueOr(false) ? T("charging") : b.onAc ? T("onac") : QString();
+    if (auto m = minutesLeft(b)) lv = b.rateW && *b.rateW > 0 ? T("bat.level.tofull").arg(minutesText(*m)) : T("bat.level.toempty").arg(minutesText(*m));
+    setT(bSubT_[0], b.present ? lv : T("nobattery"));
+
+    // Sức khỏe pin
+    if (hp) {
+        setT(bVal_[1], num(*hp, 0) + "%");
+        if (*hp >= thr::kBatteryAgingPct) badge(bBadge_[1], T("bat.badge.good"), g_pal.ok, g_pal.okbg);
+        else if (*hp >= thr::kBatteryWornPct) badge(bBadge_[1], T("bat.badge.aging"), g_pal.wn, g_pal.wnbg);
+        else badge(bBadge_[1], T("bat.badge.worn"), g_pal.bad, g_pal.badbg);
+        QString t = T("bat.health.sub").arg(num(*b.fullWh, 1), num(*b.designWh, 1));
+        if (bDrop_) t += T("bat.health.drop").arg(bDrop_->percent).arg(bDrop_->months);
+        else t += T("bat.health.nodrop");
+        setT(bSubT_[1], t);
+    } else { setT(bVal_[1], b.present ? na : QString::fromUtf8("—")); badge(bBadge_[1], QString(), g_pal.ok, g_pal.okbg); setT(bSubT_[1], QString()); }
+    bDays_->setVisible(b.present);
+
+    // Chu kỳ sạc (chưa gắn nhãn hao mòn: chưa biết mức chịu của đúng loại pin)
+    setT(bVal_[2], b.cycles ? QString::number(*b.cycles) : (b.present ? na : QString::fromUtf8("—")));
+    setT(bSubT_[2], b.cycles ? T("bat.cycles.sub") : QString());
+
+    // Nhiệt độ pin
+    if (b.tempC) {
+        const bool hot = *b.tempC > thr::kBatteryHotC;
+        setT(bVal_[3], num(*b.tempC, 0) + QString::fromUtf8(" °C"));
+        badge(bBadge_[3], T(hot ? "bat.temp.hot" : "bat.temp.ok"), hot ? g_pal.bad : g_pal.ok, hot ? g_pal.badbg : g_pal.okbg);
+        setT(bSubT_[3], T(hot ? "bat.temp.hot.sub" : "bat.temp.ok.sub"));
+    } else { setT(bVal_[3], b.present ? na : QString::fromUtf8("—")); badge(bBadge_[3], QString(), g_pal.ok, g_pal.okbg); setT(bSubT_[3], QString()); }
+
+    // Nguồn điện: nói bằng lời, số watt ở dòng phụ
+    QString pv = b.present ? na : QString::fromUtf8("—"), ps;
+    const bool haveRate = b.rateW.has();
+    switch (pk) {
+    case PowerKind::OnBattery: pv = T("bat.p.batt"); if (haveRate) ps = T("bat.p.batt.sub").arg(watt(*b.rateW)); break;
+    case PowerKind::FastCharge: pv = T("bat.p.fast"); ps = haveRate && *b.rateW > 0 ? T("bat.p.fast.sub").arg(num(*b.adapterW, 0), watt(*b.rateW)) : T("bat.p.fast.sub2").arg(num(*b.adapterW, 0)); break;
+    case PowerKind::SlowCharge: pv = T("bat.p.slow"); ps = haveRate && *b.rateW > 0 ? T("bat.p.slow.sub").arg(num(*b.adapterW, 0), watt(*b.rateW)) : T("bat.p.slow.sub2").arg(num(*b.adapterW, 0)); break;
+    case PowerKind::Charging: pv = T("bat.p.chg"); if (haveRate && *b.rateW > 0) ps = T("bat.p.chg.sub").arg(watt(*b.rateW)); break;
+    case PowerKind::PluggedFull: pv = T("bat.p.full"); ps = T("bat.p.full.sub"); break;
+    case PowerKind::WeakSource: pv = T("bat.p.weak"); ps = T("bat.p.weak.sub").arg(watt(*b.rateW)); break;
+    case PowerKind::Unknown: break;
+    }
+    setT(bVal_[4], pv); setT(bSubT_[4], ps);
+
+    // Gợi ý theo tình trạng (cắm sạc liền nhiều ngày lấy từ cảnh báo của Engine)
+    bool plugged = false;
+    if (view_) for (const auto& a : view_->active) if (a.kind == AlertKind::LongPlugged) plugged = true;
+    const char* adv = "bat.adv.ok";
+    switch (batteryVerdict(b)) {
+    case BatteryVerdict::Hot: adv = "bat.adv.hot"; break;
+    case BatteryVerdict::WeakSource: adv = "bat.adv.weak"; break;
+    case BatteryVerdict::Aging: adv = "bat.adv.aging"; break;
+    case BatteryVerdict::SlowCharge: adv = "bat.adv.slow"; break;
+    default: if (plugged) adv = "bat.adv.plugged"; break;
+    }
+    setT(bAdvice_, T(adv));
 }
 
 QWidget* MainWindow::pageApps() {
@@ -659,7 +873,11 @@ void MainWindow::refreshMachine() {
     // Ổ hệ thống: sức khỏe do tab Bảo trì cung cấp; chưa có thì nói thật là chưa kiểm tra
     if (disk >= 0) {
         setT(mVal_[2], T("ov.diskused").arg(num(disk, 0)));
-        setT(mSub_[2], T("may.disksub").arg(num(double(*ld.diskFree) / 1e9, 0), T("may.health.none")));
+        QString health = T("may.health.none");
+        MaintEntry chk;
+        if (maint_ && maint_->lastOf(MaintKind::Check, chk) && (chk.result == MaintResult::Ok || chk.result == MaintResult::Issues))
+            health = T(chk.result == MaintResult::Ok ? "may.health.ok" : "may.health.issues").arg(QDateTime::fromSecsSinceEpoch(chk.when).toString("dd/MM"));
+        setT(mSub_[2], T("may.disksub").arg(num(double(*ld.diskFree) / 1e9, 0), health));
     } else { setT(mVal_[2], T("na")); setT(mSub_[2], QString()); }
     // Hệ điều hành
     if (info) {
@@ -677,10 +895,371 @@ void MainWindow::refreshMachine() {
     mSec_->setVisible(!sec.isEmpty());
 }
 
+// ---------- Tab Bảo trì (mẫu Sư duyệt 08/12/2026) ----------
+static QString dateText(qint64 t) { return QDateTime::fromSecsSinceEpoch(t).toString("dd/MM/yyyy"); }
+
+QWidget* MainWindow::pageCare() {
+    auto* w = new QWidget; auto* v = new QVBoxLayout(w); v->setContentsMargins(18, 8, 18, 8); v->setSpacing(8);
+    auto* head = new QHBoxLayout; head->setSpacing(10);
+    auto* title = new QLabel(T("nav.care")); title->setProperty("title", true); title->setStyleSheet("font-size:22px;");
+    head->addWidget(title); head->addWidget(label(T("care.sub"), "sub"), 1);
+    v->addLayout(head);
+    auto* line = label(T("care.line"), "sub");
+    line->setStyleSheet("font-family:'Source Serif 4','Georgia',serif; font-style:italic; font-size:13px;");
+    v->addWidget(line);
+
+    maint_ = new Maintenance(this);
+    connect(maint_, &Maintenance::changed, this, [this] { refreshCare(); refreshMachine(); });
+    connect(maint_, &Maintenance::progress, this, [this](int p) {
+        if (!careBar_) return;
+        careBar_->setRange(0, p < 0 ? 0 : 100);   // không biết phần trăm thì thanh chạy qua lại
+        if (p >= 0) careBar_->setValue(p);
+    });
+
+    // Hai thẻ: kiểm tra và tối ưu
+    auto* cards = new QGridLayout; cards->setSpacing(8);
+    const char* titles[2] = {"care.check", "care.opt"};
+    const char* tips[2] = {"care.check", "care.opt"};
+    const char* goKeys[2] = {"care.check.go", "care.opt.go"};
+    for (int i = 0; i < 2; ++i) {
+        auto* f = new QFrame; f->setObjectName("tile");
+        auto* tv = new QVBoxLayout(f); tv->setContentsMargins(12, 8, 10, 8); tv->setSpacing(4);
+        auto* th = new QHBoxLayout;
+        auto* tt = new QLabel(T(titles[i])); tt->setStyleSheet("font-weight:700;");
+        th->addWidget(tt); th->addStretch(); th->addWidget(new InfoButton(tips[i]));
+        tv->addLayout(th);
+        careRes_[i] = new QLabel; careRes_[i]->setStyleSheet("font-size:15px; font-weight:700;");
+        careSub_[i] = label(QString(), "sub"); careSub_[i]->setWordWrap(true); careSub_[i]->setStyleSheet("font-size:11px;");
+        tv->addWidget(careRes_[i]); tv->addWidget(careSub_[i]);
+        if (i == 0) {
+            careBar_ = new QProgressBar; careBar_->setRange(0, 100); careBar_->setTextVisible(false); careBar_->setFixedHeight(8); careBar_->setVisible(false);
+            tv->addWidget(careBar_);
+        }
+        auto* row = new QHBoxLayout;
+        careGo_[i] = new QPushButton(T(goKeys[i])); careGo_[i]->setCursor(Qt::PointingHandCursor);
+        TipRegistry::exempt(careGo_[i], QString::fromUtf8("nút chạy: (i) cạnh tên thẻ đã giải thích việc này"));
+        const MaintKind k = i == 0 ? MaintKind::Check : MaintKind::Optimize;
+        connect(careGo_[i], &QPushButton::clicked, this, [this, k] { runMaintenance(k); });
+        row->addWidget(careGo_[i]);
+        if (i == 0) {
+            careStop_ = new QPushButton(T("care.stop")); careStop_->setVisible(false);
+            TipRegistry::exempt(careStop_, QString::fromUtf8("nút Dừng: (i) cạnh tên thẻ đã giải thích"));
+            connect(careStop_, &QPushButton::clicked, this, [this] { maint_->cancel(); });
+            row->addWidget(careStop_);
+        }
+        row->addStretch();
+        tv->addLayout(row); tv->addStretch();
+        cards->addWidget(f, 0, i); cards->setColumnStretch(i, 1);
+    }
+    v->addLayout(cards);
+
+    // Giải phóng bộ nhớ: Windows có nút thu gọn; hệ khác chỉ cho xem (hệ điều hành tự quản lý)
+    {
+        auto* mf = new QFrame; mf->setObjectName("tile");
+        auto* mv = new QVBoxLayout(mf); mv->setContentsMargins(12, 8, 10, 8); mv->setSpacing(4);
+        auto* mh = new QHBoxLayout;
+        auto* mt = new QLabel(T("care.mem")); mt->setStyleSheet("font-weight:700;");
+        mh->addWidget(mt); mh->addStretch(); mh->addWidget(new InfoButton(memTrimSupported() ? "care.mem.win" : "care.mem.other"));
+        mv->addLayout(mh);
+        auto* mg = new QHBoxLayout; mg->setSpacing(14);
+        auto* left = new QVBoxLayout; left->setSpacing(3);
+        careMemRes_ = new QLabel; careMemRes_->setStyleSheet("font-size:15px; font-weight:700;");
+        careMemSub_ = label(QString(), "sub"); careMemSub_->setWordWrap(true); careMemSub_->setStyleSheet("font-size:11px;");
+        careMemBar_ = new QProgressBar; careMemBar_->setRange(0, 100); careMemBar_->setTextVisible(false); careMemBar_->setFixedHeight(8);
+        left->addWidget(careMemRes_); left->addWidget(careMemSub_); left->addWidget(careMemBar_);
+        auto* right = new QVBoxLayout; right->setSpacing(4);
+        auto* shortNote = label(T(memTrimSupported() ? "care.mem.short.win" : "care.mem.short.other"), "sub");
+        shortNote->setWordWrap(true); shortNote->setStyleSheet("font-size:11px;");
+        right->addWidget(shortNote);
+        if (memTrimSupported()) {
+            careMemGo_ = new QPushButton(T("care.mem.go")); careMemGo_->setCursor(Qt::PointingHandCursor);
+            TipRegistry::exempt(careMemGo_, QString::fromUtf8("nút thu gọn: (i) cạnh tên thẻ đã giải thích"));
+            connect(careMemGo_, &QPushButton::clicked, this, [this] { runMemTrim(); });
+            auto* br = new QHBoxLayout; br->addWidget(careMemGo_); br->addStretch(); right->addLayout(br);
+        }
+        right->addStretch();
+        mg->addLayout(left, 1); mg->addLayout(right, 1);
+        mv->addLayout(mg);
+        auto* tr = new QHBoxLayout; tr->setSpacing(6);
+        careMemTop_ = label(QString(), "sub"); careMemTop_->setWordWrap(true); careMemTop_->setStyleSheet("font-size:11px;");
+        careMemProcs_ = new QPushButton(T("care.mem.procs")); careMemProcs_->setFlat(true); careMemProcs_->setCursor(Qt::PointingHandCursor);
+        careMemProcs_->setStyleSheet("border:none; text-align:left; font-size:11px; font-weight:700;");
+        TipRegistry::exempt(careMemProcs_, QString::fromUtf8("liên kết sang Tổng quan, nơi có bảng ứng dụng"));
+        connect(careMemProcs_, &QPushButton::clicked, this, [this] { goTo(0); });
+        tr->addWidget(careMemTop_, 1); tr->addWidget(careMemProcs_);
+        mv->addLayout(tr);
+        v->addWidget(mf);
+    }
+
+    // Khuyến nghị: chỉ nêu việc có căn cứ từ số đo thật
+    auto* reco = new QFrame; reco->setObjectName("tile");
+    auto* rv = new QVBoxLayout(reco); rv->setContentsMargins(12, 8, 10, 8); rv->setSpacing(2);
+    auto* rh = new QHBoxLayout;
+    auto* rt = new QLabel(T("care.reco")); rt->setStyleSheet("font-weight:700;");
+    rh->addWidget(rt); rh->addStretch(); rh->addWidget(new InfoButton("care.reco"));
+    rv->addLayout(rh);
+    careReco_ = label(QString(), "sub"); careReco_->setWordWrap(true);
+    rv->addWidget(careReco_);
+    v->addWidget(reco);
+
+    // Lịch sử (thu gọn được)
+    auto* hist = new QFrame; hist->setObjectName("tile");
+    auto* hv = new QVBoxLayout(hist); hv->setContentsMargins(12, 6, 10, 6); hv->setSpacing(2);
+    auto* hh = new QHBoxLayout;
+    careHistBtn_ = new QToolButton; careHistBtn_->setCheckable(true); careHistBtn_->setChecked(true);
+    careHistBtn_->setToolButtonStyle(Qt::ToolButtonTextOnly); careHistBtn_->setCursor(Qt::PointingHandCursor);
+    careHistBtn_->setStyleSheet("font-weight:700; border:none;");
+    TipRegistry::exempt(careHistBtn_, QString::fromUtf8("nút thu gọn lịch sử: (i) bên cạnh đã giải thích"));
+    hh->addWidget(careHistBtn_); hh->addWidget(new InfoButton("care.hist")); hh->addStretch();
+    hv->addLayout(hh);
+    careHistBody_ = new QWidget; careHistLay_ = new QVBoxLayout(careHistBody_); careHistLay_->setContentsMargins(0, 0, 0, 0); careHistLay_->setSpacing(1);
+    hv->addWidget(careHistBody_);
+    auto* nt = new QHBoxLayout;
+    auto* nl = label(T("care.hist.note"), "sub"); nl->setWordWrap(true); nl->setStyleSheet("font-size:10.5px;");
+    nt->addWidget(nl, 1);
+    hv->addLayout(nt);
+    connect(careHistBtn_, &QToolButton::toggled, this, [this](bool on) { careHistBody_->setVisible(on); refreshCare(); });
+    v->addWidget(hist);
+    v->addStretch();
+    refreshCare();
+    return scrollWrap(w);
+}
+
+// Xác nhận rồi chạy; Windows còn hỏi quyền quản trị.
+void MainWindow::runMaintenance(MaintKind k) {
+    if (!maint_ || maint_->running()) return;
+#if defined(_WIN32)
+    const QString admin = T("care.confirm.admin");
+#else
+    const QString admin;
+#endif
+    const auto answer = QMessageBox::question(this, T(k == MaintKind::Check ? "care.check" : "care.opt"),
+        T(k == MaintKind::Check ? "care.confirm.check" : "care.confirm.opt").arg(admin),
+        QMessageBox::Yes | QMessageBox::No, QMessageBox::No);   // mặc định là Không
+    if (answer != QMessageBox::Yes) return;
+    maint_->start(k);
+}
+
+void MainWindow::runMemTrim() {
+    if (careMemBusy_ || !memTrimSupported() || !maint_) return;
+    careMemBusy_ = true; refreshCare();
+    QThread* th = QThread::create([this] {
+        const TrimResult r = trimMemoryNow();
+        QMetaObject::invokeMethod(this, [this, r] {
+            careMemBusy_ = false;
+            if (r.ok) {
+                careMemFreeBefore_ = r.freeBeforeBytes; careMemFreeAfter_ = r.freeAfterBytes;
+                careMemAt_ = QTime::currentTime().toString("HH:mm");
+                maint_->recordMemory(bytesToMb(r.freedBytes()));   // phát changed: dựng lại thẻ và lịch sử
+            } else {
+                careMemFreeBefore_ = careMemFreeAfter_ = -1;
+                careMemRes_->setText(T("care.mem.failed"));
+            }
+            refreshCare();
+        }, Qt::QueuedConnection);
+    });
+    connect(th, &QThread::finished, th, &QObject::deleteLater);
+    th->start();
+}
+
+void MainWindow::refreshCare() {
+    if (!maint_ || !careReco_) return;
+    const bool running = maint_->running();
+    const MaintKind cur = maint_->current();
+    const QString dot = QString::fromUtf8("● ");
+    auto setRes = [&](int i, const QString& text, const QColor& c) {
+        careRes_[i]->setText(QString("<span style='color:%1'>●</span> %2").arg(c.name(), text.toHtmlEscaped()));
+    };
+    // Thẻ kiểm tra / thẻ tối ưu
+    for (int i = 0; i < 2; ++i) {
+        const MaintKind k = i == 0 ? MaintKind::Check : MaintKind::Optimize;
+        MaintEntry last; const bool has = maint_->lastOf(k, last);
+        const bool sup = Maintenance::supported(k);
+        const bool mine = running && cur == k;
+        QString sub;
+        if (mine) {
+            setRes(i, T(i == 0 ? "care.check.running" : "care.opt.running"), g_pal.wn);
+            sub = T("care.running.note");
+        } else if (!has) {
+            setRes(i, T(i == 0 ? "care.check.none" : "care.opt.none"), g_pal.tx2);
+        } else if (i == 0) {
+            const bool ok = last.result == MaintResult::Ok;
+            setRes(i, T(ok ? "care.check.ok" : last.result == MaintResult::Issues ? "care.check.issues" : "care.check.failed"), ok ? g_pal.ok : last.result == MaintResult::Issues ? g_pal.wn : g_pal.bad);
+        } else {
+            const bool ok = last.result == MaintResult::Done;
+            setRes(i, T(ok ? "care.opt.done" : "care.opt.failed"), ok ? g_pal.tx2 : g_pal.bad);
+        }
+        if (!mine) {
+            QString how;
+#if defined(_WIN32)
+            how = T(i == 0 ? "care.check.how.win" : "care.opt.how.win");
+#elif defined(__APPLE__)
+            how = T(i == 0 ? "care.check.how.mac" : "care.opt.how.mac");
+#else
+            how = T(i == 0 ? "care.check.how.none" : "care.opt.how.none");
+#endif
+            QString lastTxt;
+            if (has) {
+                if (i == 0 && last.result == MaintResult::Ok) lastTxt = T("care.check.lastok").arg(dateText(last.when)) + " ";
+                else lastTxt = T(i == 0 ? "care.check.last" : "care.opt.last").arg(dateText(last.when)) + " ";
+            }
+            sub = lastTxt + how;
+        }
+        careSub_[i]->setText(sub);
+        careGo_[i]->setVisible(sup && !mine);
+        careGo_[i]->setEnabled(sup && !running);
+    }
+    careBar_->setVisible(running && cur == MaintKind::Check);
+    careStop_->setVisible(running && cur == MaintKind::Check);
+    if (running && cur == MaintKind::Optimize) { /* tối ưu không có Dừng: tiến trình đã nâng quyền không dừng được từ đây */ }
+
+    // Thẻ bộ nhớ: số đo thật từ ảnh chụp gần nhất
+    {
+        const auto& l = snap_.load;
+        const bool has = l.ramUsed.has() && l.ramTotal.has() && *l.ramTotal > 0;
+        const double pct = has ? 100.0 * double(*l.ramUsed) / double(*l.ramTotal) : -1.0;
+        const bool high = pct >= 75.0;
+        const QColor c = !has ? g_pal.tx2 : high ? g_pal.wn : g_pal.ok;
+        if (careMemBusy_) {
+            careMemRes_->setText(QString("<span style='color:%1'>●</span> %2").arg(g_pal.tx2.name(), T("care.mem.busy").toHtmlEscaped()));
+        } else if (careMemFreeBefore_ >= 0 && careMemFreeAfter_ >= 0) {
+            const qint64 freed = careMemFreeAfter_ > careMemFreeBefore_ ? careMemFreeAfter_ - careMemFreeBefore_ : 0;
+            const QString amount = freed >= 1000000000 ? gb(uint64_t(freed), 1) : num(double(bytesToMb(freed)), 0) + " MB";
+            careMemRes_->setText(QString("<span style='color:%1'>●</span> %2").arg(g_pal.ok.name(), (freed > 0 ? T("care.mem.freed").arg(amount) : T("care.mem.freed.none")).toHtmlEscaped()));
+        } else if (has) {
+            careMemRes_->setText(QString("<span style='color:%1'>●</span> %2").arg(c.name(), (memTrimSupported()
+                ? T("care.mem.free").arg(num(double(*l.ramTotal - *l.ramUsed) / 1e9, 1), num(100.0 - pct, 0)) : T("care.mem.ok")).toHtmlEscaped()));
+            if (!memTrimSupported() && high) careMemRes_->setText(QString("<span style='color:%1'>●</span> %2").arg(c.name(), T("care.mem.free").arg(num(double(*l.ramTotal - *l.ramUsed) / 1e9, 1), num(100.0 - pct, 0)).toHtmlEscaped()));
+        } else careMemRes_->setText(T("na"));
+        if (careMemFreeBefore_ >= 0 && careMemFreeAfter_ >= 0 && !careMemBusy_)
+            careMemSub_->setText(T("care.mem.freed.note").arg(num(double(careMemFreeBefore_) / 1e9, 1), num(double(careMemFreeAfter_) / 1e9, 1), careMemAt_));
+        else if (has)
+            careMemSub_->setText(T(high ? "care.mem.use.high" : "care.mem.use").arg(num(double(*l.ramUsed) / 1e9, 1), num(double(*l.ramTotal) / 1e9, 1), num(pct, 0)));
+        else careMemSub_->clear();
+        careMemBar_->setValue(has ? int(pct + 0.5) : 0);
+        careMemBar_->setStyleSheet(QString("QProgressBar::chunk{background:%1;}").arg(c.name()));
+        if (careMemGo_) {
+            careMemGo_->setEnabled(!careMemBusy_);
+            careMemGo_->setText(T(careMemBusy_ ? "care.mem.busy" : careMemFreeBefore_ >= 0 ? "care.mem.again" : "care.mem.go"));
+        }
+        // Ba ứng dụng giữ nhiều bộ nhớ nhất (từ bảng đã gom ở lõi)
+        static const std::vector<AppLoad> none;
+        std::vector<AppLoad> byRam = view_ ? view_->top30 : none;
+        // Bỏ công cụ do chính ứng dụng chạy (quét ổ đĩa) và chính ứng dụng: không khuyên người dùng đóng chúng
+        byRam.erase(std::remove_if(byRam.begin(), byRam.end(), [](const AppLoad& a) {
+            const QString n = QString::fromStdString(a.app).toLower();
+            return n.startsWith("chkdsk") || n.startsWith("defrag") || n.startsWith("diskutil") || n.startsWith("sampajanna");
+        }), byRam.end());
+        std::sort(byRam.begin(), byRam.end(), [](const AppLoad& a, const AppLoad& b) { return a.ramBytes > b.ramBytes; });
+        QStringList parts;
+        for (size_t i = 0; i < byRam.size() && i < 3; ++i)
+            parts << QString("<b>%1</b> %2").arg(QString::fromStdString(byRam[i].app).toHtmlEscaped(), gb(byRam[i].ramBytes, 1));
+        careMemTop_->setTextFormat(Qt::RichText);
+        careMemTop_->setText(parts.isEmpty() ? QString() : T("care.mem.top").toHtmlEscaped() + " " + parts.join(" · "));
+        memTop2_ = byRam.size() >= 2 ? QStringList{QString::fromStdString(byRam[0].app), QString::fromStdString(byRam[1].app)}
+                 : byRam.size() == 1 ? QStringList{QString::fromStdString(byRam[0].app)} : QStringList();
+        memHigh_ = high;
+    }
+
+    // Khuyến nghị theo số đo thật
+    QString reco = T("care.reco.none");
+    MaintEntry chk; const bool hasChk = maint_->lastOf(MaintKind::Check, chk);
+    const auto& ld = snap_.load;
+    const double disk = (ld.diskFree && ld.diskTotal && *ld.diskTotal > 0) ? 100.0 * (1.0 - double(*ld.diskFree) / double(*ld.diskTotal)) : -1.0;
+    const qint64 ageDays = hasChk ? (QDateTime::currentSecsSinceEpoch() - chk.when) / 86400 : 0;
+    if (hasChk && chk.result == MaintResult::Issues) reco = T("care.reco.issues");
+    else if (disk >= 90) reco = T("care.reco.full").arg(num(disk, 0));
+    else if (!hasChk && Maintenance::supported(MaintKind::Check)) reco = T("care.reco.never");
+    else if (hasChk && ageDays > 90) reco = T("care.reco.old").arg(ageDays);
+    else if (memHigh_ && !memTop2_.isEmpty()) reco = T("care.reco.mem").arg(memTop2_.join(T("care.reco.mem.or")));
+    careReco_->setText(reco);
+
+    // Lịch sử: dựng lại chỉ khi đổi
+    const auto hist = maint_->history();
+    careHistBtn_->setText((careHistBtn_->isChecked() ? QString::fromUtf8("▾ ") : QString::fromUtf8("▸ ")) + T("care.hist").arg(hist.size()));
+    QString key = QString::number(hist.size()) + (hist.isEmpty() ? QString() : QString::number(hist.first().when)) + (lang() == Lang::Vi ? "v" : "e");
+    if (key != careHistKey_) {
+        careHistKey_ = key;
+        while (auto* it = careHistLay_->takeAt(0)) { delete it->widget(); delete it; }
+        if (hist.isEmpty()) careHistLay_->addWidget(label(T("care.hist.empty"), "sub"));
+        int shown = 0;
+        for (const auto& e : hist) {
+            if (++shown > 10) break;
+            auto* r = new QWidget; auto* rl = new QHBoxLayout(r); rl->setContentsMargins(0, 1, 0, 1); rl->setSpacing(8);
+            auto* d = new QLabel(dateText(e.when)); d->setMinimumWidth(78);
+            auto* n = new QLabel(T(e.kind == MaintKind::Check ? "care.hist.check" : e.kind == MaintKind::Memory ? "care.hist.mem" : "care.opt")); n->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+            const char* rk = e.result == MaintResult::Ok ? "care.res.ok" : e.result == MaintResult::Issues ? "care.res.issues" : e.result == MaintResult::Done ? "care.res.done"
+                           : e.result == MaintResult::Cancelled ? "care.res.cancelled" : "care.res.failed";
+            const QColor c = e.result == MaintResult::Ok ? g_pal.ok : e.result == MaintResult::Issues ? g_pal.wn : e.result == MaintResult::Failed ? g_pal.bad : g_pal.tx2;
+            const QString rtxt = e.kind == MaintKind::Memory ? T("care.hist.mem.res").arg(e.value >= 1000 ? num(double(e.value) * 1048576.0 / 1e9, 1) + " GB" : QString::number(e.value) + " MB") : T(rk);
+            auto* res = new QLabel(QString("<span style='color:%1'>●</span> %2").arg(c.name(), rtxt.toHtmlEscaped())); res->setMinimumWidth(84);
+            rl->addWidget(d); rl->addWidget(n, 1); rl->addWidget(res);
+            careHistLay_->addWidget(r);
+        }
+    }
+}
+// Trang Cài đặt: sáu thẻ, hai cột khi đủ rộng; hẹp thì một cột và các thẻ thu gọn (bấm tên thẻ để mở).
+// Chỉ đổi bố cục khi vượt ngưỡng bề rộng; không có hẹn giờ.
+class CfgPage : public QWidget {
+public:
+    explicit CfgPage(QWidget* parent = nullptr) : QWidget(parent) {
+        root_ = new QVBoxLayout(this); root_->setContentsMargins(18, 16, 18, 16); root_->setSpacing(10);
+        cols_ = new QHBoxLayout; cols_->setSpacing(10);
+        left_ = new QVBoxLayout; left_->setSpacing(10);
+        right_ = new QVBoxLayout; right_->setSpacing(10);
+        cols_->addLayout(left_, 1); cols_->addLayout(right_, 1);
+    }
+    QVBoxLayout* rootLayout() { return root_; }
+    // Thêm một thẻ (khung của box()); openNarrow: mở sẵn khi cửa sổ hẹp.
+    void addCard(QWidget* card, bool openNarrow) {
+        auto* head = card->findChild<QFrame*>("boxHead");
+        auto* chev = new QLabel;
+        if (head && head->layout()) { head->layout()->addWidget(chev); head->installEventFilter(this); }
+        cards_.push_back({card, head, chev, openNarrow, true});
+    }
+    void finish() { root_->addLayout(cols_); root_->addStretch(); apply(true); }
+protected:
+    void resizeEvent(QResizeEvent* e) override { QWidget::resizeEvent(e); apply(false); }
+    bool eventFilter(QObject* o, QEvent* e) override {
+        if (narrow_ && e->type() == QEvent::MouseButtonRelease)
+            for (auto& c : cards_) if (c.head == o) { c.open = !c.open; update(c); return true; }
+        return QWidget::eventFilter(o, e);
+    }
+private:
+    struct Card { QWidget* w; QFrame* head; QLabel* chev; bool openNarrow; bool open; };
+    void update(Card& c) {
+        auto* lay = c.w->layout();
+        auto* body = lay && lay->count() > 1 ? lay->itemAt(1)->widget() : nullptr;
+        if (body) body->setVisible(!narrow_ || c.open);
+        c.chev->setVisible(narrow_);
+        c.chev->setText(c.open ? QString::fromUtf8("▾") : QString::fromUtf8("▸"));
+        if (c.head) c.head->setCursor(narrow_ ? Qt::PointingHandCursor : Qt::ArrowCursor);
+    }
+    void apply(bool force) {
+        const bool n = width() < 760;
+        if (!force && n == narrow_) return;
+        narrow_ = n;
+        while (left_->count()) delete left_->takeAt(0);
+        while (right_->count()) delete right_->takeAt(0);
+        for (size_t i = 0; i < cards_.size(); ++i) {
+            auto& c = cards_[i];
+            c.open = narrow_ ? c.openNarrow : true;
+            (narrow_ || i < 3 ? left_ : right_)->addWidget(c.w);
+            update(c);
+        }
+        left_->addStretch(1); right_->addStretch(1);
+        cols_->setStretch(0, 1); cols_->setStretch(1, narrow_ ? 0 : 1);   // hẹp: cột phải rỗng, cột trái lấy hết bề ngang
+    }
+    QVBoxLayout *root_, *left_, *right_; QHBoxLayout* cols_;
+    std::vector<Card> cards_; bool narrow_ = false;
+};
+
 QWidget* MainWindow::pageConfig() {
-    auto* w = new QWidget; auto* v = new QVBoxLayout(w); v->setContentsMargins(18, 16, 18, 16); v->setSpacing(14);
+    auto* w = new CfgPage;
+    auto* sub = label(T("cfg.sub"), "sub"); sub->setWordWrap(true);
+    w->rootLayout()->addWidget(sub);
     QVBoxLayout* b;
-    v->addWidget(box(T("tab.config"), &b));
+    QFrame* cLook = box(T("cfg.g.look"), &b);
 
     auto* langBox = new QComboBox;
     langBox->addItem(QString::fromUtf8("Tiếng Việt"), "vi");
@@ -715,6 +1294,7 @@ QWidget* MainWindow::pageConfig() {
         skin_ = i == 1 ? Skin::Temple : Skin::Default; QSettings().setValue("skin", i); applyTheme(); refresh();
     });
 
+    QFrame* cNotice = box(T("cfg.g.notice"), &b);
     auto* nt = new QCheckBox(T("cfg.notify")); nt->setChecked(notify_);
     connect(nt, &QCheckBox::toggled, this, [this](bool on) {
         notify_ = on; QSettings().setValue("notify", on);
@@ -750,6 +1330,7 @@ QWidget* MainWindow::pageConfig() {
     });
 
     // Việc làm khi quá nóng lúc hành thiền; chỉ đưa lựa chọn máy này làm được.
+    QFrame* cHot = box(T("cfg.g.hot"), &b);
     auto* hotBox = new QComboBox;
     hotBox->addItem(T("cfg.hot.text"), int(HotAction::TextOnly));
     if (power::canThrottle()) hotBox->addItem(T("cfg.hot.throttle"), int(HotAction::Throttle));
@@ -758,16 +1339,19 @@ QWidget* MainWindow::pageConfig() {
     hotBox->setCurrentIndex(hotBox->findData(int(hotAction_)));
     auto* rHot = new QHBoxLayout; rHot->addWidget(new QLabel(T("cfg.hot"))); rHot->addStretch(); rHot->addWidget(withInfo(hotBox, "hotaction"));
     b->addLayout(rHot);
-    // Ngưỡng nhiệt: hộp nhỏ, bấm tam giác thấy các mức (Sư duyệt mẫu 08/12/2026).
+    // Độ nhạy cảnh báo nhiệt (mẫu Sư duyệt 08/12/2026): ba mức thay cho bốn ngưỡng; số °C chỉ ở (i).
+    // Giữ khoá "hotThreshold" cũ: Nhạy = 80, Bình thường = 90, Ít nhắc = 95 (giá trị 85 đã lưu thì tính là Nhạy).
     auto* thrBox = new QComboBox;
-    for (int c : {80, 85, 90, 95}) thrBox->addItem(QString::number(c) + QString::fromUtf8(" °C"), c);
+    thrBox->addItem(T("cfg.thr.sens"), 80);
+    thrBox->addItem(T("cfg.thr.normal"), 90);
+    thrBox->addItem(T("cfg.thr.rare"), 95);
     thrBox->setCurrentIndex(thrBox->findData(hotThreshold_));
     auto* rThr = new QHBoxLayout; rThr->addWidget(new QLabel(T("cfg.hotthr"))); rThr->addStretch(); rThr->addWidget(withInfo(thrBox, "hotthr"));
     b->addLayout(rThr);
     connect(thrBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this, thrBox](int) {
         hotThreshold_ = thrBox->currentData().toInt();
         QSettings().setValue("hotThreshold", hotThreshold_);
-        watchHot();   // đổi ngưỡng giữa lúc đang giảm tải thì xét lại ngay
+        watchHot();   // đổi mức giữa lúc đang giảm tải thì xét lại ngay
     });
     // Ngủ đông của Windows: bấm nút là chạy lệnh (hỏi quyền quản trị), không bắt người dùng gõ lệnh.
     if (power::hibernateSupported()) {
@@ -798,29 +1382,40 @@ QWidget* MainWindow::pageConfig() {
         watchHot();   // bỏ Giảm tải thì trả tốc độ ngay
     });
 
-    auto* clr = new QPushButton(T("cfg.clear"));
-    auto* done = label(QString(), "sub");
-    connect(clr, &QPushButton::clicked, this, [this, done] { history_.clear(); done->setText(T("cfg.cleared")); histAt_ = 0; refresh(); });
-    auto* r3 = new QHBoxLayout; r3->addWidget(withInfo(clr, "clear")); r3->addWidget(done, 1); b->addLayout(r3);
-
-    if (noise_) v->addWidget(noise_->settingsSection());   // Micro và độ ồn: công tắc, quyền, xoá các lần đo
+    // Thẻ Dữ liệu trên máy: hai hàng xoá, mỗi hàng có số đang giữ và hỏi lại trước khi xoá.
+    QFrame* cData = box(T("cfg.g.data"), &b);
+    if (noise_) b->addWidget(noise_->clearRow());
+    {
+        auto* col = new QVBoxLayout; col->setSpacing(0);
+        col->addWidget(new QLabel(T("cfg.clear")));
+        auto* cnt = label(T("cfg.clear.count").arg(int(history_.load().size())), "sub");
+        col->addWidget(cnt);
+        auto* clr = new QPushButton(T("cfg.delete"));
+        auto* r3 = new QHBoxLayout; r3->addLayout(col, 1); r3->addWidget(withInfo(clr, "clear"));
+        b->addLayout(r3);
+        connect(clr, &QPushButton::clicked, this, [this, cnt] {
+            if (QMessageBox::question(this, T("cfg.clear"), T("cfg.confirm.battery")) != QMessageBox::Yes) return;
+            history_.clear(); histAt_ = 0; cnt->setText(T("cfg.clear.count").arg(0)); refresh();
+        });
+    }
+    auto* stay = label(T("cfg.stay"), "sub"); stay->setWordWrap(true);
+    b->addWidget(stay);
 
     QVBoxLayout* m;
-    v->addWidget(box(T("cfg.machine"), &m));
+    QFrame* cMach = box(T("cfg.machine"), &m);
     machineLbl_ = label(machineText());
     machineLbl_->setWordWrap(true);
-    m->addWidget(machineLbl_);
+    m->addWidget(withInfo(machineLbl_, "cfg.machine"));
     m->addWidget(label(T("cfg.privacy"), "sub"));
-    v->addStretch();
-    return scrollWrap(w);
-}
 
-QWidget* MainWindow::pageReminders() {
-    auto* w = new QWidget; auto* v = new QVBoxLayout(w); v->setContentsMargins(18, 16, 18, 16);
-    QVBoxLayout* b;
-    v->addWidget(box(T("tab.reminders"), &b));
-    remList_ = b;
-    v->addStretch();
+    w->addCard(cLook, true);
+    w->addCard(cNotice, false);
+    w->addCard(cHot, false);
+    QWidget* cMic = noise_ ? noise_->settingsSection() : nullptr;
+    if (cMic) w->addCard(cMic, true);
+    w->addCard(cData, false);
+    w->addCard(cMach, false);
+    w->finish();
     return scrollWrap(w);
 }
 
@@ -1037,6 +1632,7 @@ QString MainWindow::machineText() const {
         lines << c;
     }
     if (i.ramTotal.v) lines << T("info.ram").arg(double(*i.ramTotal.v) / (1024.0 * 1024.0 * 1024.0), 0, 'f', 1);
+    if (snap_.load.diskFree) lines << T("cfg.disk").arg(num(double(*snap_.load.diskFree) / 1e9, 0));   // đúng một số đo thêm, không biến thành Task Manager
     return lines.isEmpty() ? T("na") : lines.join("\n");
 }
 
@@ -1113,6 +1709,7 @@ void MainWindow::applyNarrow() {
     const bool nw = width() < 860;
     if (nw == narrow_ && khGrid_->count() == 5) return;
     narrow_ = nw;
+    layoutBatteryTiles(nw);
     const char* keys[7] = {"nav.overview", "nav.machine", "nav.battery", "nav.noise", "nav.care", "nav.alerts", "nav.settings"};
     sidebar_->setFixedWidth(nw ? 62 : 200);
     for (int i = 0; i < 7; ++i) {
@@ -1348,27 +1945,20 @@ void MainWindow::refresh() {
     if (!stateTitle_) return;
     // Lịch sử sức chứa chỉ thêm một điểm mỗi ngày: đọc tệp lại tối đa mỗi phút, không phải mỗi lần đọc số (chỉ tiêu ổ đĩa gần 0).
     const qint64 nowS = QDateTime::currentSecsSinceEpoch();
-    if (chart_ && nowS - histAt_ >= 60) { histAt_ = nowS; chart_->setData(history_.load(), g_pal); }
+    if (chart_ && nowS - histAt_ >= 60) {
+        histAt_ = nowS;
+        const auto days = history_.load();
+        chart_->setData(days, g_pal);
+        bDrop_ = healthDrop(days);   // tính một lần mỗi phút, không đọc tệp ở mỗi lần đọc số
+    }
     refreshCalibration();
-    refreshReminders();
+    if (alerts_ && view_) alerts_->setView(*view_);
     refreshOverview();
     updateGraphs();
     if (!haveSnap_) return;
     const auto& b = snap_.battery;
 
-    // Chi tiết trang Pin
-    if (battDetail_) {
-        QString d;
-        if (!b.present) d = T("nobattery");
-        else {
-            d = "<b>" + (b.percent ? num(*b.percent, 0) + "%" : T("na")) + "</b> · " + tileSub_[0]->text();
-            if (auto hp = batteryHealthPercent(b)) d += QString::fromUtf8(" · ") + T("tile.health") + " " + num(*hp, 0) + "%";
-            if (b.fullWh && b.designWh) d += QString::fromUtf8(" · ") + num(*b.fullWh, 1) + " / " + num(*b.designWh, 1) + " Wh";
-            if (b.cycles) d += QString::fromUtf8(" · ") + QString::number(*b.cycles) + " " + T("cycles");
-            d += "<br><span style='color:" + g_pal.tx2.name() + "'>" + src(b.percent.source) + "</span>";
-        }
-        battDetail_->setText(d);
-    }
+    refreshBattery();
     fillTable(apps_, 30, true);
 }
 
@@ -1516,30 +2106,13 @@ void MainWindow::refreshCalibration() {
     if (c.step == CalStep::Done)
         note = T("cal.done") + " " + num(c.fullWhBefore, 1) + QString::fromUtf8(" → ") + num(c.fullWhAfter, 1) + " Wh";
     else if (c.step == CalStep::Aborted) note = T("cal.aborted") + " " + abortText(c.abortReason);
-    else if (!running) note = suggested ? T("cal.why") : T("cal.notneeded");
+    else if (!running && suggested) note = T("cal.why");
     calNote_->setText(note);
+    calNote_->setVisible(!note.isEmpty());
+    calState_->setText(T(running ? "bat.cal.run" : suggested ? "bat.cal.advise" : "bat.cal.ok"));
+    calState_->setStyleSheet(QString("font-weight:700; color:%1;").arg((running || suggested ? g_pal.wn : g_pal.ok).name()));
+    if (running && !calBody_->isVisible()) { calBody_->setVisible(true); calToggle_->setText(T("bat.cal.hide")); }
     calStart_->setEnabled(snap_.battery.present);
-}
-
-void MainWindow::refreshReminders() {
-    if (!remList_) return;
-    QStringList items;
-    // Nhắc việc suy ra từ cảnh báo đang mở của Engine, không tự quyết ở giao diện.
-    if (view_) for (const auto& a : view_->active) {
-        const QString ev = QString::fromStdString(a.evidence);
-        if (a.kind == AlertKind::LongPlugged) {
-            const int at = ev.indexOf("days=");
-            items << T("rem.plugged").arg(at >= 0 ? ev.mid(at + 5).toInt() : 3);
-        } else if (a.kind == AlertKind::CalibrationAdvice) items << T("rem.cal");
-        else if (a.kind == AlertKind::DiskFull) items << T("rem.disk");
-        else if (a.kind == AlertKind::BatteryWorn) items << T("rem.wear");
-    }
-    if (items.isEmpty()) items << T("rem.none");
-    const QString key = items.join('\n');
-    if (key == remKey_ && remList_->count() > 0) return;   // không đổi thì không dựng lại (tiết kiệm CPU)
-    remKey_ = key;
-    while (auto* it = remList_->takeAt(0)) { delete it->widget(); delete it; }
-    for (const auto& s : items) remList_->addWidget(label(QString::fromUtf8("• ") + s));
 }
 
 // ---------- Sự kiện cửa sổ ----------

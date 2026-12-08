@@ -27,6 +27,7 @@ struct Battery {
     Reading<double> fullWh;                 // sức chứa đầy hiện tại
     Reading<double> nowWh;                  // năng lượng hiện có
     Reading<double> rateW;                  // dương: đang sạc; âm: đang xả
+    Reading<double> adapterW;               // công suất củ sạc báo (macOS); máy không báo thì để trống
     Reading<double> tempC;                  // nhiệt độ pin
     Reading<int> cycles;
 };

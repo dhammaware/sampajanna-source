@@ -42,7 +42,7 @@ bool systemIsDark() {
 QString styleSheet(const Palette& p) {
     auto c = [](const QColor& x) { return x.name(); };
     return QString(R"(
-QWidget { background: %1; color: %3; font-family: "Inter", "Segoe UI", "SF Pro Text", sans-serif; font-size: 14px; }
+QWidget { background: %1; color: %3; font-family: "Segoe UI", "SF Pro Text", ".AppleSystemUIFont", "Helvetica Neue", sans-serif; font-size: 14px; }
 QLabel { background: transparent; }
 QLabel[sub="true"] { color: %4; font-size: 12px; }
 QLabel[big="true"] { font-size: 22px; font-weight: 600; }
@@ -78,6 +78,8 @@ QPushButton:disabled { color: %4; background: %2; border-color: %6; }
 QScrollBar:vertical { background: transparent; width: 10px; margin: 0; }
 QScrollBar::handle:vertical { background: %5; border-radius: 5px; min-height: 30px; }
 QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page { background: none; height: 0; }
+QTimeEdit { background: %2; color: %3; border: 1px solid %5; border-radius: 6px; padding: 3px 6px; min-width: 64px; }
+QTimeEdit:disabled { color: %4; }
 QComboBox { background: %2; border: 1px solid %5; border-radius: 6px; padding: 4px 8px; }
 QCheckBox { background: transparent; }
 QCheckBox::indicator { width: 14px; height: 14px; border: 1px solid %4; border-radius: 4px; background: %1; }
