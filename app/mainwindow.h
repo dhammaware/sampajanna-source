@@ -6,6 +6,7 @@
 // Đọc số liệu 2 giây một lần khi cửa sổ mở,
 // 30 giây một lần khi chạy nền.
 #pragma once
+#include "sampajanna/battery_view.h"
 #include "sampajanna/calibration.h"
 #include "sampajanna/health.h"
 #include "sampajanna/history.h"
@@ -33,6 +34,7 @@ class QLabel;
 class QStackedWidget;
 class QTableWidget;
 class QTimer;
+class QProgressBar;
 class QSystemTrayIcon;
 class QBoxLayout;
 class QPushButton;
@@ -108,6 +110,8 @@ private:
     void updateGraphs();                // đồ thị pin và hiệu suất (đọc số đo đã ghi)
     QWidget* pageOverview();
     QWidget* pageBattery();
+    void refreshBattery();
+    void layoutBatteryTiles(bool narrow);
     QWidget* pageApps();
     QWidget* pageConfig();
     QWidget* pageReminders();
@@ -231,7 +235,24 @@ private:
     QLabel* mSec_ = nullptr;
     QGridLayout* mGrid_ = nullptr;
     SecurityProbe* secProbe_ = nullptr;
-    QLabel* battDetail_ = nullptr;
+    // Tab Pin (mẫu duyệt 08/12/2026)
+    QLabel* bSub_ = nullptr;
+    QLabel* bDot_ = nullptr;
+    QLabel* bVerdict_ = nullptr;
+    QLabel* bVerdictSub_ = nullptr;
+    QFrame* bTile_[5] = {};
+    QLabel* bVal_[5] = {};
+    QLabel* bSubT_[5] = {};
+    QLabel* bBadge_[5] = {};
+    QProgressBar* bBar_ = nullptr;
+    QPushButton* bDays_ = nullptr;
+    QGridLayout* bGrid_ = nullptr;
+    QBoxLayout* bLow_ = nullptr;
+    QLabel* bAdvice_ = nullptr;
+    QLabel* calState_ = nullptr;
+    QWidget* calBody_ = nullptr;
+    QPushButton* calToggle_ = nullptr;
+    std::optional<HealthDrop> bDrop_;
     HistoryChart* chart_ = nullptr;
     BatteryChart* batt_ = nullptr;   // đường pin kiểu điện tim
     PerfChart* perf_ = nullptr;      // hiệu suất
