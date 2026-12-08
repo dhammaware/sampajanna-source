@@ -25,6 +25,53 @@ QPixmap tinted(const char* name, const QColor& color, int size) {
     return pm;
 }
 
+// Biểu tượng nét mảnh vẽ bằng nét, không dùng tệp ảnh: thẻ Cài đặt (Sư chọn 08/12/2026, "Cho symbol vô").
+QPixmap cfgSymbol(const char* kind, const QColor& c, int size) {
+    const qreal dpr = 3.0;
+    const double d = size * dpr;   // cạnh tính bằng điểm ảnh thật
+    QPixmap canvas(static_cast<int>(d), static_cast<int>(d));
+    canvas.fill(Qt::transparent);
+    QPainter g(&canvas);
+    g.setRenderHint(QPainter::Antialiasing);
+    g.setPen(QPen(c, d * 0.075, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    g.setBrush(Qt::NoBrush);
+    auto rect = [d](double x, double y, double w, double h) { return QRectF(x * d, y * d, w * d, h * d); };
+    auto line = [&g, d](double x1, double y1, double x2, double y2) { g.drawLine(QPointF(x1 * d, y1 * d), QPointF(x2 * d, y2 * d)); };
+    auto rounded = [&g, d](double x, double y, double w, double h, double r) { QPainterPath pth; pth.addRoundedRect(QRectF(x * d, y * d, w * d, h * d), r * d, r * d); g.drawPath(pth); };
+    const QString k = QString::fromLatin1(kind);
+    if (k == "theme") {                       // nửa sáng nửa tối
+        g.drawEllipse(rect(0.14, 0.14, 0.72, 0.72));
+        g.setBrush(c); g.drawChord(rect(0.14, 0.14, 0.72, 0.72), 90 * 16, -180 * 16); g.setBrush(Qt::NoBrush);
+    } else if (k == "bell") {
+        QPainterPath pth;
+        pth.moveTo(0.27 * d, 0.68 * d); pth.lineTo(0.27 * d, 0.46 * d);
+        pth.arcTo(rect(0.27, 0.2, 0.46, 0.52), 180, -180); pth.lineTo(0.73 * d, 0.68 * d);
+        g.drawPath(pth);
+        line(0.18, 0.68, 0.82, 0.68);
+        g.drawArc(rect(0.42, 0.74, 0.16, 0.14), 180 * 16, 180 * 16);
+    } else if (k == "heat") {                 // nhiệt kế
+        rounded(0.41, 0.12, 0.18, 0.58, 0.09);
+        g.setBrush(c); g.drawEllipse(rect(0.36, 0.64, 0.28, 0.28)); g.setBrush(Qt::NoBrush);
+    } else if (k == "mic") {
+        rounded(0.36, 0.12, 0.28, 0.46, 0.14);
+        QPainterPath arc;
+        arc.moveTo(0.24 * d, 0.48 * d); arc.arcTo(rect(0.24, 0.26, 0.52, 0.44), 180, 180);
+        g.drawPath(arc);
+        line(0.5, 0.70, 0.5, 0.84); line(0.36, 0.86, 0.64, 0.86);
+    } else if (k == "data") {                 // ống trụ (cơ sở dữ liệu)
+        g.drawEllipse(rect(0.2, 0.16, 0.6, 0.22));
+        line(0.2, 0.27, 0.2, 0.73); line(0.8, 0.27, 0.8, 0.73);
+        g.drawArc(rect(0.2, 0.42, 0.6, 0.22), 180 * 16, 180 * 16);
+        g.drawArc(rect(0.2, 0.62, 0.6, 0.22), 180 * 16, 180 * 16);
+    } else if (k == "machine") {              // màn hình
+        rounded(0.14, 0.18, 0.72, 0.48, 0.05);
+        line(0.5, 0.66, 0.5, 0.82); line(0.34, 0.84, 0.66, 0.84);
+    }
+    g.end();
+    canvas.setDevicePixelRatio(dpr);
+    return canvas;
+}
+
 Sparkline::Sparkline(QWidget* parent) : QWidget(parent) { setFixedHeight(28); }
 
 void Sparkline::push(double v) {
