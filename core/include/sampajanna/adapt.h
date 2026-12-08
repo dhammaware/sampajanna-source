@@ -22,7 +22,7 @@ int adaptedIntervalMs(int baseMs, bool visible, const Battery& b);
 // ---- Tự đo (Self-Monitoring)
 struct SelfUsage {
     double cpuSec = 0;          // tổng thời gian CPU của tiến trình (người dùng + hệ thống)
-    uint64_t rssBytes = 0;      // bộ nhớ thường trú (Working Set trên Windows, RSS trên macOS và Linux)
+    uint64_t rssBytes = 0;      // bộ nhớ thường trú (Working Set trên Windows, phys_footprint trên macOS như Activity Monitor, RSS trên Linux)
 };
 bool readSelfUsage(SelfUsage& out);   // false nếu hệ điều hành không cho đọc
 
