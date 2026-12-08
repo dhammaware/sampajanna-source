@@ -46,6 +46,7 @@ class HistoryChart;
 class BatteryChart;
 class PerfChart;
 class HeaderBar;
+class NoisePage;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -148,6 +149,7 @@ private:
     QTimer* staleTimer_ = nullptr;
     QSystemTrayIcon* tray_ = nullptr;
     QStackedWidget* stack_ = nullptr;
+    NoisePage* noise_ = nullptr;      // tab Độ ồn (cũng có mục trong Cài đặt)
     QPushButton* nav_[7] = {};
     QLabel* sentence_ = nullptr;
     QLabel* stateTitle_ = nullptr;

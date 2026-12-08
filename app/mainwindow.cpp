@@ -3,6 +3,7 @@
 // Copyright (C) 2026 Ujudhammo. See LICENSE.
 #include "mainwindow.h"
 #include "graphs.h"
+#include "noisepage.h"
 #include <functional>
 #include "i18n.h"
 #include "banner.h"
@@ -269,6 +270,7 @@ void MainWindow::markCleanExit() { throttleRestore(); if (service_) service_->ma
 void MainWindow::applyTheme() {
     const bool dark = themeMode_ == ThemeMode::Dark || (themeMode_ == ThemeMode::Auto && systemIsDark());
     g_pal = sj::palette(dark, skin_);
+    if (noise_) noise_->setSkin(g_pal);
     qApp->setStyleSheet(sj::styleSheet(g_pal));
     updateBar();
     if (stack_) goTo(stack_->currentIndex());   // tô lại biểu tượng menu theo màu mới
@@ -318,7 +320,10 @@ void MainWindow::buildUi() {
     stack_->addWidget(pageOverview());
     stack_->addWidget(pageApps());
     stack_->addWidget(pageBattery());
-    stack_->addWidget(pageSoon("nav.noise", "soon.noise"));
+    noise_ = new NoisePage;
+    connect(noise_, &NoisePage::openSettings, this, [this] { goTo(6); });
+    noise_->setSkin(g_pal);
+    stack_->addWidget(noise_);
     stack_->addWidget(pageSoon("nav.care", "soon.care"));
     stack_->addWidget(pageReminders());
     stack_->addWidget(pageConfig());
@@ -797,6 +802,8 @@ QWidget* MainWindow::pageConfig() {
     auto* done = label(QString(), "sub");
     connect(clr, &QPushButton::clicked, this, [this, done] { history_.clear(); done->setText(T("cfg.cleared")); histAt_ = 0; refresh(); });
     auto* r3 = new QHBoxLayout; r3->addWidget(withInfo(clr, "clear")); r3->addWidget(done, 1); b->addLayout(r3);
+
+    if (noise_) v->addWidget(noise_->settingsSection());   // Micro và độ ồn: công tắc, quyền, xoá các lần đo
 
     QVBoxLayout* m;
     v->addWidget(box(T("cfg.machine"), &m));

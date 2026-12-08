@@ -82,7 +82,7 @@ QComboBox { background: %2; border: 1px solid %5; border-radius: 6px; padding: 4
 QCheckBox { background: transparent; }
 QCheckBox::indicator { width: 14px; height: 14px; border: 1px solid %4; border-radius: 4px; background: %1; }
 QCheckBox::indicator:checked { background: %7; border: 3px solid %5; width: 10px; height: 10px; }
-QFrame#box QPushButton[primary="true"]:enabled { background: %7; color: %8; }
+QFrame#box QPushButton[primary="true"]:enabled, QFrame#tile QPushButton[primary="true"]:enabled { background: %7; color: %8; }
 QProgressBar { background: %6; border: none; border-radius: 3px; max-height: 6px; }
 QProgressBar::chunk { background: %7; border-radius: 3px; }
 )")

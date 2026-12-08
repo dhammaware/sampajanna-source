@@ -17,6 +17,7 @@
   <key>NSHighResolutionCapable</key><true/>
   <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
   <key>NSRequiresAquaSystemAppearance</key><false/>
+  <key>NSMicrophoneUsageDescription</key><string>Sampajañña chỉ nghe để tính mức ồn xung quanh trong 10 giây mỗi lần bạn bấm Đo. Ứng dụng không ghi âm, không lưu và không gửi âm thanh. / Sampajañña only listens to work out the surrounding noise level for 10 seconds each time you press Measure. It does not record, store or send audio.</string>
   <key>NSHumanReadableCopyright</key><string>Copyright © 2026 Ujudhammo</string>
 </dict>
 </plist>
