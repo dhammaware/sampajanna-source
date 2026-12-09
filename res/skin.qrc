@@ -15,6 +15,7 @@
     <file alias="nav-noise.png">skin/icons/nav-noise.png</file>
     <file alias="nav-overview.png">skin/icons/nav-overview.png</file>
     <file alias="nav-settings.png">skin/icons/nav-settings.png</file>
+    <file alias="nav-update.png">skin/icons/nav-update.png</file>
     <file alias="tile-battery.png">skin/icons/tile-battery.png</file>
     <file alias="tile-disk.png">skin/icons/tile-disk.png</file>
     <file alias="tile-ram.png">skin/icons/tile-ram.png</file>
