@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 cmake_minimum_required(VERSION 3.16)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "Sàn macOS")
-project(Sampajanna VERSION 0.1.0 LANGUAGES CXX)
+project(Sampajanna VERSION 0.1.0 LANGUAGES CXX C)
 # macOS: gọi API mới hơn sàn 10.13 mà không kiểm phiên bản là lỗi biên dịch (đặc tả 06 mục 3.6, G-14).
 if(APPLE)
   add_compile_options(-Werror=unguarded-availability-new)
@@ -18,8 +18,10 @@ endif()
 # Lõi: không phụ thuộc Qt, dùng chung cho ba hệ.
 add_library(sj_core STATIC
   core/src/health.cpp core/src/top.cpp core/src/calibration.cpp core/src/hub.cpp core/src/history.cpp core/src/fsutil.cpp core/src/snapshot.cpp core/src/result.cpp core/src/logger.cpp
-  core/src/clock.cpp core/src/kvfile.cpp core/src/config.cpp core/src/state.cpp core/src/paths.cpp core/src/migrate.cpp core/src/quiet.cpp core/src/pages.cpp core/src/engine.cpp core/src/alerts.cpp core/src/mailbox.cpp core/src/writer.cpp core/src/sampler.cpp core/src/minijson.cpp core/src/update.cpp core/src/launchagent.cpp core/src/meditation.cpp core/src/elevation.cpp core/src/proclist.cpp core/src/trace.cpp core/src/perf.cpp core/src/endtask.cpp core/src/brand.cpp core/src/series.cpp core/src/exepath.cpp core/src/adapt.cpp core/src/noise.cpp core/src/battery_view.cpp)
+  core/src/clock.cpp core/src/kvfile.cpp core/src/config.cpp core/src/state.cpp core/src/paths.cpp core/src/migrate.cpp core/src/quiet.cpp core/src/pages.cpp core/src/engine.cpp core/src/alerts.cpp core/src/mailbox.cpp core/src/writer.cpp core/src/sampler.cpp core/src/minijson.cpp core/src/update.cpp core/src/launchagent.cpp core/src/meditation.cpp core/src/elevation.cpp core/src/proclist.cpp core/src/trace.cpp core/src/perf.cpp core/src/endtask.cpp core/src/brand.cpp core/src/series.cpp core/src/exepath.cpp core/src/adapt.cpp core/src/noise.cpp core/src/battery_view.cpp core/src/patch.cpp
+  third_party/monocypher/monocypher.c third_party/monocypher/monocypher-ed25519.c)
 target_include_directories(sj_core PUBLIC core/include)
+target_include_directories(sj_core PRIVATE third_party/monocypher)   # Monocypher: kiểm chữ ký Ed25519 của gói vá
 if(WIN32)
   target_link_libraries(sj_core PUBLIC advapi32 psapi)
 endif()
@@ -215,6 +217,16 @@ else()
   target_compile_options(sj_update_tests PRIVATE -Wall -Wextra)
 endif()
 add_test(NAME update COMMAND sj_update_tests)
+
+# Thử gói vá: bản kê, chữ ký, mã băm, đường dẫn, phiên bản
+add_executable(sj_patch_tests tests/test_patch.cpp)
+target_link_libraries(sj_patch_tests PRIVATE sj_core)
+if(MSVC)
+  target_compile_options(sj_patch_tests PRIVATE /W4 /utf-8)
+else()
+  target_compile_options(sj_patch_tests PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME patch COMMAND sj_patch_tests)
 
 # Thử luồng: MailBox, Writer, Sampler (S7)
 add_executable(sj_thread_tests tests/test_threads.cpp)
