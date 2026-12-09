@@ -53,6 +53,8 @@ class PerfChart;
 class HeaderBar;
 class NoisePage;
 class AlertsPage;
+class UpdatePage;
+class UpdatePage;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -160,8 +162,11 @@ private:
     QSystemTrayIcon* tray_ = nullptr;
     QStackedWidget* stack_ = nullptr;
     AlertsPage* alerts_ = nullptr;    // tab Cảnh báo
+    UpdatePage* update_ = nullptr;    // tab Cập nhật
+    QLabel* updateDot_ = nullptr;     // chấm vàng trên menu khi có bản mới
+    bool updateAuto_ = true;          // tự kiểm bản mới theo lịch (Config::updateEnabled)
     NoisePage* noise_ = nullptr;      // tab Độ ồn (cũng có mục trong Cài đặt)
-    QPushButton* nav_[7] = {};
+    QPushButton* nav_[8] = {};
     QLabel* sentence_ = nullptr;
     QLabel* stateTitle_ = nullptr;
     QLabel* stateIcon_ = nullptr;

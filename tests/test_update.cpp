@@ -83,9 +83,9 @@ static void testChecker() {
     // Ca lỗi: không bao giờ báo bản mới
     s = run("{\"sampajanna\":" + entry("0.2.0", "https://x.example/", kSha) + "}");
     CHECK(!UpdateChecker::shouldShow(s) && s.consecutiveFailures == 1);
-    // notes: bỏ ký tự điều khiển, cắt 300 byte
-    s = run("{\"sampajanna\":" + entry("0.2.0", kGoodUrl, kSha, "a\\nb\\tc" + std::string(400, 'x')) + "}");
-    CHECK(s.outcome == UpdateOutcome::Available && s.notes.size() == 300 && s.notes.compare(0, 3, "abc") == 0);
+    // notes: bỏ ký tự điều khiển, cắt kUpdateNotesMax byte
+    s = run("{\"sampajanna\":" + entry("0.2.0", kGoodUrl, kSha, "a\\nb\\tc" + std::string(700, 'x')) + "}");
+    CHECK(s.outcome == UpdateOutcome::Available && s.notes.size() == kUpdateNotesMax && s.notes.compare(0, 4, "a|bc") == 0);
     // sha chữ hoa -> chữ thường
     s = run("{\"sampajanna\":" + entry("0.2.0", kGoodUrl, "ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789") + "}");
     CHECK(s.sha256 == "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789");
@@ -180,7 +180,23 @@ static void testVersion() {
     CHECK(parseVersion("1.2", o) && o[0] == 1 && o[1] == 2 && o[2] == 0);
 }
 
+// Nội dung cập nhật hai thứ tiếng và lịch sử kiểm
+static void testNotesAndHistory() {
+    UpdateState s = run("{\"sampajanna\":{\"version\":\"0.2.0\",\"url\":\"" + kGoodUrl + "\",\"sha256\":\"" + std::string(kSha) + "\",\"notes\":\"Sua: a|Them: b\",\"notes_en\":\"Fix: a|Add: b\"}}");
+    CHECK(s.notes == "Sua: a|Them: b" && s.notesEn == "Fix: a|Add: b");
+    CHECK(s.history.find(",2,0.2.0") != std::string::npos);            // mã 2 = Available
+    UpdateState u = run("{\"sampajanna\":" + entry("0.1.0", kGoodUrl, kSha) + "}");
+    CHECK(u.notesEn.empty() && u.history.find(",1,") != std::string::npos);   // UpToDate
+    // lịch sử: mới nhất cuối, giữ kUpdateHistoryMax dòng, lọc phiên bản lạ
+    std::string h;
+    for (int i = 0; i < kUpdateHistoryMax + 5; ++i) h = UpdateChecker::appendHistory(h, 1000 + i, UpdateOutcome::UpToDate, "0.1.0");
+    int n = 1; for (char c : h) if (c == ';') ++n;
+    CHECK(n == kUpdateHistoryMax && h.compare(0, 5, "1005,") == 0);
+    CHECK(UpdateChecker::appendHistory("", 7, UpdateOutcome::Available, "1.2;<x>").find("7,2,1.2") == 0);
+}
+
 int main() {
+    testNotesAndHistory();
     testChecker(); testSchedule(); testMiniJson(); testVersion();
     std::printf("%d/%d dat\n", total - fails, total);
     return fails ? 1 : 0;

@@ -12,12 +12,17 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace sj {
 
 // Cổng phát hành (đặc tả 07 S11): tắt cho tới khi trang Chính sách có mục kiểm bản mới và Worker nhận nhãn
 // Sampajanna/. Khi ấy đổi thành true ở PR riêng, Sư duyệt. Tắt thì không một byte nào ra mạng.
 constexpr bool kUpdateCheckEnabled = false;
+
+// Nội dung cập nhật: mỗi mục một việc, ngăn bằng '|' (ví dụ "Sửa: ...|Thêm: ..."); giữ tối đa chừng này byte.
+constexpr size_t kUpdateNotesMax = 600;
+constexpr int kUpdateHistoryMax = 20;
 
 constexpr const char* kUpdateUrl = "https://dhammaware.org/update/latest.json";
 constexpr const char* kUpdateAllowedPrefix = "https://dhammaware.org/";
@@ -54,6 +59,8 @@ public:
     // Lần kiểm đầu: sau 24 giờ kể từ lần chạy đầu.
     static int64_t firstCheckAt(int64_t now) { return now + 24 * 3600; }
     // Lịch kế sau một lần kiểm (7 ngày khi thành công; 1h, 6h, 24h rồi 7 ngày khi lỗi).
+    // Thêm một dòng vào lịch sử kiểm (mới nhất cuối, giữ kUpdateHistoryMax dòng).
+    static std::string appendHistory(const std::string& history, int64_t when, UpdateOutcome outcome, const std::string& version);
     static int64_t nextAfter(int consecutiveFailures, bool ok, int64_t now);
     // Ca bất kỳ có giá trị Available còn hiệu lực với người dùng (chưa ẩn)?
     static bool shouldShow(const UpdateState& s) {
@@ -61,6 +68,7 @@ public:
     }
 
 private:
+    UpdateState checkImpl(bool userInitiated, const UpdateState& before);
     HttpClient& http_;
     const Clock& clock_;
     std::string version_, key_;

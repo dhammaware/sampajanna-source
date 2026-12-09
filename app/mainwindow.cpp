@@ -10,6 +10,7 @@
 #include "graphs.h"
 #include "noisepage.h"
 #include "alertspage.h"
+#include "updatepage.h"
 #include <functional>
 #include "i18n.h"
 #include "banner.h"
@@ -210,6 +211,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), history_(History:
     themeMode_ = ThemeMode(st.value("theme", 0).toInt());
     skin_ = st.value("skin", 0).toInt() == 1 ? Skin::Temple : Skin::Default;
     notify_ = st.value("notify", true).toBool();
+    updateAuto_ = st.value("updateAuto", true).toBool();
     meditating_ = st.value("meditating", false).toBool();
     scheduled_ = st.value("medScheduled", false).toBool();
     scheduleStartMin_ = st.value("medStart", 22 * 60).toInt();
@@ -283,6 +285,7 @@ void MainWindow::applyTheme() {
     if (noise_) noise_->setSkin(g_pal);
     if (footMic_) footMic_->setStyleSheet(QString("color:%1;font-weight:700;").arg(g_pal.wn.name()));
     if (alerts_) alerts_->setSkin(g_pal);
+    if (update_) update_->setSkin(g_pal);
     qApp->setStyleSheet(sj::styleSheet(g_pal));
     updateBar();
     if (stack_) goTo(stack_->currentIndex());   // tô lại biểu tượng menu theo màu mới
@@ -347,6 +350,15 @@ void MainWindow::buildUi() {
     alerts_->setSkin(g_pal);
     stack_->addWidget(alerts_);
     stack_->addWidget(pageConfig());
+    update_ = new UpdatePage;
+    update_->setSkin(g_pal);
+    update_->setAuto(updateAuto_);
+    connect(update_, &UpdatePage::checkNow, this, [this] { if (service_) service_->checkUpdateNow(); });
+    connect(update_, &UpdatePage::autoChanged, this, [this](bool on) {
+        updateAuto_ = on; QSettings().setValue("updateAuto", on);
+        if (service_) service_->applyConfig(currentConfig());
+    });
+    stack_->addWidget(update_);
 
     auto* foot = new QFrame; foot->setObjectName("statusbar"); foot->setFixedHeight(36);
     auto* fh = new QHBoxLayout(foot); fh->setContentsMargins(18, 0, 18, 0); fh->setSpacing(10);
@@ -367,9 +379,9 @@ void MainWindow::buildUi() {
 QWidget* MainWindow::sideBar() {
     auto* side = new QFrame; side->setObjectName("sidebar"); side->setFixedWidth(200);
     auto* v = new QVBoxLayout(side); v->setContentsMargins(12, 14, 12, 10); v->setSpacing(4);
-    const char* keys[7] = {"nav.overview", "nav.machine", "nav.battery", "nav.noise", "nav.care", "nav.alerts", "nav.settings"};
+    const char* keys[8] = {"nav.overview", "nav.machine", "nav.battery", "nav.noise", "nav.care", "nav.alerts", "nav.settings", "nav.update"};
     auto* group = new QButtonGroup(side);
-    for (int i = 0; i < 7; ++i) {
+    for (int i = 0; i < 8; ++i) {
         nav_[i] = new QPushButton(QStringLiteral("  ") + T(keys[i]));
         nav_[i]->setProperty("nav", true);
         nav_[i]->setCheckable(true);
@@ -380,6 +392,12 @@ QWidget* MainWindow::sideBar() {
         connect(nav_[i], &QPushButton::clicked, this, [this, i] { goTo(i); });
         v->addWidget(nav_[i]);
     }
+    // Chấm vàng cạnh "Cập nhật" khi có bản mới (chỉ hiện khi kiểm bản mới đã bật).
+    updateDot_ = new QLabel; updateDot_->setFixedSize(8, 8);
+    updateDot_->setStyleSheet(QString("background:%1;border-radius:4px;").arg(g_pal.wn.name()));
+    updateDot_->setVisible(false);
+    auto* dotLay = new QHBoxLayout(nav_[7]); dotLay->setContentsMargins(0, 0, 12, 0);
+    dotLay->addStretch(); dotLay->addWidget(updateDot_);
     v->addStretch();
     sideFoot_ = new QWidget;
     auto* fv = new QVBoxLayout(sideFoot_); fv->setContentsMargins(0, 0, 0, 0); fv->setSpacing(6);
@@ -393,12 +411,12 @@ QWidget* MainWindow::sideBar() {
 }
 
 void MainWindow::goTo(int page) {
-    if (!stack_ || page < 0 || page >= 7) return;
+    if (!stack_ || page < 0 || page >= 8) return;
     if (page != 3 && noise_) noise_->stopLive(NoisePage::LiveEnd::Left);   // micro không mở khi không ở tab Độ ồn
     stack_->setCurrentIndex(page);
     nav_[page]->setChecked(true);
-    const char* icons[7] = {"nav-overview", "nav-machine", "nav-battery", "nav-noise", "nav-care", "nav-alerts", "nav-settings"};
-    for (int i = 0; i < 7; ++i) nav_[i]->setIcon(QIcon(tinted(icons[i], i == page ? g_pal.onAc : g_pal.tx2, 21)));
+    const char* icons[8] = {"nav-overview", "nav-machine", "nav-battery", "nav-noise", "nav-care", "nav-alerts", "nav-settings", "nav-update"};
+    for (int i = 0; i < 8; ++i) nav_[i]->setIcon(QIcon(tinted(icons[i], i == page ? g_pal.onAc : g_pal.tx2, 21)));
     if (page == 5) {   // mở trang Cảnh báo là đã xem; nhớ cảnh báo nào còn "Mới" trước khi đánh dấu
         if (alerts_) alerts_->opened(view_.get());
         if (service_) service_->markAlertsSeen();
@@ -1449,6 +1467,7 @@ Config MainWindow::currentConfig() const {
     Config c;
     c.notifyEnabled = notify_;
     c.lang = lang() == Lang::En ? "en" : "vi";
+    c.updateEnabled = updateAuto_;
     return c;
 }
 
@@ -1735,9 +1754,9 @@ void MainWindow::applyNarrow() {
     if (nw == narrow_ && khGrid_->count() == 5) return;
     narrow_ = nw;
     layoutBatteryTiles(nw);
-    const char* keys[7] = {"nav.overview", "nav.machine", "nav.battery", "nav.noise", "nav.care", "nav.alerts", "nav.settings"};
+    const char* keys[8] = {"nav.overview", "nav.machine", "nav.battery", "nav.noise", "nav.care", "nav.alerts", "nav.settings", "nav.update"};
     sidebar_->setFixedWidth(nw ? 62 : 200);
-    for (int i = 0; i < 7; ++i) {
+    for (int i = 0; i < 8; ++i) {
         nav_[i]->setText(nw ? QString() : QStringLiteral("  ") + T(keys[i]));
         nav_[i]->setToolTip(nw ? T(keys[i]) : QString());
     }
@@ -1980,6 +1999,10 @@ void MainWindow::refresh() {
     }
     refreshCalibration();
     if (alerts_ && view_) alerts_->setView(*view_);
+    if (update_ && view_) {
+        update_->setState(view_->update, kUpdateCheckEnabled);
+        if (updateDot_) updateDot_->setVisible(kUpdateCheckEnabled && UpdateChecker::shouldShow(view_->update));
+    }
     refreshOverview();
     updateGraphs();
     if (!haveSnap_) return;

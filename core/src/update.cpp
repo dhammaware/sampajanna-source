@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright (C) 2026 Ujudhammo. See LICENSE.
 #include "sampajanna/update.h"
+#include <vector>
 #include "sampajanna/minijson.h"
 #include <cstdlib>
 
@@ -58,9 +59,12 @@ bool isHex64(const std::string& s) {
 
 std::string cleanNotes(const std::string& n) {
     std::string o;
-    for (unsigned char c : n) if (c >= 0x20 && c != 0x7F) o += char(c);
-    if (o.size() > 300) {
-        size_t cut = 300;
+    for (unsigned char c : n) {
+        if (c == '\n') o += '|';                         // xuống dòng thành dấu ngăn mục
+        else if (c >= 0x20 && c != 0x7F) o += char(c);
+    }
+    if (o.size() > kUpdateNotesMax) {
+        size_t cut = kUpdateNotesMax;
         while (cut > 0 && (static_cast<unsigned char>(o[cut]) & 0xC0) == 0x80) --cut;   // không cắt giữa ký tự UTF-8
         o.resize(cut);
     }
@@ -76,7 +80,30 @@ std::string fetchUrl() {
 
 } // namespace
 
+std::string UpdateChecker::appendHistory(const std::string& history, int64_t when, UpdateOutcome outcome, const std::string& version) {
+    std::vector<std::string> items;
+    size_t i = 0;
+    while (i < history.size()) {
+        size_t j = history.find(';', i); if (j == std::string::npos) j = history.size();
+        if (j > i) items.push_back(history.substr(i, j - i));
+        i = j + 1;
+    }
+    std::string v;
+    for (char c : version) if ((c >= '0' && c <= '9') || c == '.') v += c;
+    items.push_back(std::to_string(when) + "," + std::to_string(int(outcome)) + "," + v);
+    while (items.size() > size_t(kUpdateHistoryMax)) items.erase(items.begin());
+    std::string out;
+    for (const auto& it : items) { if (!out.empty()) out += ';'; out += it; }
+    return out;
+}
+
 UpdateState UpdateChecker::check(bool userInitiated, const UpdateState& before) {
+    UpdateState s = checkImpl(userInitiated, before);
+    s.history = appendHistory(before.history, s.lastTry, s.outcome, s.latestVersion);
+    return s;
+}
+
+UpdateState UpdateChecker::checkImpl(bool userInitiated, const UpdateState& before) {
     UpdateState s = before;
     const int64_t now = clock_.nowUnix();
     s.lastTry = now;
@@ -104,7 +131,7 @@ UpdateState UpdateChecker::check(bool userInitiated, const UpdateState& before) 
     auto okNone = [&](UpdateOutcome o) {
         s.outcome = o; s.lastOk = now; s.consecutiveFailures = 0;
         s.nextAt = nextAfter(0, true, now);
-        s.latestVersion.clear(); s.url.clear(); s.sha256.clear(); s.notes.clear();
+        s.latestVersion.clear(); s.url.clear(); s.sha256.clear(); s.notes.clear(); s.notesEn.clear();
         return s;
     };
     if (!e) return okNone(UpdateOutcome::UpToDate);
@@ -114,6 +141,7 @@ UpdateState UpdateChecker::check(bool userInitiated, const UpdateState& before) 
     const JsonValue* url = e->find("url");
     const JsonValue* sha = e->find("sha256");
     const JsonValue* notes = e->find("notes");
+    const JsonValue* notesEn = e->find("notes_en");
     int latest[4], cur[4];
     if (!ver || !ver->isString() || !parseVersion(ver->str, latest)) return fail(UpdateOutcome::FormatBad);
     if (!url || !url->isString() || url->str.compare(0, std::string(kUpdateAllowedPrefix).size(), kUpdateAllowedPrefix) != 0) return fail(UpdateOutcome::FormatBad);
@@ -129,6 +157,7 @@ UpdateState UpdateChecker::check(bool userInitiated, const UpdateState& before) 
     s.sha256.clear();
     for (char c : sha->str) s.sha256 += char((c >= 'A' && c <= 'F') ? c - 'A' + 'a' : c);
     s.notes = (notes && notes->isString()) ? cleanNotes(notes->str) : std::string();
+    s.notesEn = (notesEn && notesEn->isString()) ? cleanNotes(notesEn->str) : std::string();
     return s;
 }
 

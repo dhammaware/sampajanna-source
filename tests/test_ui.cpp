@@ -5,6 +5,7 @@
 #include "../app/i18n.h"
 #include "../app/banner.h"
 #include "../app/alertspage.h"
+#include "../app/updatepage.h"
 #include "sampajanna/view.h"
 #include <QScrollArea>
 #include <QDateTime>
@@ -19,6 +20,7 @@
 #include <algorithm>
 #include <QApplication>
 #include <QCheckBox>
+#include <QCoreApplication>
 #include <QComboBox>
 #include <QEventLoop>
 #include <QKeyEvent>
@@ -256,12 +258,63 @@ static void testAlerts() {
     setLang(Lang::Vi);
 }
 
+static void testUpdatePage() {
+    // Tách nội dung cập nhật: nhãn trước dấu ':' (tối đa 8 ký tự), mục không nhãn giữ nguyên chữ, tối đa 8 mục
+    auto n = parseUpdateNotes("Sua: a|Them: b|khong nhan|:x|Doi:   |");
+    CHECK(n.size() == 4 && n[0].tag == "Sua" && n[0].text == "a" && n[1].tag == "Them" && n[2].tag.isEmpty() && n[2].text == "khong nhan");
+    CHECK(parseUpdateNotes("").empty());
+    CHECK(parseUpdateNotes("a|b|c|d|e|f|g|h|i|j").size() == 8);
+    // Chữ có thẻ HTML chỉ là chữ (không hiểu thành định dạng)
+    auto h = parseUpdateNotes("Sua: <b>x</b>");
+    CHECK(h.size() == 1 && h[0].text == "<b>x</b>");
+    // Lịch sử: dòng sai bị bỏ
+    auto r = parseUpdateHistory("1700000000,1,;1700000100,2,0.2.0;bad;1700000200,9,;x,1,");
+    CHECK(r.size() == 2 && r[1].outcome == 2 && r[1].version == "0.2.0");
+
+    UpdateState av; av.outcome = UpdateOutcome::Available; av.latestVersion = "0.2.0"; av.lastOk = QDateTime::currentSecsSinceEpoch();
+    av.notes = "Sua: a|Them: b|Doi: c"; av.notesEn = "Fix: a|Add: b|Change: c";
+    for (int i = 0; i < 20; ++i) av.history += (i ? ";" : "") + std::to_string(1700000000 + i * 86400) + ",1,";
+    UpdateState none, bad; bad.outcome = UpdateOutcome::FormatBad;
+    UpdateState fail; fail.outcome = UpdateOutcome::Unreachable;
+    UpdateState ok; ok.outcome = UpdateOutcome::UpToDate; ok.lastOk = av.lastOk;
+    for (Lang l : {Lang::Vi, Lang::En}) {
+        setLang(l);
+        UpdatePage page; page.resize(900, 700);
+        for (bool gate : {false, true})
+            for (const UpdateState* u : {&none, &av, &bad, &fail, &ok}) {
+                page.setState(*u, gate);
+                page.show();
+                CHECK(TipRegistry::interactiveWithoutTip(&page).empty());
+            }
+        page.resize(500, 700); page.setState(av, true);
+        CHECK(TipRegistry::interactiveWithoutTip(&page).empty());
+    }
+    // Công tắc tự kiểm phát tín hiệu
+    setLang(Lang::Vi);
+    UpdatePage page; int got = -1;
+    QObject::connect(&page, &UpdatePage::autoChanged, [&](bool on) { got = on; });
+    auto flush = [] { QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); };
+    page.setState(ok, true); page.show(); flush();
+    auto boxes = page.findChildren<QCheckBox*>();
+    CHECK(boxes.size() == 1 && boxes[0]->isChecked());
+    boxes[0]->setChecked(false);
+    CHECK(got == 0 && !page.autoOn());
+    // Khi cổng tắt: nút Kiểm tra ngay mờ, không phát tín hiệu
+    page.setState(UpdateState(), false); flush();
+    int checks = 0; QObject::connect(&page, &UpdatePage::checkNow, [&] { ++checks; });
+    for (auto* b : page.findChildren<QPushButton*>()) if (b->text() == T("up.check")) { CHECK(!b->isEnabled()); b->click(); }
+    CHECK(checks == 0);
+    page.setState(UpdateState(), true); flush();
+    for (auto* b : page.findChildren<QPushButton*>()) if (b->text() == T("up.check")) { CHECK(b->isEnabled()); b->click(); }
+    CHECK(checks == 1);
+}
+
 int main(int argc, char** argv) {
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QApplication app(argc, argv);
     testKeys(); testQuotes(); testSecurityParse(); testMaintParse(); testInfoButton();
     std::printf("%d/%d dat\n", total - fails, total);
-    testSkins(); testBanner(); testAlerts();
+    testSkins(); testBanner(); testAlerts(); testUpdatePage();
     std::printf("%d/%d dat (sau Cảnh báo)\n", total - fails, total);
     return fails ? 1 : 0;
 }
