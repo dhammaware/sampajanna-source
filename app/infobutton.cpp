@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright (C) 2026 Ujudhammo. See LICENSE.
 #include "infobutton.h"
+#include <QCheckBox>
 #include "i18n.h"
 #include <QAbstractButton>
 #include <QAbstractSpinBox>
@@ -153,6 +154,12 @@ QWidget* withInfo(QWidget* control, const char* tipKey) {
     auto* box = new QWidget;
     auto* h = new QHBoxLayout(box);
     h->setContentsMargins(0, 0, 0, 0); h->setSpacing(6);
+    // Hộp chọn: Qt tính bề ngang theo kiểu mặc định nên có thể hụt so với chữ trong giao diện đã tô; đặt tối thiểu theo chữ để nút (i) không đè lên chữ.
+    if (auto* cb = qobject_cast<QCheckBox*>(control)) {
+        const int w = cb->fontMetrics().horizontalAdvance(cb->text()) + 14 + 12 + 8;
+        cb->setMinimumWidth(qMax(cb->minimumWidth(), w));
+        cb->setSizePolicy(QSizePolicy::Minimum, cb->sizePolicy().verticalPolicy());
+    }
     h->addWidget(control);
     h->addWidget(new InfoButton(tipKey));
     return box;
