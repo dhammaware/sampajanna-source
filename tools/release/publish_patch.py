@@ -4,7 +4,7 @@
 # Copyright (C) 2026 Ujudhammo. See LICENSE.
 """Đưa gói vá Sampajañña ĐÃ KÝ lên kho website (chưa commit; chờ người duyệt xem trước).
 
-Cách dùng:  python3 tools/release/publish_patch.py <thư-mục-đã-ký> <kho-website> --pubkey <khoá-công-khai.txt>
+Cách dùng:  python3 tools/release/publish_patch.py <thư-mục-đã-ký> <kho-website> --pubkey tools/release/khoa-cong-khai.txt
 Thư mục chứa Sampajanna-<to>-<nền tảng>-patch.json, tệp .sig cạnh nó và obj/ (do sj_patch.py build, rồi sign).
 
 Công cụ CHỈ đụng khoá "sampajanna-patch" của update/latest.json (tệp dùng chung với DhammaKey và các ứng dụng khác);

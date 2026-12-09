@@ -41,7 +41,8 @@ int main() {
     CHECK(!verifyPatchSignature(kManifest, kSig, other));
     CHECK(!verifyPatchSignature(kManifest, "AAAA", kTestKey));
     CHECK(!verifyPatchSignature(kManifest, "", kTestKey));
-    CHECK(!patchKeyIsSet());          // khoá phát hành chưa đặt: mọi chữ ký thật bị từ chối
+    CHECK(patchKeyIsSet());           // khoá phát hành đã đặt
+    CHECK(!verifyPatchSignature(kManifest, kSig, kPatchPublicKey));   // chữ ký của khoá thử không đạt với khoá phát hành
 
     // bản kê
     PatchManifest m; std::string err;
