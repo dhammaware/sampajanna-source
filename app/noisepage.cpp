@@ -166,7 +166,7 @@ protected:
         const QRectF p(58, 6, width() - 66, height() - 52);
         auto y = [&](double db) { return p.bottom() - p.height() * (std::min(hi, std::max(lo, db)) - lo) / (hi - lo); };
         const struct { double a, b; QColor c; } zones[] = {{lo, 40, pal_.ok}, {40, 55, pal_.ok}, {55, 70, pal_.wn}, {70, hi, pal_.bad}};
-        for (const auto& z : zones) { QColor k = z.c; k.setAlphaF(0.08); g.fillRect(QRectF(p.left(), y(z.b), p.width(), y(z.a) - y(z.b)), k); }
+        for (const auto& z : zones) { QColor k = z.c; k.setAlphaF(0.16); g.fillRect(QRectF(p.left(), y(z.b), p.width(), y(z.a) - y(z.b)), k); }
         QFont f = font(); f.setPixelSize(11); g.setFont(f);
         for (double t : {40.0, 55.0, 70.0}) {
             g.setPen(QPen(pal_.bd2, 1, Qt::DashLine)); g.drawLine(QPointF(p.left(), y(t)), QPointF(p.right(), y(t)));
@@ -357,7 +357,7 @@ void NoisePage::apply() {
     case State::Result: break;
     }
     if (!liveNote_.isEmpty() && state_ != State::Live) sub = liveNote_ + " " + sub;
-    if (last && state_ != State::Live && (state_ == State::Result || state_ == State::Measuring || state_ == State::Off || state_ == State::None)) {
+    if (last && (state_ == State::Result || state_ == State::Off || state_ == State::None)) {
         const NoiseLevel lv = noiseLevelOf(last->avgDb);
         const char* nm[] = {"noise.lvl.quiet", "noise.lvl.normal", "noise.lvl.loud", "noise.lvl.very"};
         lvlWord_->setText(T(nm[int(lv)])); lvlDb_->setText(QString::number(int(last->avgDb + 0.5)) + " dB");
@@ -380,9 +380,10 @@ void NoisePage::apply() {
     liveBtn_->setText(state_ == State::Live ? T("noise.live.stop") : T("noise.live"));
     liveBtn_->setEnabled(state_ == State::Live || idle);
     if (state_ == State::Live) { measureBtn_->setEnabled(false); }
-    strip_->setVisible(state_ == State::Live);
-    gauge_->setVisible(state_ != State::Live);
-    pill_->setVisible(state_ == State::Live);
+    const bool showLive = state_ == State::Live || state_ == State::Measuring;   // Đo ngay cũng hiện sóng và số theo thời gian thực
+    strip_->setVisible(showLive);
+    gauge_->setVisible(!showLive);
+    pill_->setVisible(showLive);
     pill_->setStyleSheet(QString("background:%1;color:%2;border-radius:9px;padding:2px 10px;font-weight:600;").arg(pal_.wn.name(), pal_.onAc.name()));
 
     // Ba thẻ nhỏ: chỉ có số khi có lần đo; đếm theo ngày địa phương.
@@ -395,7 +396,7 @@ void NoisePage::apply() {
     tileVal_[2]->setText(QString::number(today));
     tileSub_[2]->setText(T("noise.tile.count.s"));
     dots_->setData(todays);
-    if (state_ == State::Live) { refreshLive(); if (!liveTick_->isActive()) liveTick_->start(); } else liveTick_->stop();
+    if (showLive) { refreshLive(); if (!liveTick_->isActive()) liveTick_->start(); } else liveTick_->stop();
     if (state_ == State::Measuring) { if (!tick_->isActive()) tick_->start(); } else tick_->stop();
 }
 
@@ -404,10 +405,14 @@ void NoisePage::startMeasure() {
     liveNote_.clear();
     if (worker_.joinable()) worker_.join();
     cancel_ = false; startedMs_ = QDateTime::currentMSecsSinceEpoch();
+    live_.reset();
+    liveEndMs_ = startedMs_ + qint64(kNoiseMeasureSec) * 1000;
     state_ = State::Measuring;
     apply();
+    emit liveChanged(true);   // micro đang mở: hiện dấu ở thanh dưới cùng
     worker_ = std::thread([this] {
         LevelMeter lm(meter_->sampleRate());
+        lm.setOnBlock([this](double db) { live_.push(db); });   // chỉ đẩy mức dB để vẽ sóng; âm thanh không đi đâu khác
         const MicAccess a = meter_->capture(kNoiseMeasureSec, cancel_, lm);
         NoiseResult r; const bool ok = lm.result(r) && !r.silent && a == MicAccess::Granted;
         const double avg = ok ? r.avgDb : 0, peak = ok ? r.peakDb : 0; const int secs = ok ? r.seconds : 0;
@@ -421,6 +426,8 @@ void NoisePage::stopMeasure() { cancel_ = true; }   // kết quả chưa đủ m
 void NoisePage::finished(int access, bool ok, double avg, double peak, int seconds, qint64 when) {
     if (worker_.joinable()) worker_.join();
     state_ = State::None;   // apply() tính lại bên dưới
+    live_.reset();          // không giữ sóng sau khi đo xong
+    emit liveChanged(false);
     const MicAccess a = MicAccess(access);
     if (ok) {
         NoiseResult r; r.unixTime = when; r.avgDb = avg; r.peakDb = peak; r.seconds = seconds;
@@ -455,8 +462,9 @@ void NoisePage::startLive() {
 }
 
 void NoisePage::refreshLive() {
-    if (!liveOn_) return;
-    if (QDateTime::currentMSecsSinceEpoch() >= liveEndMs_) { stopLive(LiveEnd::Time); return; }
+    const bool measuring = state_ == State::Measuring;
+    if (!liveOn_ && !measuring) return;
+    if (!measuring && QDateTime::currentMSecsSinceEpoch() >= liveEndMs_) { stopLive(LiveEnd::Time); return; }
     if (!isVisible()) return;   // không vẽ khi trang không hiện
     const LiveSnapshot sn = live_.snapshot();
     if (sn.count > 0) {
@@ -469,7 +477,7 @@ void NoisePage::refreshLive() {
     } else {
         lvlWord_->setText(QString::fromUtf8("—")); lvlDb_->clear(); gauge_->setValue(-1);
     }
-    tileSub_[0]->setText(T("noise.live.tile.s")); tileSub_[1]->setText(T("noise.live.tile.s"));
+    { const QString ts = T(measuring ? "noise.measure.tile.s" : "noise.live.tile.s"); tileSub_[0]->setText(ts); tileSub_[1]->setText(ts); }
     strip_->setData(sn.recent);
     const int left = int(std::max<qint64>(0, (liveEndMs_ - QDateTime::currentMSecsSinceEpoch() + 999) / 1000));
     pill_->setText(T("noise.live.pill").arg(QString("%1:%2").arg(left / 60).arg(left % 60, 2, 10, QChar('0'))));
