@@ -1,0 +1,62 @@
+# SPDX-FileCopyrightText: 2026 Ujudhammo
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Sampajañña - bản vá THỬ (Windows x64): dựng hai lần (0.1.0 và 0.1.1 thử), so tệp, tạo bản kê vá CHƯA KÝ.
+# Chỉ chạy khi đẩy lên nhánh thử này; không đăng, không ký, không giữ khoá. Sư tải artifact rồi ký bằng app Ký số.
+name: patch-thu
+
+on:
+  push:
+    branches: [sampajanna/tk2-patch-thu]
+    paths: ['.github/workflows/patch-thu.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '5.15.2'
+          arch: win64_msvc2019_64
+          cache: true
+      - name: Dựng hai bản và gom
+        shell: bash
+        run: |
+          set -euo pipefail
+          VC=$(ls -d "/c/Program Files/Microsoft Visual Studio/2022/Enterprise/VC/Redist/MSVC/"*/x64/Microsoft.VC143.CRT | tail -1)
+          build_one() {  # $1 = thư mục dựng, $2 = thư mục gom
+            cmake -S . -B "$1" -DSJ_QT5=ON
+            cmake --build "$1" --config Release -j4
+            mkdir -p "$2"
+            cp "$1/Release/Sampajanna.exe" "$2/"
+            windeployqt --release --no-translations --no-system-d3d-compiler --no-opengl-sw --no-compiler-runtime "$2/Sampajanna.exe"
+            cp "$VC"/*.dll "$2/"
+          }
+          build_one build-a dist-a
+          sed -i -E 's/^(project\(Sampajanna VERSION )0\.1\.0/\10.1.1/' CMakeLists.txt
+          grep -n '^project(Sampajanna' CMakeLists.txt
+          build_one build-b dist-b
+          git checkout CMakeLists.txt
+      - name: Tạo bản kê vá chưa ký
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p doi
+          (cd dist-b && find . -type f | sed 's|^\./||') | while read -r f; do
+            if [ ! -f "dist-a/$f" ] || ! cmp -s "dist-a/$f" "dist-b/$f"; then
+              mkdir -p "doi/$(dirname "$f")"; cp "dist-b/$f" "doi/$f"; echo "đổi: $f"
+            fi
+          done
+          test -n "$(ls -A doi)" || { echo "Không có tệp nào khác"; exit 1; }
+          python3 tools/release/sj_patch.py build --platform sampajanna-win-x64 --from 0.1.0 --to 0.1.1 \
+            --files doi --out vu-thu --notes "THU: ban thu de kiem quy trinh ky, khong phat hanh" --notes-en "TEST: trial patch for the signing procedure, not a release"
+          ls -lR vu-thu | head -40
+          sha256sum vu-thu/*.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sampajanna-ban-va-thu-0.1.0-0.1.1-win-x64-CHUA-KY
+          path: vu-thu
