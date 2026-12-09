@@ -1,0 +1,29 @@
+# SPDX-FileCopyrightText: 2026 Ujudhammo
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Tạm thời: gom bộ cài 0.1.0 của một lượt dựng đã xong vào nhánh release-bundle để phiên đăng web lấy về bằng git.
+name: bundle-tmp
+on:
+  push:
+    branches: [sampajanna/tk2-bundle-0-1-0]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tải bộ cài từ lượt dựng 48208663179
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir out && cd out
+          gh run download 48208663179 -R "$GITHUB_REPOSITORY" -n Sampajanna-0.1.0-windows-x64 -D .
+          gh run download 48208663179 -R "$GITHUB_REPOSITORY" -n Sampajanna-0.1.0-macos-intel -D .
+          sha256sum * | tee SHA256SUMS.txt
+      - name: Đẩy lên nhánh release-bundle
+        run: |
+          cd out
+          git init -q -b release-bundle
+          git config user.name "DhammaWare"; git config user.email "dev@dhammaware.org"
+          git add -A; git commit -q -m "Bộ cài Sampajañña 0.1.0 (lượt dựng 48208663179)"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" release-bundle
