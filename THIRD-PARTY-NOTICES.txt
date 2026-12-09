@@ -19,3 +19,6 @@ Sampajañña - third-party components
 
 3. Source Serif 4 (used only to draw the setup wizard images)
    License: SIL Open Font License 1.1. https://github.com/adobe-fonts/source-serif
+
+4. Monocypher 4.0.2 (Loup Vaillant), used to verify Ed25519 signatures of patch packages
+   License: BSD-2-Clause or CC0-1.0 (your choice). Unmodified source in third_party/monocypher/.
