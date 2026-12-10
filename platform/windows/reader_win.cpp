@@ -29,6 +29,21 @@
 #include <string>
 #include <vector>
 
+namespace {
+// RAM vật lý đã cắm, tính bằng byte. GetPhysicallyInstalledSystemMemory có từ Windows 7 SP1; nạp động
+// để bản cũ hơn không lỗi khi chạy. Không đọc được thì trả về `fallback`.
+uint64_t installedRam(uint64_t fallback) {
+    using Fn = BOOL (WINAPI*)(PULONGLONG);
+    static const uint64_t cached = [] {
+        HMODULE k = GetModuleHandleW(L"kernel32.dll");
+        auto fn = k ? reinterpret_cast<Fn>(reinterpret_cast<void*>(GetProcAddress(k, "GetPhysicallyInstalledSystemMemory"))) : nullptr;
+        ULONGLONG kb = 0;
+        return (fn && fn(&kb) && kb > 0) ? uint64_t(kb) * 1024u : uint64_t(0);
+    }();
+    return cached >= fallback ? cached : fallback;   // số đã cắm không thể nhỏ hơn số Windows cho dùng
+}
+}  // namespace
+
 namespace sj {
 namespace {
 
@@ -161,7 +176,7 @@ public:
             }
         }
         MEMORYSTATUSEX ms{}; ms.dwLength = sizeof ms;
-        if (GlobalMemoryStatusEx(&ms)) i.ramTotal = Reading<uint64_t>::measured(uint64_t(ms.ullTotalPhys), Source::SysInfo);
+        if (GlobalMemoryStatusEx(&ms)) i.ramTotal = Reading<uint64_t>::measured(installedRam(uint64_t(ms.ullTotalPhys)), Source::SysInfo);
         return i;
     }
 
@@ -225,8 +240,11 @@ private:
         }
         MEMORYSTATUSEX m{sizeof m};
         if (GlobalMemoryStatusEx(&m)) {
-            l.ramTotal = Reading<uint64_t>::measured(m.ullTotalPhys, Source::OsCounters);
-            l.ramUsed = Reading<uint64_t>::measured(m.ullTotalPhys - m.ullAvailPhys, Source::OsCounters);
+            // Tổng là RAM vật lý đã cắm (máy 8 GB báo 8 GB), không phải phần Windows cho dùng (thường thấp
+            // hơn do phần dành riêng cho phần cứng). Không đọc được thì dùng phần Windows cho dùng.
+            const uint64_t total = installedRam(m.ullTotalPhys);
+            l.ramTotal = Reading<uint64_t>::measured(total, Source::OsCounters);
+            l.ramUsed = Reading<uint64_t>::measured(total > m.ullAvailPhys ? total - m.ullAvailPhys : 0, Source::OsCounters);
         }
         wchar_t sys[MAX_PATH] = L"C:\\";
         if (GetWindowsDirectoryW(sys, MAX_PATH) >= 3) sys[3] = 0;
