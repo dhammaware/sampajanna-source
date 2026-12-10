@@ -452,6 +452,7 @@ const QHash<QString, Pair>& table() {
         {"notif.check", {"Máy cần xem", "The computer needs a look"}},
         {"info.cores", {"(%1 nhân, %2 luồng)", "(%1 cores, %2 threads)"}},
         {"info.ram", {"RAM %1 GB", "RAM %1 GB"}},
+        {"info.ram.slots", {"%1 thanh", "%1 modules"}},
         {"notif.cal", {"Hiệu chuẩn pin", "Battery calibration"}},
         {"notif.cal.save", {"Hãy lưu việc đang làm: máy có thể tắt khi pin cạn.", "Save your work: the computer may shut down when the battery runs out."}},
         {"notif.cal.low", {"Pin còn 15%, hãy lưu việc ngay.", "Battery is at 15%, save your work now."}},

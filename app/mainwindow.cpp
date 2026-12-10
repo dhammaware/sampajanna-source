@@ -1677,7 +1677,23 @@ QString MainWindow::machineText() const {
         if (i.physicalCores.v && i.logicalCores.v) c += "  " + T("info.cores").arg(*i.physicalCores.v).arg(*i.logicalCores.v);
         lines << c;
     }
-    if (i.ramTotal.v) lines << T("info.ram").arg(double(*i.ramTotal.v) / (1024.0 * 1024.0 * 1024.0), 0, 'f', 1);
+    if (i.ramTotal.v) {
+        QString r = T("info.ram").arg(double(*i.ramTotal.v) / (1024.0 * 1024.0 * 1024.0), 0, 'f', 1);
+        // Thông số thanh RAM đọc từ phần cứng: số thanh (khi có từ hai), loại, tốc độ, hãng.
+        if (!i.ramModules.empty()) {
+            QStringList d;
+            if (i.ramModules.size() > 1) d << T("info.ram.slots").arg(int(i.ramModules.size()));
+            const RamModule& m0 = i.ramModules.front();
+            QString ts = QString::fromStdString(m0.type);
+            if (m0.speedMts > 0) ts += (ts.isEmpty() ? "" : " ") + QString::number(m0.speedMts) + " MT/s";
+            if (!ts.isEmpty()) d << ts;
+            QStringList makers;
+            for (const RamModule& m : i.ramModules) { const QString mk = QString::fromStdString(m.maker); if (!mk.isEmpty() && !makers.contains(mk)) makers << mk; }
+            if (!makers.isEmpty()) d << makers.join("/");
+            if (!d.isEmpty()) r += " · " + d.join(" · ");
+        }
+        lines << r;
+    }
     if (snap_.load.diskFree) lines << T("cfg.disk").arg(num(double(*snap_.load.diskFree) / 1e9, 0));   // đúng một số đo thêm, không biến thành Task Manager
     return lines.isEmpty() ? T("na") : lines.join("\n");
 }

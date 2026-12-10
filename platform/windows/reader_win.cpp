@@ -25,6 +25,8 @@
 #include <tlhelp32.h>
 #include <algorithm>
 #include <ctime>
+#include <cctype>
+#include <cstring>
 #include <map>
 #include <string>
 #include <vector>
@@ -41,6 +43,75 @@ uint64_t installedRam(uint64_t fallback) {
         return (fn && fn(&kb) && kb > 0) ? uint64_t(kb) * 1024u : uint64_t(0);
     }();
     return cached >= fallback ? cached : fallback;   // số đã cắm không thể nhỏ hơn số Windows cho dùng
+}
+// Đọc các thanh RAM từ bảng SMBIOS (loại 17) qua GetSystemFirmwareTable: không cần WMI, không quyền quản trị.
+// Chỉ lấy dung lượng, loại, tốc độ, hãng. Không đọc số sê-ri, mã tài sản, mã linh kiện (lint C9).
+std::string smbiosString(const uint8_t* area, size_t len, int idx) {
+    if (idx <= 0) return {};
+    size_t p = 0;
+    for (int i = 1; p < len; ++i) {
+        size_t e = p; while (e < len && area[e]) ++e;
+        if (i == idx) {
+            std::string s(reinterpret_cast<const char*>(area + p), e - p), o;
+            for (char c : s) if (c >= 0x20 && c < 0x7f) o += c;
+            while (!o.empty() && o.back() == ' ') o.pop_back();
+            return o.size() > 24 ? o.substr(0, 24) : o;
+        }
+        p = e + 1;
+    }
+    return {};
+}
+bool makerUsable(const std::string& m) {
+    if (m.size() < 2) return false;
+    if (m.compare(0, 2, "0x") == 0) return false;   // mã JEDEC thô
+    std::string l; for (char c : m) l += char(tolower((unsigned char)c));
+    for (const char* bad : {"unknown", "undefined", "not specified", "manufacturer", "to be filled", "default", "none", "n/a"})
+        if (l.find(bad) != std::string::npos) return false;
+    return true;
+}
+const char* ramTypeName(uint8_t t) {
+    switch (t) {
+        case 0x12: return "DDR"; case 0x13: return "DDR2"; case 0x18: return "DDR3"; case 0x1A: return "DDR4";
+        case 0x1B: return "LPDDR"; case 0x1C: return "LPDDR2"; case 0x1D: return "LPDDR3"; case 0x1E: return "LPDDR4";
+        case 0x22: return "DDR5"; case 0x23: return "LPDDR5"; default: return "";
+    }
+}
+std::vector<sj::RamModule> readRamModules() {
+    std::vector<sj::RamModule> out;
+    const DWORD sig = (DWORD('R') << 24) | (DWORD('S') << 16) | (DWORD('M') << 8) | DWORD('B');
+    const UINT n = GetSystemFirmwareTable(sig, 0, nullptr, 0);
+    if (n < 8 || n > (8u << 20)) return out;
+    std::vector<uint8_t> buf(n);
+    if (GetSystemFirmwareTable(sig, 0, buf.data(), n) != n) return out;
+    uint32_t len = 0; std::memcpy(&len, buf.data() + 4, 4);
+    if (len > n - 8) len = n - 8;
+    const uint8_t* t = buf.data() + 8;
+    size_t pos = 0;
+    while (pos + 4 <= len) {
+        const uint8_t type = t[pos], l = t[pos + 1];
+        if (l < 4 || pos + l > len) break;
+        size_t s = pos + l, e = s;
+        while (e + 1 < len && !(t[e] == 0 && t[e + 1] == 0)) ++e;
+        if (type == 127) break;
+        if (type == 17 && l >= 0x1A) {
+            auto w = [&](size_t o) { return uint16_t(t[pos + o] | (t[pos + o + 1] << 8)); };
+            uint64_t mb = 0; const uint16_t sz = w(0x0C);
+            if (sz == 0 || sz == 0xFFFF) mb = 0;
+            else if (sz == 0x7FFF && l >= 0x20) { uint32_t x = 0; std::memcpy(&x, t + pos + 0x1C, 4); mb = x & 0x7FFFFFFF; }
+            else mb = (sz & 0x8000) ? uint64_t(sz & 0x7FFF) / 1024 : sz;
+            if (mb > 0 && mb < (1u << 22)) {
+                sj::RamModule m; m.bytes = mb * 1024ull * 1024ull;
+                m.type = ramTypeName(t[pos + 0x12]);
+                int sp = w(0x15); if (l >= 0x22) { const int cs = w(0x20); if (cs > 0) sp = cs; }
+                m.speedMts = (sp > 0 && sp < 20000) ? sp : 0;
+                const std::string mk = smbiosString(t + s, e > s ? e - s : 0, t[pos + 0x17]);
+                if (makerUsable(mk)) m.maker = mk;
+                out.push_back(m);
+            }
+        }
+        pos = e + 2;
+    }
+    return out;
 }
 }  // namespace
 
@@ -177,6 +248,7 @@ public:
         }
         MEMORYSTATUSEX ms{}; ms.dwLength = sizeof ms;
         if (GlobalMemoryStatusEx(&ms)) i.ramTotal = Reading<uint64_t>::measured(installedRam(uint64_t(ms.ullTotalPhys)), Source::SysInfo);
+        i.ramModules = readRamModules();
         return i;
     }
 
