@@ -15,11 +15,14 @@ namespace sj {
 enum class DiskKind : uint8_t { Unknown, Ssd, Hdd };
 struct DiskInfo { std::string id; Reading<std::string> model; Reading<DiskKind> kind; Reading<uint64_t> totalBytes; bool isSystem = false; };
 struct GpuInfo { Reading<std::string> name; };
+// Một thanh RAM (bảng SMBIOS loại 17). Chỉ dung lượng, loại, tốc độ, hãng: KHÔNG đọc số sê-ri, mã tài sản, mã linh kiện.
+struct RamModule { uint64_t bytes = 0; std::string type; int speedMts = 0; std::string maker; };
 
 struct StaticInfo {
     Reading<std::string> cpuName;
     Reading<int> physicalCores, logicalCores;
     Reading<uint64_t> ramTotal;
+    std::vector<RamModule> ramModules;   // rỗng khi máy ảo hay không đọc được
     std::vector<DiskInfo> disks;      // chưa đọc ở S10 (để S15 cùng trang Máy)
     std::vector<GpuInfo> gpus;        // như trên
     std::string osName, osVersion;    // chữ tên hệ điều hành, không phải số đo
