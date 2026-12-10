@@ -166,7 +166,9 @@ protected:
 
 QColor levelColor(Level l) { return l == Level::Nong ? g_pal.bad : l == Level::CanXem ? g_pal.wn : g_pal.ok; }
 
-QString gb(uint64_t b, int d = 1) { return num(double(b) / 1e9, d) + " GB"; }
+// RAM tính theo GiB (1024^3) như Windows và macOS hiển thị; nhãn vẫn ghi "GB".
+double gib(uint64_t b) { return double(b) / 1073741824.0; }
+QString gb(uint64_t b, int d = 1) { return num(gib(b), d) + " GB"; }
 QString src(Source s) { return QString::fromUtf8(sourceLabel(s, lang())); }
 
 // Lý do dừng hiệu chuẩn: lõi trả mã, chữ nằm ở i18n.
@@ -892,8 +894,8 @@ void MainWindow::refreshMachine() {
     setT(mSub_[0], cs);
     // Bộ nhớ
     if (ram >= 0) {
-        setT(mVal_[1], num(double(*ld.ramTotal) / 1e9, 1) + " GB");
-        setT(mSub_[1], T("may.memsub").arg(num(ram, 0), num(double(*ld.ramTotal - *ld.ramUsed) / 1e9, 1)));
+        setT(mVal_[1], num(double(*ld.ramTotal) / 1073741824.0, 1) + " GB");
+        setT(mSub_[1], T("may.memsub").arg(num(ram, 0), num(double(*ld.ramTotal - *ld.ramUsed) / 1073741824.0, 1)));
     } else { setT(mVal_[1], T("na")); setT(mSub_[1], QString()); }
     // Ổ hệ thống: sức khỏe do tab Bảo trì cung cấp; chưa có thì nói thật là chưa kiểm tra
     if (disk >= 0) {
@@ -1149,17 +1151,17 @@ void MainWindow::refreshCare() {
             careMemRes_->setText(QString("<span style='color:%1'>●</span> %2").arg(g_pal.tx2.name(), T("care.mem.busy").toHtmlEscaped()));
         } else if (careMemFreeBefore_ >= 0 && careMemFreeAfter_ >= 0) {
             const qint64 freed = careMemFreeAfter_ > careMemFreeBefore_ ? careMemFreeAfter_ - careMemFreeBefore_ : 0;
-            const QString amount = freed >= 1000000000 ? gb(uint64_t(freed), 1) : num(double(bytesToMb(freed)), 0) + " MB";
+            const QString amount = freed >= 1073741824 ? gb(uint64_t(freed), 1) : num(double(bytesToMb(freed)), 0) + " MB";
             careMemRes_->setText(QString("<span style='color:%1'>●</span> %2").arg(g_pal.ok.name(), (freed > 0 ? T("care.mem.freed").arg(amount) : T("care.mem.freed.none")).toHtmlEscaped()));
         } else if (has) {
             careMemRes_->setText(QString("<span style='color:%1'>●</span> %2").arg(c.name(), (memTrimSupported()
-                ? T("care.mem.free").arg(num(double(*l.ramTotal - *l.ramUsed) / 1e9, 1), num(100.0 - pct, 0)) : T("care.mem.ok")).toHtmlEscaped()));
-            if (!memTrimSupported() && high) careMemRes_->setText(QString("<span style='color:%1'>●</span> %2").arg(c.name(), T("care.mem.free").arg(num(double(*l.ramTotal - *l.ramUsed) / 1e9, 1), num(100.0 - pct, 0)).toHtmlEscaped()));
+                ? T("care.mem.free").arg(num(double(*l.ramTotal - *l.ramUsed) / 1073741824.0, 1), num(100.0 - pct, 0)) : T("care.mem.ok")).toHtmlEscaped()));
+            if (!memTrimSupported() && high) careMemRes_->setText(QString("<span style='color:%1'>●</span> %2").arg(c.name(), T("care.mem.free").arg(num(double(*l.ramTotal - *l.ramUsed) / 1073741824.0, 1), num(100.0 - pct, 0)).toHtmlEscaped()));
         } else careMemRes_->setText(T("na"));
         if (careMemFreeBefore_ >= 0 && careMemFreeAfter_ >= 0 && !careMemBusy_)
-            careMemSub_->setText(T("care.mem.freed.note").arg(num(double(careMemFreeBefore_) / 1e9, 1), num(double(careMemFreeAfter_) / 1e9, 1), careMemAt_));
+            careMemSub_->setText(T("care.mem.freed.note").arg(num(double(careMemFreeBefore_) / 1073741824.0, 1), num(double(careMemFreeAfter_) / 1073741824.0, 1), careMemAt_));
         else if (has)
-            careMemSub_->setText(T(high ? "care.mem.use.high" : "care.mem.use").arg(num(double(*l.ramUsed) / 1e9, 1), num(double(*l.ramTotal) / 1e9, 1), num(pct, 0)));
+            careMemSub_->setText(T(high ? "care.mem.use.high" : "care.mem.use").arg(num(double(*l.ramUsed) / 1073741824.0, 1), num(double(*l.ramTotal) / 1073741824.0, 1), num(pct, 0)));
         else careMemSub_->clear();
         careMemBar_->setValue(has ? int(pct + 0.5) : 0);
         careMemBar_->setStyleSheet(QString("QProgressBar::chunk{background:%1;}").arg(c.name()));
@@ -1216,7 +1218,7 @@ void MainWindow::refreshCare() {
             const char* rk = e.result == MaintResult::Ok ? "care.res.ok" : e.result == MaintResult::Issues ? "care.res.issues" : e.result == MaintResult::Done ? "care.res.done"
                            : e.result == MaintResult::Cancelled ? "care.res.cancelled" : "care.res.failed";
             const QColor c = e.result == MaintResult::Ok ? g_pal.ok : e.result == MaintResult::Issues ? g_pal.wn : e.result == MaintResult::Failed ? g_pal.bad : g_pal.tx2;
-            const QString rtxt = e.kind == MaintKind::Memory ? T("care.hist.mem.res").arg(e.value >= 1000 ? num(double(e.value) * 1048576.0 / 1e9, 1) + " GB" : QString::number(e.value) + " MB") : T(rk);
+            const QString rtxt = e.kind == MaintKind::Memory ? T("care.hist.mem.res").arg(e.value >= 1000 ? num(double(e.value) * 1048576.0 / 1073741824.0, 1) + " GB" : QString::number(e.value) + " MB") : T(rk);
             auto* res = new QLabel(QString("<span style='color:%1'>●</span> %2").arg(c.name(), rtxt.toHtmlEscaped())); res->setMinimumWidth(84);
             rl->addWidget(d); rl->addWidget(n, 1); rl->addWidget(res);
             careHistLay_->addWidget(r);
@@ -1925,8 +1927,8 @@ void MainWindow::refreshOverview() {
     tileVal_[1]->setToolTip(src(tsrc));   // tên cảm biến nằm ở chú giải khi rê chuột và trong (i)
     // RAM
     if (ld.ramTotal && ld.ramUsed && *ld.ramTotal > 0) {
-        tileVal_[2]->setText(num(double(*ld.ramUsed) / 1e9, 1) + " / " + num(double(*ld.ramTotal) / 1e9, 1) + " GB");
-        tileSub_[2]->setText(T("ov.ramnote").arg(num(100.0 * double(*ld.ramUsed) / double(*ld.ramTotal), 0), num(double(*ld.ramTotal - *ld.ramUsed) / 1e9, 1)));
+        tileVal_[2]->setText(num(double(*ld.ramUsed) / 1073741824.0, 1) + " / " + num(double(*ld.ramTotal) / 1073741824.0, 1) + " GB");
+        tileSub_[2]->setText(T("ov.ramnote").arg(num(100.0 * double(*ld.ramUsed) / double(*ld.ramTotal), 0), num(double(*ld.ramTotal - *ld.ramUsed) / 1073741824.0, 1)));
     } else { tileVal_[2]->setText(T("na")); tileSub_[2]->clear(); }
     // Ổ đĩa
     if (ld.diskFree && ld.diskTotal && *ld.diskTotal > 0) {
