@@ -71,6 +71,8 @@ protected:
     void closeEvent(QCloseEvent*) override;
     void changeEvent(QEvent*) override;
     void resizeEvent(QResizeEvent*) override;
+    void mousePressEvent(QMouseEvent*) override;   // bấm chỗ trống của cửa sổ thì kéo được cửa sổ
+    void keepTitleBarReachable();   // thanh tiêu đề không được nằm dưới thanh tác vụ hay ngoài màn hình
     bool onScreen() const;
     bool wasOnScreen_ = false;
 
