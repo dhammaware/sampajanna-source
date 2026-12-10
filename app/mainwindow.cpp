@@ -17,7 +17,6 @@
 #include "infobutton.h"
 #include "throttle.h"
 #include "sampajanna/battery_view.h"
-#include "sampajanna/hub.h"
 #include "sampajanna/thresholds.h"
 #include "sampajanna/pages.h"
 #include "sampajanna/power.h"
@@ -261,8 +260,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), history_(History:
     connect(staleTimer_, &QTimer::timeout, this, &MainWindow::checkStale);
     staleTimer_->start(5000);
 
-    // Có Hub thì Hub giữ biểu tượng ở khay; không có Hub thì ứng dụng tự giữ.
-    if (!hubInstalled() && QSystemTrayIcon::isSystemTrayAvailable()) {
+    // Ứng dụng tự giữ biểu tượng ở khay (chạy nền khi khởi động cùng máy chỉ hiện biểu tượng này).
+    if (QSystemTrayIcon::isSystemTrayAvailable()) {
         tray_ = new QSystemTrayIcon(appIcon(), this);
         auto* m = new QMenu(this);
         m->addAction(T("tray.open"), this, [this] { showNormal(); raise(); activateWindow(); });
@@ -1323,7 +1322,7 @@ QWidget* MainWindow::pageConfig() {
         const QString code = langBox->currentData().toString();
         QSettings().setValue("lang", code);
         setLang(code == "vi" ? Lang::Vi : Lang::En);
-        service_->applyConfig(currentConfig());   // câu ở kênh Hub theo ngôn ngữ đã chọn
+        service_->applyConfig(currentConfig());   // câu trong ứng dụng theo ngôn ngữ đã chọn
         QTimer::singleShot(0, this, &MainWindow::buildUi);   // dựng lại sau khi thoát khỏi tín hiệu
     });
 
@@ -1480,7 +1479,7 @@ Config MainWindow::currentConfig() const {
     return c;
 }
 
-// Mã trang của Hub và dòng lệnh (đặc tả 04 mục 5): bí danh cũ vẫn mở được; mã lạ hay trang chưa có mở Tổng quan.
+// Mã trang và dòng lệnh (đặc tả 04 mục 5): bí danh cũ vẫn mở được; mã lạ hay trang chưa có mở Tổng quan.
 void MainWindow::openPage(const QString& name) {
     if (name.isEmpty()) return;               // không nói trang nào thì giữ trang đang mở
     PageId id = PageId::Overview;
@@ -1665,7 +1664,7 @@ void MainWindow::setMeditating(bool on) {
 }
 
 void MainWindow::showNotice(const QString& title, const QString& body) {
-    if (!tray_ || !appShouldNotify(hubProcess())) return;   // có Hub thì Hub báo
+    if (!tray_) return;
     tray_->showMessage(title, body, appIcon());
 }
 
@@ -1705,13 +1704,11 @@ QString MainWindow::machineText() const {
     return lines.isEmpty() ? T("na") : lines.join("\n");
 }
 
-// Thông báo do Engine đã lọc (giờ yên tĩnh, chống lặp, bật/tắt). Có Hub thì Hub báo qua kênh trạng thái.
+// Thông báo do Engine đã lọc (giờ yên tĩnh, chống lặp, bật/tắt). 
 void MainWindow::onNotify(int kind, int severity, const QString& evidence, bool isSummary) {
     Q_UNUSED(isSummary);
     if (meditating_) return;   // hành thiền: không báo, cảnh báo vẫn ở trang Nhắc việc
     if (!tray_) return;
-    // Hub đang chạy và đã xác nhận hiện thông báo từ kênh thì nhường (tránh trùng); không chắc thì tự báo.
-    if (!appShouldNotify(hubProcess())) return;
     QString title, body;
     if (AlertKind(kind) == AlertKind::CalibrationAdvice) {
         title = T("notif.cal");

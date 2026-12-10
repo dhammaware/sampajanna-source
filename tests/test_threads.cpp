@@ -223,13 +223,11 @@ static void testSamplerEngine() {
     std::atomic<int> reads{0}, inRead{0}, overlap{0};
     FakeReader proto; proto.reads = &reads; proto.inRead = &inRead; proto.overlap = &overlap; proto.block = nullptr; proto.hot = 97;
     std::atomic<int> notified{0};
-    const std::string statusDir1 = fsx::join(d, "eng_trang-thai");
-    fsx::removeFile(fsx::join(statusDir1, "sampajanna.json"));
     {
         Writer w(clk);
         Sampler::Deps dp = depsFor(proto, &clk, 20, 400);
         dp.writer = &w; dp.engine = true;
-        dp.paths.alerts = alerts; dp.paths.pin = pin; dp.paths.may = may; dp.paths.statusDir = statusDir1;
+        dp.paths.alerts = alerts; dp.paths.pin = pin; dp.paths.may = may;
         dp.onNotify = [&](const NotifyRequest&) { ++notified; };
         Sampler s(dp, nullptr);
         s.start(Config());
@@ -247,13 +245,9 @@ static void testSamplerEngine() {
         CHECK(s.stop(milliseconds(1500)));
         CHECK(w.drain(milliseconds(2000)));
     }
-    {   // kênh Hub: cảnh báo nóng đã ra kênh; khoá mới chưa bật nên không có cap
-        std::string hubText; fsx::readAll(fsx::join(statusDir1, "sampajanna.json"), hubText);
-        CHECK(hubText.find("\"muc\": \"nong\"") != std::string::npos && hubText.find("\"cap\"") == std::string::npos);
-    }
     {   // StaticInfo chỉ hiện trên màn: không có trong bất kỳ tệp nào Sampler ghi
         std::string all, t;
-        for (const std::string& f : {alerts, pin, may, fsx::join(statusDir1, "sampajanna.json")}) { t.clear(); fsx::readAll(f, t); all += t; }
+        for (const std::string& f : {alerts, pin, may}) { t.clear(); fsx::readAll(f, t); all += t; }
         CHECK(!all.empty());
         CHECK(all.find("SECRET-MODEL") == std::string::npos && all.find("TEST-CPU") == std::string::npos && all.find("TestOS") == std::string::npos);
     }

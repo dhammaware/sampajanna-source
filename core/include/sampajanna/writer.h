@@ -24,7 +24,7 @@ public:
     struct Job {
         enum Kind : unsigned char { WriteAtomic, AppendLine, AppendLineDurable, Remove, Func } kind = WriteAtomic;
         std::string path, data;
-        std::function<bool()> fn;   // Func: việc tuỳ ý chạy trên luồng Writer (nén, ghi kênh Hub...); path chỉ để tính DataHealth
+        std::function<bool()> fn;   // Func: việc tuỳ ý chạy trên luồng Writer (nén, ghi tệp...); path chỉ để tính DataHealth
         int minIntervalSec = 0;     // WriteAtomic: > 0 thì ghi tối đa mỗi chừng ấy giây, giữ bản mới nhất
         bool urgent = false;        // ghi ngay, bỏ qua giới hạn
     };

@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright (C) 2026 Ujudhammo. See LICENSE.
 //
-// Sampajañña: ứng dụng sức khoẻ máy, gắn vào DhammaWare Hub.
+// Sampajañña: ứng dụng sức khoẻ máy của DhammaWare.
 //   sampajanna                    mở cửa sổ
-//   sampajanna --trang may       mở thẳng trang (tong-quan, may, pin, canh-bao, cai-dat; còn nhận ung-dung, nhac-viec, cau-hinh); Hub dùng
+//   sampajanna --trang may       mở thẳng trang (tong-quan, may, pin, canh-bao, cai-dat; còn nhận ung-dung, nhac-viec, cau-hinh); dùng cho lối tắt
 //   sampajanna --nen              chạy nền, không mở cửa sổ (khởi động cùng máy)
 //   sampajanna --throttle-test    thử tay "Giảm tải": hạ mức CPU, hiện số đọc lại, trả về khi đóng khung
 // Chỉ chạy một bản: lần mở sau báo cho bản đang chạy qua kênh cục bộ trong máy (QLocalServer,
@@ -12,7 +12,6 @@
 #include "mainwindow.h"
 #include "sampajanna/power.h"
 #include "throttle.h"
-#include "sampajanna/hub.h"
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QLocalServer>
@@ -146,9 +145,9 @@ int main(int argc, char** argv) {
 
     // Máy tắt hay đăng xuất cũng là thoát êm, không tính là máy sập vì pin.
     QObject::connect(&app, &QGuiApplication::commitDataRequest, [&w](QSessionManager&) { w.markCleanExit(); });
-    // Không có Hub và không có khay thì đóng cửa sổ là thoát; có một trong hai thì tiếp tục theo dõi ở nền.
+    // Không có khay thì đóng cửa sổ là thoát; có khay thì tiếp tục theo dõi ở nền.
     QObject::connect(&app, &QApplication::lastWindowClosed, &app, [&] {
-        if (!sj::hubInstalled() && !QSystemTrayIcon::isSystemTrayAvailable()) app.quit();
+        if (!QSystemTrayIcon::isSystemTrayAvailable()) app.quit();
     });
     return app.exec();
 }

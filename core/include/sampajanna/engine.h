@@ -12,7 +12,6 @@
 #include "sampajanna/config.h"
 #include "sampajanna/health.h"
 #include "sampajanna/history.h"
-#include "sampajanna/hub.h"
 #include "sampajanna/logger.h"
 #include "sampajanna/state.h"
 #include "sampajanna/top.h"
@@ -33,7 +32,6 @@ struct Effects {
     Verdict verdict;
     std::vector<AlertEvent> alertEvents;
     std::vector<NotifyRequest> notify;      // đã lọc: bật/tắt, giờ yên tĩnh, chống lặp
-    bool statusDirty = false;               // cần ghi kênh Hub
     bool stateDirty = false;                // cần ghi may.ini (Writer gộp 60 giây)
     bool stateUrgent = false;               // ghi ngay: hiệu chuẩn đổi bước, drift đổi
     std::optional<DayPoint> historyPoint;   // cần nối vào pin.csv
@@ -55,12 +53,11 @@ public:
     Effects calibrationStart(const Battery& b);
     Effects calibrationCancel();
     Effects markAlertsSeen();
-    Effects setUpdate(const UpdateState& u);     // kết quả kiểm bản mới (S11): chỉ đổi may.ini, không đụng Hub
+    Effects setUpdate(const UpdateState& u);     // kết quả kiểm bản mới (S11): chỉ đổi may.ini
 
     const EngineState& state() const { return st_; }
     const Config& config() const { return cfg_; }
     std::vector<Alert> activeAlerts() const;
-    HubStatus hubStatus() const;            // điều nói với Hub: không có tên ứng dụng (đặc tả 04 mục 2.3)
     std::vector<Alert> recentAlerts(int days = 30) const;   // đã đóng trong số ngày đó
     bool calibrationSuggested() const;
     std::vector<AppLoad> top(size_t n) const { return top_.top(n); }
@@ -90,7 +87,6 @@ private:
     int64_t prevTime_ = 0;
     std::string topApp_;
     Verdict lastVerdict_;
-    std::optional<Severity> lastMaxSev_;
 };
 
 } // namespace sj

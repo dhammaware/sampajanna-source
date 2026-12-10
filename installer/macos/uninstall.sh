@@ -2,11 +2,11 @@
 # SPDX-FileCopyrightText: 2026 Ujudhammo
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 # Go Sampajanna tren macOS (dac ta 05 muc 6.4). Chi xoa dung cac duong dan duoi day, khong ky tu dai dien,
-# khong xoa thu muc cha (DhammaWare dung chung voi Hub va ung dung khac).
+# khong xoa thu muc cha (DhammaWare dung chung voi ung dung khac).
 #
 #   uninstall.sh                  mo qua "Uninstall Sampajanna.app": hoi, roi go (quyen quan tri qua hop xac thuc cua he dieu hanh)
-#   uninstall.sh system [self]    phan can quyen quan tri: ung dung, to khai Hub, bien lai goi. "self" xoa cac bo go
-#   uninstall.sh user keep|delete phan cua nguoi dung: LaunchAgent; "delete" xoa them du lieu va kenh Hub cua minh
+#   uninstall.sh system [self]    phan can quyen quan tri: ung dung, to khai cu (ban truoc khong con dung), bien lai goi. "self" xoa cac bo go
+#   uninstall.sh user keep|delete phan cua nguoi dung: LaunchAgent; "delete" xoa them du lieu va tep trang thai cu cua minh
 set -u
 APP="/Applications/Sampajanna.app"
 UNINSTALLER="/Applications/Uninstall Sampajanna.app"

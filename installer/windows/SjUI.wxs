@@ -40,8 +40,6 @@
         <Control Id="Description" Type="Text" X="25" Y="23" Width="280" Height="15" Transparent="yes" NoPrefix="yes" Text="Select the parts of [ProductName] to install" />
 
         <Control Id="MainBox" Type="CheckBox" X="25" Y="58" Width="320" Height="14" Property="SJ_MAIN" CheckBoxValue="1" Disabled="yes" Text="Sampajañña (required)" />
-        <Control Id="HubText" Type="Text" X="40" Y="76" Width="300" Height="12" NoPrefix="yes" Text="{\Sj_Font_Hint}DhammaWare Hub: already installed, skipped."
-                 HideCondition="NOT HUB_INSTALLED" ShowCondition="HUB_INSTALLED" />
 
         <Control Id="PawnIOBox" Type="CheckBox" X="25" Y="96" Width="320" Height="14" Property="INSTALLPAWNIO" CheckBoxValue="1" Text="CPU temperature driver (PawnIO)"
                  DisableCondition="NOT WIN10MAJOR" EnableCondition="WIN10MAJOR" />

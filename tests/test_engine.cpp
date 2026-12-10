@@ -348,7 +348,7 @@ static std::string dump(const Effects& e) {
     for (const auto& a : e.alertEvents) s += alertEventLine(a) + ";";
     s += "|";
     for (const auto& n : e.notify) s += std::to_string(int(n.kind)) + n.evidence + (n.isSummary ? "S" : "") + ";";
-    s += std::string("|") + (e.statusDirty ? "s" : "-") + (e.stateDirty ? "t" : "-") + (e.stateUrgent ? "u" : "-");
+    s += std::string("|") + (e.stateDirty ? "t" : "-") + (e.stateUrgent ? "u" : "-");
     if (e.historyPoint) s += "|" + e.historyPoint->date + "," + std::to_string(e.historyPoint->fullWh);
     return s;
 }

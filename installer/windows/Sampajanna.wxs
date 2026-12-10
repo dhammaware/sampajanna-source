@@ -13,7 +13,6 @@
     SensorExe   sj_sensor.exe
     PawnIODir   thư mục mô-đun PawnIO đã ký (IntelMSR.bin, AMDFamily17.bin)
     PawnIOSetup PawnIO_setup.exe
-    Manifest    tờ khai members/sampajanna.json (sj_probe, tuỳ chọn to-khai)
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
      xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui"
@@ -44,12 +43,6 @@
     <Property Id="PAWNIO_INSTALLED">
       <RegistrySearch Root="HKLM" Key="SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PawnIO" Name="DisplayVersion" Type="raw" Bitness="always64" />
     </Property>
-    <!-- Hub: chưa có bộ cài riêng; khi có, bước Choose components sẽ ghi "already installed, skipped". -->
-    <Property Id="HUB_INSTALLED">
-      <DirectorySearch Id="HubDir" Path="[ProgramFiles64Folder]DhammaWare\Hub" Depth="0">
-        <FileSearch Name="DhammaWareHub.exe" />
-      </DirectorySearch>
-    </Property>
 
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="DhammaWareDir" Name="DhammaWare">
@@ -57,11 +50,6 @@
           <Directory Id="PawnIOModDir" Name="pawnio" />
           <Directory Id="LicensesDir" Name="licenses" />
         </Directory>
-      </Directory>
-    </StandardDirectory>
-    <StandardDirectory Id="CommonAppDataFolder">
-      <Directory Id="DwData" Name="DhammaWare">
-        <Directory Id="MembersDir" Name="members" />
       </Directory>
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder" />
@@ -83,10 +71,6 @@
       </Component>
       <Component Directory="LicensesDir">
         <File Id="NoticesTxt" Source="..\..\THIRD-PARTY-NOTICES.txt" Name="THIRD-PARTY-NOTICES.txt" KeyPath="yes" />
-      </Component>
-      <!-- Tờ khai cho Hub (quy ước "Chuẩn bị sẵn cho Hub"): ghi khi cài, xoá khi gỡ. -->
-      <Component Directory="MembersDir">
-        <File Id="Manifest" Source="$(Manifest)" Name="sampajanna.json" KeyPath="yes" />
       </Component>
       <!-- Khởi động cùng Windows, chạy nền (không mở cửa sổ). -->
       <Component Directory="INSTALLFOLDER" Condition="AUTOSTART = 1">

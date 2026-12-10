@@ -29,9 +29,9 @@ public:
         Writer* writer = nullptr;           // chưa dùng ở S7; Engine (S8) sẽ ghi qua đây
         Logger* log = nullptr;
         int openMsOverride = 0, bgMsOverride = 0;   // 0: theo Config (chỉ để thử)
-        // Engine: bật khi engine = true. Mọi lần ghi đi qua writer; statusDir rỗng thì không ghi kênh Hub.
+        // Engine: bật khi engine = true. Mọi lần ghi đi qua writer.
         bool engine = false;
-        struct Paths { std::string alerts, pin, may, statusDir; } paths;
+        struct Paths { std::string alerts, pin, may; } paths;
         // Kiểm bản mới (S11): chỉ chạy khi có http, updateGate = true và Config::updateEnabled. Bản phát hành để
         // updateGate theo kUpdateCheckEnabled (tắt); bản thử đặt true.
         HttpClient* http = nullptr;

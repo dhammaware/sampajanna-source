@@ -4,7 +4,6 @@
 #include "sampajanna/sampler.h"
 #include "sampajanna/adapt.h"
 #include "sampajanna/fsutil.h"
-#include "sampajanna/hub.h"
 #include "sampajanna/history.h"
 #include <algorithm>
 #include <atomic>
@@ -93,18 +92,6 @@ void Sampler::start(const Config& cfg0) {
         std::unique_ptr<Engine> engine;
         std::shared_ptr<History> hist;
         bool alertsWritable = true;
-        std::shared_ptr<HubChannel> channel;
-        if (!d.paths.statusDir.empty()) channel = std::make_shared<HubChannel>(d.paths.statusDir);
-        // Kênh Hub: ghi khi đổi, và theo nhịp sống (HubChannel tự quyết khi nào quá 10 phút).
-        auto submitStatus = [&]() {
-            if (!engine || !channel || !d.writer) return;
-            const int64_t now = clock.nowUnix();
-            const HubStatus st = engine->hubStatus();
-            Writer::Job j; j.kind = Writer::Job::Func; j.path = d.paths.statusDir + "/sampajanna.json";
-            std::shared_ptr<HubChannel> ch = channel;
-            j.fn = [ch, st, now] { return ch->update(st, now) || true; };
-            d.writer->submit(j);
-        };
         auto applyEffects = [&](const Effects& e) {
             if (!engine) return;
             const int64_t now = clock.nowUnix();
@@ -122,7 +109,6 @@ void Sampler::start(const Config& cfg0) {
                 j.fn = [h, p] { return h->addPoint(p) || true; };   // đã có dòng ngày ấy không phải lỗi ghi
                 d.writer->submit(j);
             }
-            if (e.statusDirty) submitStatus();
             if (e.stateDirty) {
                 std::lock_guard<std::mutex> lk(sh->stateM);
                 sh->st = engine->state();
@@ -267,7 +253,6 @@ void Sampler::start(const Config& cfg0) {
             if (engine && now >= nextTimerAt) {
                 nextTimerAt = now + 60000;
                 applyEffects(engine->onTimer());
-                submitStatus();   // nhịp sống
                 // Kiểm tự động khi đến hạn; không kiểm lúc pin dưới 20% mà không cắm sạc (đặc tả 04 mục 7.6).
                 if (updater && UpdateChecker::dueAt(engine->state().upd, clock.nowUnix())) {
                     const bool lowOnBattery = haveSnap && lastSnap.battery.percent.v && *lastSnap.battery.percent.v < 20.0 &&

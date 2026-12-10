@@ -3,7 +3,6 @@
 // Copyright (C) 2026 Ujudhammo. See LICENSE.
 #include "service.h"
 #include "sampajanna/fsutil.h"
-#include "sampajanna/hub.h"
 #include "sampajanna/paths.h"
 #include <QMetaObject>
 #include <QTimer>
@@ -29,7 +28,6 @@ void Service::start(const Config& cfg) {
     d.paths.alerts = fsx::join(dataDir(), "canh-bao.csv");
     d.paths.pin = History::defaultPath();
     d.paths.may = fsx::join(dataDir(), "may.ini");
-    d.paths.statusDir = statusDir();
     // Kiểm bản mới (S11): d.updateGate mặc định theo kUpdateCheckEnabled (tắt ở bản phát hành).
     http_ = makeHttpClient();
     d.http = http_.get();
