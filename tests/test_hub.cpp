@@ -7,6 +7,7 @@
 #include "sampajanna/hub.h"
 #include "sampajanna/launchagent.h"
 #include "sampajanna/pages.h"
+#include "sampajanna/starthidden.h"
 #include <cctype>
 #include <cstdio>
 #include <string>
@@ -175,7 +176,17 @@ static void testLaunchAgent() {
 #endif
 }
 
+static void testStartHidden() {
+    CHECK(startHidden(true, false, 1000000, 0));                 // --nen luôn ở nền
+    CHECK(startHidden(true, true, 1000000, 0));
+    CHECK(startHidden(false, false, 1000060, 1000000));          // máy mới khởi động 60 giây, không tham số
+    CHECK(!startHidden(false, false, 1000600, 1000000));         // 10 phút sau: người dùng tự mở
+    CHECK(!startHidden(false, true, 1000060, 1000000));          // có --trang: mở cửa sổ
+    CHECK(!startHidden(false, false, 1000060, 0));               // không biết giờ khởi động
+}
+
 int main() {
+    testStartHidden();
     testManifest(); testChannel(); testPrivacy(); testWhoNotifies(); testAliases(); testLaunchAgent();
     std::printf("%d/%d đạt\n", total - fails, total);
     return fails ? 1 : 0;

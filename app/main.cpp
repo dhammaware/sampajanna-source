@@ -23,6 +23,8 @@
 #include <map>
 #include <string>
 #include "sampajanna/migrate.h"
+#include "sampajanna/clock.h"
+#include "sampajanna/starthidden.h"
 #include "sampajanna/paths.h"
 #include <QSystemTrayIcon>
 #include <QTimer>
@@ -90,6 +92,10 @@ int main(int argc, char** argv) {
         return ok && back ? 0 : 1;
     }
 
+    // Ở nền khi có --nen, hoặc khi máy vừa khởi động mà ứng dụng được mở không kèm tham số (mục đăng nhập tự thêm).
+    const sj::SystemClock clock;
+    const bool hidden = sj::startHidden(p.isSet(bg), p.isSet(page), clock.nowUnix(), clock.bootTime());
+
     const QString key = QStringLiteral("dhammaware-sampajanna-") + qEnvironmentVariable(
 #ifdef _WIN32
         "USERNAME"
@@ -101,7 +107,7 @@ int main(int argc, char** argv) {
         QLocalSocket s;
         s.connectToServer(key);
         if (s.waitForConnected(300)) {   // đã có bản đang chạy: nhờ nó mở cửa sổ rồi thoát
-            const QByteArray msg = p.isSet(bg) ? QByteArray("nen") : ("mo " + p.value(page).toUtf8());
+            const QByteArray msg = hidden ? QByteArray("nen") : ("mo " + p.value(page).toUtf8());
             s.write(msg + "\n"); s.waitForBytesWritten(300);
             return 0;
         }
@@ -136,7 +142,7 @@ int main(int argc, char** argv) {
     });
 #endif
     if (p.isSet(page)) w.openPage(p.value(page));
-    if (!p.isSet(bg)) w.show();
+    if (!hidden) w.show();
 
     // Máy tắt hay đăng xuất cũng là thoát êm, không tính là máy sập vì pin.
     QObject::connect(&app, &QGuiApplication::commitDataRequest, [&w](QSessionManager&) { w.markCleanExit(); });
