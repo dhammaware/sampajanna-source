@@ -4,7 +4,6 @@
 #include "sampajanna/calibration.h"
 #include "sampajanna/health.h"
 #include "sampajanna/history.h"
-#include "sampajanna/hub.h"
 #include "sampajanna/reader.h"
 #include "sampajanna/top.h"
 #include <cmath>
@@ -113,32 +112,6 @@ static void testCalibration() {
     CHECK(!gaugeDrift(0, false, 40, 38, 60));
 }
 
-static void testHub() {
-    auto m = manifestJson("0.1.0.1", "C:\\Program Files\\DhammaWare\\Sampajanna.exe");
-    CHECK(m.find("\"ma\": \"sampajanna\"") != std::string::npos);
-    CHECK(m.find("Program Files\\\\DhammaWare") != std::string::npos);
-    CHECK(m.find("\"lenh\"") != std::string::npos);
-    CHECK(jsonEscape("a\"b\n") == "a\\\"b\\n");
-    auto dir = fsx::join(fsx::tempDir(), "sj-test-status-\xc3\xb1");   // tên có dấu: kiểm đường dẫn UTF-8
-    fsx::removeFile(fsx::join(dir, "sampajanna.json"));
-    std::printf("  thư mục thử: %s\n", dir.c_str());
-    // Kênh trạng thái: thử chi tiết ở tests/test_hub.cpp (H-1..H-5); ở đây chỉ kiểm đường dẫn có dấu.
-    Verdict v; v.level = Level::CanXem; v.code = VerdictCode::CpuWarm; v.sentence = "CPU 86 °C.";
-    HubChannel ch(dir, false);
-    CHECK(ch.update(hubStatusFrom(v, std::nullopt, false, 0, Lang::Vi), 1764736800));
-    CHECK(!ch.update(hubStatusFrom(v, std::nullopt, false, 0, Lang::Vi), 1764736900));   // không đổi: không ghi
-    v.level = Level::Nong;
-    CHECK(ch.update(hubStatusFrom(v, std::nullopt, false, 0, Lang::Vi), 1764737000));
-    std::string got;
-    CHECK(fsx::readAll(fsx::join(dir, "sampajanna.json"), got));
-    CHECK(got.find("\"muc\": \"nong\"") != std::string::npos);
-    CHECK(got.find("2025-12-03T04:43:20Z") != std::string::npos);
-    CHECK(!fsx::exists(fsx::join(dir, "sampajanna.json.tmp")));
-    CHECK(fsx::removeFile(fsx::join(dir, "sampajanna.json")));
-    CHECK(fsx::removeDir(dir));
-    CHECK(!fsx::exists(dir));
-}
-
 static void testHistory() {
     auto p = fsx::join(fsx::join(fsx::tempDir(), "sj-test-hist"), "pin.csv");
     History h(p);
@@ -173,8 +146,6 @@ int main() {
     std::printf("health\n"); testHealth();
     std::printf("top\n"); testTop();
     std::printf("calibration\n"); testCalibration();
-    std::printf("hub\n");
-    try { testHub(); } catch (const std::exception& e) { ++fails; std::printf("FAIL hub: ngoại lệ %s\n", e.what()); }
     std::printf("history\n");
     try { testHistory(); } catch (const std::exception& e) { ++fails; std::printf("FAIL history: ngoại lệ %s\n", e.what()); }
     std::printf("reader\n"); testReaderRuns();

@@ -121,8 +121,6 @@ jobs:
             test -f "dist/app/$d" || { echo "THIẾU $d trong bộ cài"; exit 1; }
             echo "Có $d"
           done
-          build/Release/sj_probe.exe --to-khai "${{ steps.ver.outputs.v }}" 'C:\Program Files\DhammaWare\Sampajanna\Sampajanna.exe' > dist/sampajanna.json
-          cat dist/sampajanna.json
       - name: Tải PawnIO (trình cài và mô-đun đã ký, bản cố định)
         shell: bash
         env:
@@ -162,7 +160,6 @@ jobs:
             -d SensorExe=../../build/Release/sj_sensor.exe \
             -d PawnIODir=../../dist/pawnio \
             -d PawnIOSetup=../../dist/PawnIO_setup.exe \
-            -d Manifest=../../dist/sampajanna.json \
             Sampajanna.wxs SjUI.wxs -o ../../dist/Sampajanna-${{ steps.ver.outputs.v }}-windows-x64-${{ steps.ver.outputs.c }}.msi
           sha256sum ../../dist/*.msi
       - name: Thử cài và mở ứng dụng (Windows)
@@ -189,7 +186,7 @@ jobs:
         run: |
           $msi = Get-ChildItem dist\*.msi | Select-Object -First 1
           $dir = "C:\Program Files\DhammaWare\Sampajanna"
-          foreach ($f in "$dir\licenses\LICENSE.txt", "$dir\licenses\THIRD-PARTY-NOTICES.txt", "C:\ProgramData\DhammaWare\members\sampajanna.json") {
+          foreach ($f in "$dir\licenses\LICENSE.txt", "$dir\licenses\THIRD-PARTY-NOTICES.txt") {
             if (-not (Test-Path $f)) { "THIẾU $f"; exit 1 }
           }
           Start-Sleep 2
@@ -197,7 +194,6 @@ jobs:
           "msiexec /x: $($p.ExitCode)"
           if ($p.ExitCode -ne 0) { exit 1 }
           if (Test-Path "$dir\Sampajanna.exe") { "Còn Sampajanna.exe sau khi gỡ"; exit 1 }
-          if (Test-Path "C:\ProgramData\DhammaWare\members\sampajanna.json") { "Còn tờ khai Hub sau khi gỡ"; exit 1 }
           "Gỡ sạch"
       - name: Dựng trình cài PawnIO giả (luôn lỗi)
         shell: powershell
@@ -212,7 +208,7 @@ jobs:
           cd installer/windows
           wix build -arch x64 -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext -loc sj-en.wxl \
             -d SjVersion=${{ steps.ver.outputs.v }} -d DeployDir=../../dist/app -d SensorExe=../../build/Release/sj_sensor.exe \
-            -d PawnIODir=../../dist/pawnio -d PawnIOSetup=../../dist/thu/fail.exe -d Manifest=../../dist/sampajanna.json \
+            -d PawnIODir=../../dist/pawnio -d PawnIOSetup=../../dist/thu/fail.exe \
             Sampajanna.wxs SjUI.wxs -o ../../dist/thu/Sampajanna-pawnio-loi.msi
       - name: Cài với INSTALLPAWNIO=1 khi trình cài PawnIO lỗi (Windows)
         timeout-minutes: 8
@@ -283,7 +279,7 @@ jobs:
       - name: Dựng .pkg
         run: |
           mkdir -p dist
-          installer/macos/lam-pkg.sh build/Sampajanna.app "${{ steps.ver.outputs.v }}" "dist/Sampajanna-${{ steps.ver.outputs.v }}-macos-intel-${{ steps.ver.outputs.c }}.pkg" build/sj_probe
+          installer/macos/lam-pkg.sh build/Sampajanna.app "${{ steps.ver.outputs.v }}" "dist/Sampajanna-${{ steps.ver.outputs.v }}-macos-intel-${{ steps.ver.outputs.c }}.pkg"
           shasum -a 256 dist/*.pkg
       - name: Thử cài và mở ứng dụng (macOS)
         run: |
@@ -294,10 +290,6 @@ jobs:
           codesign --verify --deep "/Applications/Uninstall Sampajanna.app"
           find /Applications/Sampajanna.app/Contents -maxdepth 3 | head -60
           test -e /Applications/Sampajanna.app/Contents/PlugIns/platforms/libqcocoa.dylib || { echo "THIẾU libqcocoa"; exit 1; }
-          # Tờ khai Hub phải có mặt, đúng JSON, và mọi lệnh trỏ tới ứng dụng vừa cài (đặc tả 05 mục 6.2).
-          M="/Library/Application Support/DhammaWare/members/sampajanna.json"
-          test -f "$M" || { echo "THIẾU tờ khai Hub"; exit 1; }
-          python3 -c "import json,sys; m=json.load(open(sys.argv[1])); assert m['ma']=='sampajanna'; assert set(m['lenh'])=={'tong-quan','may','pin','kiem-tra','canh-bao','cai-dat'}; assert all(v[0]=='/Applications/Sampajanna.app/Contents/MacOS/Sampajanna' for v in m['lenh'].values())" "$M"
           open /Applications/Sampajanna.app
           sleep 10
           screencapture -x dist/chup-macos.png || true
@@ -311,7 +303,7 @@ jobs:
           pgrep -fl Sampajanna || { echo "Ứng dụng tắt khi có tham số -psn"; exit 1; }
           pkill Sampajanna || true
           sleep 2
-          # Gỡ (đặc tả 05 mục 6.4, T18): dữ liệu, LaunchAgent, tờ khai, ứng dụng, bộ gỡ đều mất; thư mục cha còn.
+          # Gỡ (đặc tả 05 mục 6.4, T18): dữ liệu, LaunchAgent, ứng dụng, bộ gỡ đều mất; thư mục cha còn.
           U="/Applications/Uninstall Sampajanna.app/Contents/MacOS/uninstall"
           mkdir -p "$HOME/Library/LaunchAgents" "$HOME/Library/Application Support/DhammaWare/sampajanna" "$HOME/Library/Application Support/DhammaWare/trang-thai"
           echo x > "$HOME/Library/LaunchAgents/org.dhammaware.sampajanna.plist"
@@ -323,13 +315,12 @@ jobs:
           test ! -e "$HOME/Library/LaunchAgents/org.dhammaware.sampajanna.plist" || { echo "Còn LaunchAgent"; exit 1; }
           "$U" user delete
           test ! -e "$HOME/Library/Application Support/DhammaWare/sampajanna" || { echo "Còn dữ liệu sau khi chọn xoá"; exit 1; }
-          test ! -e "$HOME/Library/Application Support/DhammaWare/trang-thai/sampajanna.json" || { echo "Còn kênh Hub"; exit 1; }
+          test ! -e "$HOME/Library/Application Support/DhammaWare/trang-thai/sampajanna.json" || { echo "Còn tệp trạng thái cũ"; exit 1; }
           test -f "$HOME/Library/Application Support/DhammaWare/trang-thai/ung-dung-khac.json" || { echo "Xoá nhầm tệp của ứng dụng khác"; exit 1; }
           rm -f "$HOME/Library/Application Support/DhammaWare/trang-thai/ung-dung-khac.json"
           sudo "$U" system self
           { find /Applications -maxdepth 2 2>/dev/null; find "/Library/Application Support" -maxdepth 1 2>/dev/null; } | sort > sau.txt
           test ! -e /Applications/Sampajanna.app || { echo "Còn ứng dụng"; exit 1; }
-          test ! -e "/Library/Application Support/DhammaWare/members/sampajanna.json" || { echo "Còn tờ khai Hub"; exit 1; }
           pkgutil --pkgs | grep -q '^org.dhammaware.sampajanna' && { echo "Còn biên lai gói"; exit 1; }
           find "/Library/Application Support/DhammaWare" -maxdepth 2 | sort
           diff truoc.txt sau.txt || true

@@ -302,22 +302,8 @@ Verdict Engine::verdictNow() const {
     return v;
 }
 
-HubStatus Engine::hubStatus() const {
-    std::optional<Severity> mx;
-    for (const auto& a : alerts_) if (a.closedAt == 0 && (!mx || a.severity > *mx)) mx = a.severity;
-    const Lang lang = cfg_.lang == "en" ? Lang::En : Lang::Vi;   // "auto" về tiếng Việt; ứng dụng gửi mã ngôn ngữ đã chọn
-    const int64_t until = inQuiet_ ? quietEndsAt(clk_.nowUnix(), clk_, cfg_) : 0;
-    return hubStatusFrom(verdictNow(), mx, inQuiet_, until, lang);
-}
-
 void Engine::finishVerdict(Effects& e) {
     e.verdict = verdictNow();
-    std::optional<Severity> mx;
-    for (const auto& a : alerts_) if (a.closedAt == 0 && (!mx || a.severity > *mx)) mx = a.severity;
-    if (haveVerdict_ && mx != lastMaxSev_) e.statusDirty = true;
-    lastMaxSev_ = mx;
-    if (!haveVerdict_ || e.verdict.level != lastVerdict_.level || e.verdict.code != lastVerdict_.code || e.verdict.sentence != lastVerdict_.sentence)
-        e.statusDirty = true;
     lastVerdict_ = e.verdict; haveVerdict_ = true;
 }
 
@@ -401,7 +387,6 @@ Effects Engine::onTimer() {
             st_.lastNotify = now; e.stateDirty = true;
         }
     }
-    if (quiet != inQuiet_) e.statusDirty = true;
     inQuiet_ = quiet;
     e.stateDirty = true;     // nhịp sống: Sampler ghi run.beat kèm trạng thái
     e.verdict = verdictNow();
@@ -412,7 +397,6 @@ Effects Engine::setConfig(const Config& c) {
     Effects e;
     cfg_ = c;
     const bool quiet = inQuietHours(clk_.local(clk_.nowUnix()), cfg_);
-    if (quiet != inQuiet_) e.statusDirty = true;
     inQuiet_ = quiet;
     e.verdict = verdictNow();
     return e;

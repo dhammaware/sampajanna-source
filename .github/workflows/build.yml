@@ -106,7 +106,7 @@ jobs:
       - name: In số liệu đọc được (sj_probe)
         shell: bash
         run: |
-          if [ -f build/Release/sj_probe.exe ]; then build/Release/sj_probe.exe --json; else build/sj_probe --json; fi
+          if [ -f build/Release/sj_probe.exe ]; then build/Release/sj_probe.exe; else build/sj_probe; fi
       - name: Kiểm có dựng được ứng dụng có giao diện
         shell: bash
         run: |

@@ -13,7 +13,7 @@ enum class PageId { Overview, Machine, Battery, Checks, Alerts, Settings };
 struct PageInfo { PageId id; const char* code; bool available1a; };
 
 const PageInfo& pageInfo(PageId id);
-size_t pageCount();                      // số trang trong bảng (tờ khai Hub dựng từ bảng này)
+size_t pageCount();                      // số trang trong bảng
 const PageInfo& pageAt(size_t i);
 // Luôn trả một trang mở được: mã lạ, rỗng, hoặc trang chưa có ở 1a thì Overview. Trả true nếu mã được nhận ra và mở được.
 bool pageFromCode(const std::string& code, PageId& out);

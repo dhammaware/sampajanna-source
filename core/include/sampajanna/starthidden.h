@@ -15,7 +15,7 @@ constexpr int64_t kStartHiddenGraceSeconds = 180;
 
 inline bool startHidden(bool backgroundFlag, bool pageFlag, int64_t nowUnix, int64_t bootUnix) {
     if (backgroundFlag) return true;
-    if (pageFlag) return false;                       // người dùng hay Hub chủ động mở một trang
+    if (pageFlag) return false;                       // người dùng chủ động mở một trang
     if (bootUnix <= 0 || nowUnix < bootUnix) return false;   // không biết giờ khởi động: giữ như cũ
     return nowUnix - bootUnix < kStartHiddenGraceSeconds;
 }

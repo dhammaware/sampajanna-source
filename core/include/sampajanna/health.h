@@ -11,7 +11,7 @@ namespace sj {
 
 enum class Level { Tot, CanXem, Nong };
 enum class Lang { Vi, En };
-const char* levelCode(Level l);   // "tot", "can-xem", "nong" (kênh trạng thái của Hub)
+const char* levelCode(Level l);   // "tot", "can-xem", "nong"
 const char* sourceLabel(Source s, Lang lang = Lang::Vi);  // nhãn nguồn số đo
 
 std::optional<double> batteryHealthPercent(const Battery& b);  // fullWh / designWh * 100
@@ -23,7 +23,7 @@ struct Verdict {
     VerdictCode code = VerdictCode::Good;
     std::optional<double> a, b;     // số để ghép câu (°C, %, ...)
     std::string topApp;             // tên ứng dụng nặng nhất, chỉ để hiển thị trên máy
-    std::string sentence;           // câu tiếng Việt cho kênh Hub (bản cũ); giao diện ghép bằng sentenceFor
+    std::string sentence;           // câu tiếng Việt (bản cũ); giao diện ghép bằng sentenceFor
 };
 
 // Tình trạng tức thời từ một mẫu, không độ trễ (Engine dùng bảng quy tắc có độ trễ cho quyết định thật).

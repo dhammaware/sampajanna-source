@@ -17,7 +17,7 @@ endif()
 
 # Lõi: không phụ thuộc Qt, dùng chung cho ba hệ.
 add_library(sj_core STATIC
-  core/src/health.cpp core/src/top.cpp core/src/calibration.cpp core/src/hub.cpp core/src/history.cpp core/src/fsutil.cpp core/src/snapshot.cpp core/src/result.cpp core/src/logger.cpp
+  core/src/health.cpp core/src/top.cpp core/src/calibration.cpp core/src/history.cpp core/src/fsutil.cpp core/src/snapshot.cpp core/src/result.cpp core/src/logger.cpp
   core/src/clock.cpp core/src/kvfile.cpp core/src/config.cpp core/src/state.cpp core/src/paths.cpp core/src/migrate.cpp core/src/quiet.cpp core/src/pages.cpp core/src/engine.cpp core/src/alerts.cpp core/src/mailbox.cpp core/src/writer.cpp core/src/sampler.cpp core/src/minijson.cpp core/src/update.cpp core/src/launchagent.cpp core/src/meditation.cpp core/src/elevation.cpp core/src/proclist.cpp core/src/trace.cpp core/src/perf.cpp core/src/endtask.cpp core/src/brand.cpp core/src/series.cpp core/src/exepath.cpp core/src/adapt.cpp core/src/noise.cpp core/src/battery_view.cpp core/src/patch.cpp
   third_party/monocypher/monocypher.c third_party/monocypher/monocypher-ed25519.c)
 target_include_directories(sj_core PUBLIC core/include)
@@ -198,15 +198,15 @@ else()
 endif()
 add_test(NAME brand COMMAND sj_brand_tests)
 
-# Thử Hub (S9)
-add_executable(sj_hub_tests tests/test_hub.cpp)
-target_link_libraries(sj_hub_tests PRIVATE sj_core)
+# Thử khởi động cùng máy
+add_executable(sj_startup_tests tests/test_startup.cpp)
+target_link_libraries(sj_startup_tests PRIVATE sj_core)
 if(MSVC)
-  target_compile_options(sj_hub_tests PRIVATE /W4 /utf-8)
+  target_compile_options(sj_startup_tests PRIVATE /W4 /utf-8)
 else()
-  target_compile_options(sj_hub_tests PRIVATE -Wall -Wextra)
+  target_compile_options(sj_startup_tests PRIVATE -Wall -Wextra)
 endif()
-add_test(NAME hub COMMAND sj_hub_tests)
+add_test(NAME startup COMMAND sj_startup_tests)
 
 # Thử kiểm bản mới (S11)
 add_executable(sj_update_tests tests/test_update.cpp)
