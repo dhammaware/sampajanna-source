@@ -51,6 +51,7 @@
 #include <QPainterPath>
 #include <QProgressBar>
 #include <QScreen>
+#include <QWindow>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSettings>
@@ -158,6 +159,10 @@ class ClickCard : public QFrame {
 public:
     std::function<void()> onClick;
 protected:
+    void mousePressEvent(QMouseEvent* e) override {
+        if (onClick && e->button() == Qt::LeftButton) e->accept();   // nhận lần bấm để không biến thành kéo cửa sổ
+        else QFrame::mousePressEvent(e);
+    }
     void mouseReleaseEvent(QMouseEvent* e) override {
         QFrame::mouseReleaseEvent(e);
         if (e->button() == Qt::LeftButton && rect().contains(e->pos()) && onClick) onClick();
@@ -267,6 +272,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), history_(History:
         });
         tray_->show();
     }
+    if (QScreen* ps = QGuiApplication::primaryScreen())
+        connect(ps, &QScreen::availableGeometryChanged, this, [this] { QTimer::singleShot(200, this, [this] { keepTitleBarReachable(); }); });
     connect(qApp, &QApplication::aboutToQuit, this, [] { throttleRestore(); });
     connect(qApp, &QApplication::aboutToQuit, this, [this] { service_->markCleanExit(); service_->stop(); });
 }
@@ -2166,7 +2173,35 @@ void MainWindow::refreshCalibration() {
 }
 
 // ---------- Sự kiện cửa sổ ----------
-void MainWindow::showEvent(QShowEvent* e) { QMainWindow::showEvent(e); wasOnScreen_ = onScreen(); if (service_) service_->setVisible(true); refresh(); }
+// Bấm chuột trái vào chỗ trống (mọi nút, ô nhập, bảng đã nhận lần bấm nên không tới đây) thì nhờ hệ điều hành
+// kéo cửa sổ. Dùng khi thanh tiêu đề bị che. Đã phóng to hoặc toàn màn hình thì không kéo.
+void MainWindow::mousePressEvent(QMouseEvent* e) {
+    if (e->button() == Qt::LeftButton && !isMaximized() && !isFullScreen() && windowHandle()) {
+        windowHandle()->startSystemMove();
+        e->accept();
+        return;
+    }
+    QMainWindow::mousePressEvent(e);
+}
+
+// Đưa cửa sổ về chỗ thanh tiêu đề còn bấm được: không nằm trên mép trên của vùng làm việc (phần không bị thanh
+// tác vụ che), không trôi quá xa ra ngoài màn hình.
+void MainWindow::keepTitleBarReachable() {
+    if (isMaximized() || isFullScreen() || isMinimized()) return;
+    QScreen* sc = screen();
+    if (!sc) sc = QGuiApplication::primaryScreen();
+    if (!sc) return;
+    const QRect av = sc->availableGeometry();
+    const QRect f = frameGeometry();
+    int dx = 0, dy = 0;
+    if (f.top() < av.top()) dy = av.top() - f.top();
+    else if (f.top() > av.bottom() - 48) dy = (av.bottom() - 48) - f.top();
+    if (f.right() < av.left() + 120) dx = av.left() + 120 - f.right();
+    else if (f.left() > av.right() - 120) dx = (av.right() - 120) - f.left();
+    if (dx || dy) move(pos() + QPoint(dx, dy));
+}
+
+void MainWindow::showEvent(QShowEvent* e) { QMainWindow::showEvent(e); QTimer::singleShot(0, this, [this] { keepTitleBarReachable(); }); wasOnScreen_ = onScreen(); if (service_) service_->setVisible(true); refresh(); }
 void MainWindow::hideEvent(QHideEvent* e) { QMainWindow::hideEvent(e); wasOnScreen_ = false; if (noise_) noise_->stopLive(NoisePage::LiveEnd::Hidden); if (service_) service_->setVisible(countDlg_ != nullptr); }   // đang đếm lùi: vẫn đọc dày
 
 // Cửa sổ có đang hiện cho người dùng thấy không: thu nhỏ vào Dock hay thanh tác vụ thì Qt vẫn báo isVisible()
