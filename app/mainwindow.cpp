@@ -299,6 +299,7 @@ void MainWindow::applyTheme() {
     if (footMic_) footMic_->setStyleSheet(QString("color:%1;font-weight:700;").arg(g_pal.wn.name()));
     if (alerts_) alerts_->setSkin(g_pal);
     if (update_) update_->setSkin(g_pal);
+    if (speed_) speed_->setSkin(g_pal);
     qApp->setStyleSheet(sj::styleSheet(g_pal));
     updateBar();
     if (stack_) goTo(stack_->currentIndex());   // tô lại biểu tượng menu theo màu mới
@@ -993,6 +994,16 @@ QWidget* MainWindow::pageCare() {
         cards->addWidget(f, 0, i); cards->setColumnStretch(i, 1);
     }
     v->addLayout(cards);
+
+    // Đo tốc độ mạng (M-Lab): chỉ khi bản này bật và hệ điều hành đủ mới
+    if (SJ_SPEEDTEST && speedSupported()) {
+        SpeedConfig sc;
+        sc.locate = QUrl(QStringLiteral("https://locate.measurementlab.net/v2/nearest/ndt/ndt7"));
+        sc.clientVersion = QStringLiteral(SJ_VERSION);
+        sc.stateFile = QString::fromStdString(sj::dataDir() + "/speedtest.ini");
+        speed_ = new SpeedCard(sc, g_pal);
+        v->addWidget(speed_);
+    }
 
     // Giải phóng bộ nhớ: Windows có nút thu gọn; hệ khác chỉ cho xem (hệ điều hành tự quản lý)
     {
@@ -2339,6 +2350,7 @@ void MainWindow::changeEvent(QEvent* e) {
             if (dark != g_pal.dark) { applyTheme(); refresh(); }
         }
     }
+    if (e->type() == QEvent::WindowStateChange && speed_ && !onScreen()) speed_->stopForHidden();
     if (e->type() == QEvent::WindowStateChange && noise_ && !onScreen()) noise_->stopLive(NoisePage::LiveEnd::Hidden);
     if (e->type() == QEvent::WindowStateChange && service_) {
         const bool on = onScreen();

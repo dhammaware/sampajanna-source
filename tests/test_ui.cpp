@@ -33,6 +33,8 @@
 
 using namespace sj;
 
+void testSpeed(int& total, int& fails);   // tests/test_speed.cpp: máy chủ giả ngay trên máy này
+
 static int fails = 0, total = 0;
 #define CHECK(c) do { ++total; if (!(c)) { ++fails; std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); } } while (0)
 
@@ -340,9 +342,14 @@ static void testCompact() {
 int main(int argc, char** argv) {
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QApplication app(argc, argv);
+    if (argc > 1 && QByteArray(argv[1]) == "speed") {   // chỉ thử đo tốc độ (CI chạy trên Windows, macOS)
+        testSpeed(total, fails);
+        std::printf("%d/%d dat (đo tốc độ)\n", total - fails, total);
+        return fails ? 1 : 0;
+    }
     testKeys(); testQuotes(); testSecurityParse(); testMaintParse(); testInfoButton();
     std::printf("%d/%d dat\n", total - fails, total);
-    testSkins(); testBanner(); testAlerts(); testUpdatePage(); testCompact();
+    testSkins(); testBanner(); testAlerts(); testUpdatePage(); testCompact(); testSpeed(total, fails);
     std::printf("%d/%d dat (sau Cảnh báo)\n", total - fails, total);
     return fails ? 1 : 0;
 }
