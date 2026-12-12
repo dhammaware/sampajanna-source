@@ -50,11 +50,14 @@ public:
 
 signals:
     void expandRequested();
+    void minimizeRequested();
+    void closeRequested();
     void speedChanged(int seconds);
     void resourceChanged(int resource);
 
 protected:
     bool event(QEvent* e) override;
+    void paintEvent(QPaintEvent*) override;
     void keyPressEvent(QKeyEvent* e) override;   // mũi tên trái, phải đổi mục; Esc mở rộng
 
 private:

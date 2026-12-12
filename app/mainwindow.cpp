@@ -12,6 +12,7 @@
 #include "alertspage.h"
 #include "updatepage.h"
 #include "compactview.h"
+#include "deskwidget.h"
 #include <functional>
 #include "i18n.h"
 #include "banner.h"
@@ -224,6 +225,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), history_(History:
     compactSpeed_ = st.value("compactSpeed", 1).toInt();
     if (compactSpeed_ != 0 && compactSpeed_ != 2 && compactSpeed_ != 5) compactSpeed_ = 1;
     compactRes_ = st.value("compactRes", 0).toInt() == 1 ? 1 : 0;
+    widgetOn_ = st.value("widgetOn", false).toBool();
+    widgetTop_ = st.value("widgetTop", true).toBool();
+    widgetSec_ = st.value("widgetSec", 5).toInt();
+    if (widgetSec_ != 2 && widgetSec_ != 10) widgetSec_ = 5;
     scheduled_ = st.value("medScheduled", false).toBool();
     scheduleStartMin_ = st.value("medStart", 22 * 60).toInt();
     scheduleEndMin_ = st.value("medEnd", 7 * 60).toInt();
@@ -261,6 +266,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), history_(History:
     service_->start(currentConfig());
     connect(service_, &Service::notifyRequested, this, &MainWindow::onNotify);
     service_->setVisible(false);   // cửa sổ chưa hiện; showEvent đặt lại thành dày
+    fullFlags_ = windowFlags();
+    if (widgetOn_) setWidgetOn(true);
     staleTimer_ = new QTimer(this);
     connect(staleTimer_, &QTimer::timeout, this, &MainWindow::checkStale);
     staleTimer_->start(5000);
@@ -284,7 +291,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), history_(History:
     connect(qApp, &QApplication::aboutToQuit, this, [this] { service_->markCleanExit(); service_->stop(); });
 }
 
-MainWindow::~MainWindow() { delete fullUi_; }   // đang thu gọn thì giao diện đầy đủ không có cha
+MainWindow::~MainWindow() { delete desk_; delete fullUi_; }   // đang thu gọn thì giao diện đầy đủ không có cha
 
 void MainWindow::markCleanExit() { throttleRestore(); if (service_) service_->markCleanExit(); }
 
@@ -295,6 +302,7 @@ void MainWindow::applyTheme() {
     const bool dark = themeMode_ == ThemeMode::Dark || (themeMode_ == ThemeMode::Auto && systemIsDark());
     g_pal = sj::palette(dark, skin_);
     retintCfgIcons();
+    if (desk_) desk_->setSkin(g_pal);
     if (noise_) noise_->setSkin(g_pal);
     if (footMic_) footMic_->setStyleSheet(QString("color:%1;font-weight:700;").arg(g_pal.wn.name()));
     if (alerts_) alerts_->setSkin(g_pal);
@@ -1331,6 +1339,7 @@ QWidget* MainWindow::pageConfig() {
         QSettings().setValue("lang", code);
         setLang(code == "vi" ? Lang::Vi : Lang::En);
         service_->applyConfig(currentConfig());   // câu trong ứng dụng theo ngôn ngữ đã chọn
+        if (desk_) { desk_->hide(); desk_->deleteLater(); desk_ = nullptr; setWidgetOn(true); }   // ô nhỏ cũng đổi chữ
         QTimer::singleShot(0, this, &MainWindow::buildUi);   // dựng lại sau khi thoát khỏi tín hiệu
     });
 
@@ -1356,6 +1365,33 @@ QWidget* MainWindow::pageConfig() {
     auto* onTop = new QCheckBox(T("cfg.compacttop")); onTop->setChecked(compactTop_);
     connect(onTop, &QCheckBox::toggled, this, [this](bool on) { compactTop_ = on; QSettings().setValue("compactTop", on); });
     b->addWidget(withInfo(onTop, "compacttop"));
+
+    // Ô nhỏ trên màn hình (Sư duyệt mẫu 12/12/2026): tắt sẵn.
+    QFrame* cBg = box(T("cfg.g.bg"), &b);
+    auto* wOn = new QCheckBox(T("cfg.widget")); wOn->setChecked(widgetOn_);
+    widgetCheck_ = wOn;
+    b->addWidget(withInfo(wOn, "widgetshow"));
+    auto* wSub = label(T("cfg.widget.sub"), "sub"); wSub->setWordWrap(true); b->addWidget(wSub);
+    auto* wTop = new QCheckBox(T("cfg.widgettop")); wTop->setChecked(widgetTop_);
+    b->addWidget(withInfo(wTop, "widgettop"));
+    auto* wRate = new QComboBox;
+    for (int s : {2, 5, 10}) wRate->addItem(T("compact.every").arg(s), s);
+    wRate->setCurrentIndex(wRate->findData(widgetSec_));
+    auto* rRate = new QHBoxLayout; rRate->addWidget(new QLabel(T("cfg.widgetrate"))); rRate->addStretch(); rRate->addWidget(withInfo(wRate, "widgetrate"));
+    b->addLayout(rRate);
+    wTop->setEnabled(widgetOn_); wRate->setEnabled(widgetOn_);
+    connect(wOn, &QCheckBox::toggled, this, [this](bool on) { setWidgetOn(on); });
+    connect(wOn, &QCheckBox::toggled, wTop, &QWidget::setEnabled);
+    connect(wOn, &QCheckBox::toggled, wRate, &QWidget::setEnabled);
+    connect(wTop, &QCheckBox::toggled, this, [this](bool on) {
+        widgetTop_ = on; QSettings().setValue("widgetTop", on);
+        if (desk_) desk_->setOnTop(on);
+    });
+    connect(wRate, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this, wRate](int) {
+        widgetSec_ = wRate->currentData().toInt(); QSettings().setValue("widgetSec", widgetSec_);
+        if (desk_) desk_->setInterval(widgetSec_);
+        if (service_) service_->applyConfig(currentConfig());
+    });
 
     QFrame* cNotice = box(T("cfg.g.notice"), &b);
     auto* nt = new QCheckBox(T("cfg.notify")); nt->setChecked(notify_);
@@ -1474,6 +1510,7 @@ QWidget* MainWindow::pageConfig() {
     w->addCard(cLook, true, "theme");
     w->addCard(cNotice, false, "bell");
     w->addCard(cHot, false, "heat");
+    w->addCard(cBg, false, "machine");
     QWidget* cMic = noise_ ? noise_->settingsSection() : nullptr;
     if (cMic) w->addCard(cMic, true, "mic");
     w->addCard(cData, false, "data");
@@ -1489,6 +1526,7 @@ Config MainWindow::currentConfig() const {
     c.lang = lang() == Lang::En ? "en" : "vi";
     c.updateEnabled = updateAuto_;
     if (compact_) { c.lightView = true; c.viewSec = compactSpeed_; }
+    c.widgetSec = widgetOn_ ? widgetSec_ : 0;
     return c;
 }
 
@@ -1532,14 +1570,16 @@ void MainWindow::enterCompact(int resource) {
         if (service_) service_->applyConfig(currentConfig());
     });
     connect(compact_, &CompactView::resourceChanged, this, [this](int r) { compactRes_ = r; QSettings().setValue("compactRes", r); });
+    connect(compact_, &CompactView::minimizeRequested, this, &QWidget::showMinimized);
+    connect(compact_, &CompactView::closeRequested, this, &QWidget::close, Qt::QueuedConnection);
     fullUi_ = takeCentralWidget();
     fullUi_->hide();
     setCentralWidget(compact_);
-    setMinimumSize(360, 300);
-    if (compactGeometry_.isValid()) setGeometry(compactGeometry_);
-    else resize(470, 420);
+    const QSize least(360, qMax(320, compact_->minimumSizeHint().height()));
+    setMinimumSize(least);
+    const QRect to = compactGeometry_.isValid() ? compactGeometry_ : QRect(fullGeometry_.topLeft(), QSize(470, 450));
+    applyCompactFlags(to);
     compact_->setFocus();
-    applyOnTop();
     if (service_) service_->applyConfig(currentConfig());
 }
 
@@ -1554,22 +1594,50 @@ void MainWindow::leaveCompact() {
     setCentralWidget(fullUi_);
     fullUi_->show();
     fullUi_ = nullptr;
-    applyOnTop();
     setMinimumSize(fullMinimum_);
-    setGeometry(fullGeometry_);
+    applyCompactFlags(fullGeometry_);
     if (fullWasMaximized_) showMaximized();
     applyNarrow();
     if (service_) service_->applyConfig(currentConfig());
     refresh();
 }
 
-void MainWindow::applyOnTop() {
-    const bool on = compact_ && compactTop_;
-    if (bool(windowFlags() & Qt::WindowStaysOnTopHint) == on) return;
+void MainWindow::applyCompactFlags(const QRect& geometry) {
+    Qt::WindowFlags f = fullFlags_;
+    if (compact_) {
+        // Không khung; vẫn giữ quyền thu xuống để bấm biểu tượng trên thanh tác vụ hoạt động như cửa sổ thường.
+        f |= Qt::FramelessWindowHint | Qt::WindowSystemMenuHint | Qt::WindowMinimizeButtonHint;
+        if (compactTop_) f |= Qt::WindowStaysOnTopHint;
+    }
     const bool shown = isVisible();
-    setWindowFlag(Qt::WindowStaysOnTopHint, on);   // đổi cờ làm Qt ẩn cửa sổ: hiện lại
-    if (shown) show();
+    if (f != windowFlags()) setWindowFlags(f);   // đổi cờ làm Qt ẩn cửa sổ: đặt chỗ rồi hiện lại
+    setGeometry(geometry);
+    if (shown && !isVisible()) show();
 }
+
+void MainWindow::setWidgetOn(bool on) {
+    widgetOn_ = on;
+    QSettings().setValue("widgetOn", on);
+    if (widgetCheck_) { const QSignalBlocker block(widgetCheck_); widgetCheck_->setChecked(on); }
+    if (on && !desk_) {
+        desk_ = new DeskWidget(appIcon().pixmap(14, 14));
+        desk_->setSkin(g_pal);
+        desk_->setInterval(widgetSec_);
+        desk_->setOnTop(widgetTop_);
+        connect(desk_, &DeskWidget::openRequested, this, [this] { showNormal(); raise(); activateWindow(); });
+        connect(desk_, &DeskWidget::closeRequested, this, [this] { setWidgetOn(false); }, Qt::QueuedConnection);
+        connect(desk_, &DeskWidget::placed, this, [](const QPoint& p) { QSettings().setValue("widgetPos", p); });
+        desk_->placeAt(QSettings().value("widgetPos").toPoint());
+        desk_->show();
+    } else if (!on && desk_) {
+        desk_->hide();
+        desk_->deleteLater();
+        desk_ = nullptr;
+    }
+    if (service_) service_->applyConfig(currentConfig());
+}
+
+bool MainWindow::cursorOnWidget() const { return desk_ && desk_->isVisible() && desk_->frameGeometry().contains(QCursor::pos()); }
 
 void MainWindow::mouseDoubleClickEvent(QMouseEvent* e) {
     if (e->button() != Qt::LeftButton) { QMainWindow::mouseDoubleClickEvent(e); return; }
@@ -1603,14 +1671,20 @@ void MainWindow::onView() {
     for (const auto& p : lastProcs_) if (p.gpuPercent > 0) { gpuSeen_ = true; break; }
     watchHot();
     watchLoad();
-    record();
-    if (!onScreen()) return;
+    if (!v->partial) record();   // lần đọc xen giữa (thu gọn, ô nhỏ) không làm lệch nhịp các đường nhỏ
+    if (desk_) {
+        const auto& l = snap_.load;
+        desk_->addReading(v->at, l.cpuPercent ? *l.cpuPercent : -1.0,
+                          l.ramUsed && l.ramTotal && *l.ramTotal > 0 ? 100.0 * double(*l.ramUsed) / double(*l.ramTotal) : -1.0, v->net);
+    }
+    // Cửa sổ thu gọn đang thu xuống hay ẩn: vẫn giữ số đo (đọc thưa), không vẽ gì.
     if (compact_) {
         if (v->info) compact_->setHardware(QString::fromStdString(v->info->cpuName.valueOr(std::string())), snap_.load.ramTotal ? double(*snap_.load.ramTotal) : 0);
         compact_->addSample(v->at, snap_.load.cpuPercent ? *snap_.load.cpuPercent : -1.0,
                             snap_.load.ramUsed ? double(*snap_.load.ramUsed) : -1.0, snap_.load.ramTotal ? double(*snap_.load.ramTotal) : 0);
         return;
     }
+    if (!onScreen()) return;
     refresh();
 }
 
@@ -2285,7 +2359,7 @@ void MainWindow::refreshCalibration() {
 // kéo ngay lúc nhấn thì lần bấm đúp không tới được ứng dụng.
 void MainWindow::mousePressEvent(QMouseEvent* e) {
     if (e->button() == Qt::LeftButton && !isMaximized() && !isFullScreen()) {
-        dragArmed_ = true; pressPos_ = e->pos();
+        dragArmed_ = true; dragManual_ = false; pressPos_ = e->pos();
         e->accept();
         return;
     }
@@ -2293,9 +2367,11 @@ void MainWindow::mousePressEvent(QMouseEvent* e) {
 }
 
 void MainWindow::mouseMoveEvent(QMouseEvent* e) {
-    if (dragArmed_ && (e->buttons() & Qt::LeftButton) && (e->pos() - pressPos_).manhattanLength() >= QApplication::startDragDistance()) {
-        dragArmed_ = false;
-        if (windowHandle()) windowHandle()->startSystemMove();
+    if (dragArmed_ && (e->buttons() & Qt::LeftButton) && (dragManual_ || (e->pos() - pressPos_).manhattanLength() >= QApplication::startDragDistance())) {
+        // Hệ điều hành kéo giúp; cửa sổ thu gọn không có thanh tiêu đề nên nếu không được thì tự dời.
+        if (!dragManual_ && windowHandle() && windowHandle()->startSystemMove()) dragArmed_ = false;
+        else if (compact_) { dragManual_ = true; move(pos() + e->pos() - pressPos_); }
+        else dragArmed_ = false;
         e->accept();
         return;
     }

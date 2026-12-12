@@ -9,6 +9,7 @@
 #include "sampajanna/calibration.h"
 #include "sampajanna/datahealth.h"
 #include "sampajanna/health.h"
+#include "sampajanna/netusage.h"
 #include "sampajanna/state.h"
 #include "sampajanna/static_info.h"
 #include "sampajanna/top.h"
@@ -30,6 +31,8 @@ struct View {
     uint32_t seq = 0;           // tăng dần: giao diện bỏ qua bản cũ
     int64_t at = 0;             // steadyMs lúc dựng
     Snapshot snap;
+    bool partial = false;       // lần đọc xen giữa: chỉ phần tải là mới
+    NetRate net;                // chỉ đọc khi ô nhỏ đang bật
     SamplerHealth health;
     DataHealth data;
     // do Engine điền (chỉ khi Sampler chạy với Engine)
