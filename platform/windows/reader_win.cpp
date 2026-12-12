@@ -205,8 +205,8 @@ public:
     Snapshot read() override {
         Snapshot s;
         s.unixTime = time(nullptr);
-        readBattery(s.battery);
-        readThermal(s.thermal);
+        if (has(scope_, Scope::Battery)) readBattery(s.battery);
+        if (has(scope_, Scope::Thermal)) readThermal(s.thermal);
         readLoad(s.load);
         if (has(scope_, Scope::Procs)) readProcs(s);   // nhịp thưa: Sampler có thể bỏ qua lần này
         s.scope = scope_;
@@ -307,7 +307,6 @@ private:
         if (GetSystemTimes(&idle, &kern, &user)) {
             const uint64_t i = ft64(idle), total = ft64(kern) + ft64(user);   // kern đã gồm idle
             if (prevTotal_ && total > prevTotal_) l.cpuPercent = Reading<double>::measured(100.0 * (1.0 - double(i - prevIdle_) / double(total - prevTotal_)), Source::OsCounters);
-            sysDelta_ = total - prevTotal_;
             prevIdle_ = i; prevTotal_ = total;
         }
         MEMORYSTATUSEX m{sizeof m};
@@ -361,6 +360,9 @@ private:
         PROCESSENTRY32W pe{sizeof pe};
         std::map<DWORD, Prev> now;
         const double secs = double(GetTickCount64() - prevTick_) / 1000.0;
+        // Thời gian CPU cả máy từ lần đọc TIẾN TRÌNH trước, không phải từ lần đọc tải gần nhất (nhịp đọc tải dày hơn).
+        const uint64_t sysDelta = procPrevTotal_ && prevTotal_ > procPrevTotal_ ? prevTotal_ - procPrevTotal_ : 0;
+        procPrevTotal_ = prevTotal_;
         for (BOOL ok = Process32FirstW(snap, &pe); ok; ok = Process32NextW(snap, &pe)) {
             if (pe.th32ProcessID == 0) continue;
             HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pe.th32ProcessID);
@@ -377,8 +379,9 @@ private:
             PROCESS_MEMORY_COUNTERS pmc{sizeof pmc};
             if (K32GetProcessMemoryInfo(p, &pmc, sizeof pmc)) ps.ramBytes = pmc.WorkingSetSize;
             if (auto it = prev_.find(ps.pid); it != prev_.end()) {
-                if (sysDelta_) ps.cpuPercent = 100.0 * double(cur.cpu - it->second.cpu) / double(sysDelta_);
-                if (secs > 0) ps.ioBytesPerSec = double(cur.io - it->second.io) / secs;
+                // Số nhỏ hơn lần trước (pid đã cấp cho tiến trình khác, hoặc đọc lỗi) thì bỏ, tránh tràn số không dấu.
+                if (sysDelta && cur.cpu >= it->second.cpu) ps.cpuPercent = 100.0 * double(cur.cpu - it->second.cpu) / double(sysDelta);
+                if (secs > 0 && cur.io >= it->second.io) ps.ioBytesPerSec = double(cur.io - it->second.io) / secs;
             }
             if (auto g = gpu.find(ps.pid); g != gpu.end()) ps.gpuPercent = g->second;
             now[ps.pid] = cur;
@@ -394,7 +397,7 @@ private:
     PDH_HQUERY q_ = nullptr;
     PDH_HCOUNTER zone_ = nullptr, perf_ = nullptr, gpu_ = nullptr;
     const volatile SensorShm* shm_ = nullptr;
-    uint64_t prevIdle_ = 0, prevTotal_ = 0, sysDelta_ = 0, prevTick_ = 0;
+    uint64_t prevIdle_ = 0, prevTotal_ = 0, procPrevTotal_ = 0, prevTick_ = 0;
     std::map<DWORD, Prev> prev_;
 };
 

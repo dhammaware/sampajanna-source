@@ -21,6 +21,9 @@ struct Config {
     bool autostartMac = false;           // chỉ để hiển thị lại; nguồn sự thật là tệp LaunchAgent
     int quietStartMin = 22 * 60;         // phút trong ngày, giờ địa phương
     int quietEndMin = 7 * 60;            // start > end nghĩa là qua nửa đêm
+    // Hai mục dưới chỉ sống trong lúc chạy, không ghi vào cau-hinh.ini:
+    int viewSec = 0;                     // nhịp đọc khi cửa sổ đang hiện (giây); 0: theo sampleLevel. Không đổi nhịp nền.
+    bool lightView = false;              // đang ở cửa sổ thu gọn: chỉ cần CPU, RAM; danh sách tiến trình đọc thưa như nền
 };
 
 // openProcsSec: nhịp đọc danh sách tiến trình khi cửa sổ mở (thưa hơn openSec); bgProcsSec: khi chạy nền.

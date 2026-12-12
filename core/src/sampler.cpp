@@ -171,6 +171,7 @@ void Sampler::start(const Config& cfg0) {
         auto interval = [&]() -> int {
             const SampleTimes st = sampleTimes(cfg.sampleLevel);
             int ms = (visible ? st.openSec : st.bgSec) * 1000;
+            if (visible && cfg.viewSec > 0) ms = cfg.viewSec * 1000;
             if (visible && d.openMsOverride > 0) ms = d.openMsOverride;
             if (!visible && d.bgMsOverride > 0) ms = d.bgMsOverride;
             // Thích ứng nguồn điện (đặc tả hiệu quả tài nguyên mục 4): chỉ kéo dài nhịp khi đang xả pin.
@@ -213,6 +214,8 @@ void Sampler::start(const Config& cfg0) {
         int64_t selfPrevAt = clock.steadyMs();
         int64_t nextSelfAt = selfPrevAt + 60000, lastSelfWarn = -1000000000;
 
+        int64_t lastFullAt = -1;     // lần đọc đủ gần nhất (pin, nhiệt, tải) khi đang đọc dày ở cửa sổ thu gọn
+
         bool quit = false;
         while (!quit && !sh->stopped.load()) {
             bool changed = false;
@@ -223,10 +226,10 @@ void Sampler::start(const Config& cfg0) {
                     if (engine) { applyEffects(engine->setConfig(cfg)); changed = true; }
                     break;
                 case Command::SetVisible:
-                    visible = c.flag; publishInterval();
+                    visible = c.flag; publishInterval(); lastFullAt = -1;
                     if (visible) { nextAt = clock.steadyMs(); lastProcsAt = -1; }   // mở cửa sổ: đọc ngay, kể cả tiến trình
                     break;
-                case Command::RefreshNow: nextAt = clock.steadyMs(); lastProcsAt = -1; break;
+                case Command::RefreshNow: nextAt = clock.steadyMs(); lastProcsAt = -1; lastFullAt = -1; break;
                 case Command::CalibrationStart:
                     if (engine && haveSnap && kCalibrationUi == CalUi::Full) { applyEffects(engine->calibrationStart(lastSnap.battery)); changed = true; }
                     break;
@@ -288,11 +291,15 @@ void Sampler::start(const Config& cfg0) {
                 bool ok = true;
                 // Danh sách tiến trình chỉ đọc khi đến hạn; các lần khác chỉ đọc pin, nhiệt, tải.
                 const SampleTimes stp = sampleTimes(cfg.sampleLevel);
-                const int procSec = visible ? stp.openProcsSec : stp.bgProcsSec;
+                const int procSec = visible && !cfg.lightView ? stp.openProcsSec : stp.bgProcsSec;
                 const bool wantProcs = lastProcsAt < 0 || t0 - lastProcsAt >= int64_t(procSec) * 1000 - 200 ||
                                        (d.openMsOverride > 0 || d.bgMsOverride > 0);   // thử với nhịp ép sẵn: luôn đọc đủ
-                reader->setScope(wantProcs ? Scope::All : (Scope::All & ~(Scope::Procs | Scope::Gpu)));
-                try { snap = reader->read(); if (wantProcs) lastProcsAt = t0; }
+                // Cửa sổ thu gọn đọc nhanh hơn mức thường: lần xen giữa chỉ đọc tải (CPU, RAM, ổ đĩa), không đọc pin,
+                // nhiệt, tiến trình. Số xen giữa không đưa vào Engine nên cảnh báo và lịch sử giữ nhịp cũ.
+                const bool fast = visible && cfg.lightView && cfg.viewSec > 0 && cfg.viewSec < stp.openSec;
+                const bool loadOnly = fast && haveSnap && lastFullAt >= 0 && t0 - lastFullAt < int64_t(stp.openSec) * 1000 - 200;
+                reader->setScope(loadOnly ? Scope::Load : wantProcs ? Scope::All : (Scope::All & ~(Scope::Procs | Scope::Gpu)));
+                try { snap = reader->read(); if (wantProcs && !loadOnly) lastProcsAt = t0; if (!loadOnly) lastFullAt = t0; }
                 catch (...) { ok = false; }
                 if (sh->stopped.load()) break;    // bị tách trong lúc đọc: không chạm gì nữa
                 const int64_t t1 = clock.steadyMs();
@@ -300,8 +307,12 @@ void Sampler::start(const Config& cfg0) {
                 if (ok) {
                     consecutiveFails = 0;
                     health.lastReadMs = t1;
-                    lastSnap = snap; haveSnap = true;
-                    if (engine) {
+                    if (loadOnly) {   // giữ pin, nhiệt, tiến trình của lần đọc đủ gần nhất, chỉ thay phần tải
+                        lastSnap.load = snap.load; lastSnap.unixTime = snap.unixTime;
+                        std::shared_ptr<const View> cur; { std::lock_guard<std::mutex> lk(sh->m); cur = sh->latest; }
+                        Effects e; e.verdict = cur ? cur->verdict : Verdict();
+                        publish(lastSnap, &e);
+                    } else if (lastSnap = snap, haveSnap = true, engine) {
                         const Effects e = engine->onSample(snap);
                         applyEffects(e);
                         publish(snap, &e);

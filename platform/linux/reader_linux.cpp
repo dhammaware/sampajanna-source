@@ -33,8 +33,8 @@ public:
     Snapshot read() override {
         Snapshot s;
         s.unixTime = time(nullptr);
-        readBattery(s.battery);
-        readThermal(s.thermal);
+        if (has(scope_, Scope::Battery)) readBattery(s.battery);
+        if (has(scope_, Scope::Thermal)) readThermal(s.thermal);
         readLoad(s.load);
         if (has(scope_, Scope::Procs)) readProcs(s);   // nhịp thưa: Sampler có thể bỏ qua lần này
         s.scope = scope_;
@@ -114,7 +114,6 @@ private:
         if (st >> cpu >> u >> n >> s >> idle >> io >> irq >> sirq >> steal) {
             const unsigned long long busy = u + n + s + irq + sirq + steal, total = busy + idle + io;
             if (prevTotal_ && total > prevTotal_) l.cpuPercent = Reading<double>::measured(100.0 * double(busy - prevBusy_) / double(total - prevTotal_), Source::OsCounters);
-            cpuDelta_ = total - prevTotal_;
             prevBusy_ = busy; prevTotal_ = total;
         }
         std::ifstream mi("/proc/meminfo");
@@ -139,6 +138,9 @@ private:
         if (!d) return;
         const long page = sysconf(_SC_PAGESIZE);
         std::map<uint32_t, unsigned long long> now;
+        // Chia cho khoảng giữa hai lần đọc TIẾN TRÌNH, không phải lần đọc tải gần nhất.
+        const unsigned long long delta = procPrevTotal_ && prevTotal_ > procPrevTotal_ ? prevTotal_ - procPrevTotal_ : 0;
+        procPrevTotal_ = prevTotal_;
         while (dirent* e = readdir(d)) {
             const uint32_t pid = uint32_t(std::atoi(e->d_name));
             if (pid == 0) continue;
@@ -160,15 +162,15 @@ private:
             }
             const unsigned long long ticks = ut + stt;
             now[pid] = ticks;
-            if (auto it = prevProc_.find(pid); it != prevProc_.end() && cpuDelta_ > 0)
-                p.cpuPercent = 100.0 * double(ticks - it->second) / double(cpuDelta_);
+            if (auto it = prevProc_.find(pid); it != prevProc_.end() && delta > 0 && ticks >= it->second)
+                p.cpuPercent = 100.0 * double(ticks - it->second) / double(delta);
             p.ramBytes = uint64_t(rss) * uint64_t(page);
             s.procs.push_back(p);
         }
         closedir(d);
         prevProc_.swap(now);
     }
-    unsigned long long prevBusy_ = 0, prevTotal_ = 0, cpuDelta_ = 0;
+    unsigned long long prevBusy_ = 0, prevTotal_ = 0, procPrevTotal_ = 0;
     std::map<uint32_t, unsigned long long> prevProc_;
 };
 

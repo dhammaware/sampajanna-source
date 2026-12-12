@@ -55,6 +55,7 @@ class NoisePage;
 class AlertsPage;
 class UpdatePage;
 class UpdatePage;
+class CompactView;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -64,6 +65,9 @@ public:
     void markCleanExit();   // dấu thoát êm khi máy tắt hay đăng xuất
     void openPage(const QString& name);   // mã trang của core/pages (tong-quan, may, pin, canh-bao, cai-dat...)
     static QIcon appIcon();
+    bool compact() const { return compact_ != nullptr; }
+    void enterCompact(int resource = -1);   // -1: mục đã chọn lần trước
+    void leaveCompact();
 
 protected:
     void showEvent(QShowEvent*) override;
@@ -71,7 +75,9 @@ protected:
     void closeEvent(QCloseEvent*) override;
     void changeEvent(QEvent*) override;
     void resizeEvent(QResizeEvent*) override;
-    void mousePressEvent(QMouseEvent*) override;   // bấm chỗ trống của cửa sổ thì kéo được cửa sổ
+    void mousePressEvent(QMouseEvent*) override;   // giữ chỗ trống của cửa sổ rồi rê thì kéo được cửa sổ
+    void mouseMoveEvent(QMouseEvent*) override;
+    void mouseDoubleClickEvent(QMouseEvent*) override;   // bấm đúp chỗ trống: thu gọn, hoặc mở rộng lại
     void keepTitleBarReachable();   // thanh tiêu đề không được nằm dưới thanh tác vụ hay ngoài màn hình
     bool onScreen() const;
     bool wasOnScreen_ = false;
@@ -123,7 +129,19 @@ private:
     void refreshCare();
     void runMaintenance(MaintKind k);
 
+    void applyOnTop();                  // "Luôn ở trên" chỉ cho cửa sổ thu gọn
+
     Service* service_ = nullptr;
+    CompactView* compact_ = nullptr;    // khác rỗng: đang ở cửa sổ thu gọn
+    QWidget* fullUi_ = nullptr;         // giao diện đầy đủ, cất tạm khi thu gọn
+    QRect fullGeometry_, compactGeometry_;
+    QSize fullMinimum_;
+    bool fullWasMaximized_ = false;
+    bool compactTop_ = false;
+    int compactSpeed_ = 1;              // 1, 2, 5 giây; 0 tạm dừng
+    int compactRes_ = 0;
+    QPoint pressPos_;
+    bool dragArmed_ = false;
     bool stale_ = false;
     History history_;
     Snapshot snap_;

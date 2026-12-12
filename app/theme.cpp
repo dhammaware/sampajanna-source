@@ -83,6 +83,7 @@ QTableWidget::item { border-bottom: 1px solid %6; padding: 4px 8px; }
 QHeaderView::section { background: %2; color: %4; border: none; border-bottom: 1px solid %5; padding: 6px 8px; font-weight: 600; }
 QPushButton { background: %2; color: %3; border: 1px solid %5; border-radius: 6px; padding: 5px 12px; min-height: 22px; }
 QPushButton:hover { border-color: %4; }
+QPushButton[seg="true"]:checked { background: %7; color: %8; border-color: %7; font-weight: 600; }
 QPushButton[primary="true"] { background: %7; color: %8; border-color: %7; font-weight: 600; }
 QPushButton:disabled { color: %4; background: %2; border-color: %6; }
 QScrollBar:vertical { background: transparent; width: 10px; margin: 0; }
