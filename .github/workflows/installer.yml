@@ -221,6 +221,24 @@ jobs:
           if (-not (Test-Path "$dir\Sampajanna.exe")) { "Không có ứng dụng sau khi cài"; exit 1 }
           $p = Start-Process msiexec -ArgumentList "/x `"$PWD\dist\thu\Sampajanna-pawnio-loi.msi`" /qn" -Wait -PassThru
           "msiexec /x: $($p.ExitCode)"; if ($p.ExitCode -ne 0) { exit 1 }
+      - name: Thử giữ lựa chọn đọc nhiệt khi nâng cấp (Windows)
+        timeout-minutes: 8
+        shell: pwsh
+        run: |
+          # Giả lập máy đã cài bản trước có chọn PawnIO: khoá dịch vụ còn đó, bộ cài mới chạy im lặng không ghi INSTALLPAWNIO.
+          $key = "HKLM:\SYSTEM\CurrentControlSet\Services\SampajannaSensor"
+          if (Test-Path $key) { "Còn khoá dịch vụ từ bước trước"; exit 1 }
+          New-Item $key -Force | Out-Null
+          New-ItemProperty $key -Name ImagePath -PropertyType ExpandString -Value "C:\khong-co.exe" | Out-Null
+          $msi = "$PWD\dist\thu\Sampajanna-pawnio-loi.msi"
+          $p = Start-Process msiexec -ArgumentList "/i `"$msi`" /qn /l*v `"$PWD\dist\cai-giu-nhiet.log`"" -Wait -PassThru
+          "msiexec: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { Get-Content dist\cai-giu-nhiet.log -Tail 60; exit 1 }
+          $sensor = "C:\Program Files\DhammaWare\Sampajanna\sj_sensor.exe"
+          if (-not (Test-Path $sensor)) { "Mất dịch vụ đọc nhiệt khi nâng cấp"; exit 1 }
+          "Giữ được lựa chọn đọc nhiệt"
+          $p = Start-Process msiexec -ArgumentList "/x `"$msi`" /qn" -Wait -PassThru
+          "msiexec /x: $($p.ExitCode)"; if ($p.ExitCode -ne 0) { exit 1 }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -230,6 +248,7 @@ jobs:
             dist/cai-dat.log
             dist/go.log
             dist/cai-pawnio-loi.log
+            dist/cai-giu-nhiet.log
           retention-days: 14
       - uses: actions/upload-artifact@v4
         if: always()
