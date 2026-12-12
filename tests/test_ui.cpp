@@ -33,6 +33,8 @@
 
 using namespace sj;
 
+void testSpeed(int& total, int& fails);   // tests/test_speed.cpp: máy chủ giả ngay trên máy này
+
 static int fails = 0, total = 0;
 #define CHECK(c) do { ++total; if (!(c)) { ++fails; std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); } } while (0)
 
@@ -342,7 +344,7 @@ int main(int argc, char** argv) {
     QApplication app(argc, argv);
     testKeys(); testQuotes(); testSecurityParse(); testMaintParse(); testInfoButton();
     std::printf("%d/%d dat\n", total - fails, total);
-    testSkins(); testBanner(); testAlerts(); testUpdatePage(); testCompact();
+    testSkins(); testBanner(); testAlerts(); testUpdatePage(); testCompact(); testSpeed(total, fails);
     std::printf("%d/%d dat (sau Cảnh báo)\n", total - fails, total);
     return fails ? 1 : 0;
 }
