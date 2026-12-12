@@ -33,8 +33,8 @@ public:
     Snapshot read() override {
         Snapshot s;
         s.unixTime = time(nullptr);
-        readBattery(s.battery);
-        readThermal(s.thermal);
+        if (has(scope_, Scope::Battery)) readBattery(s.battery);
+        if (has(scope_, Scope::Thermal)) readThermal(s.thermal);
         readLoad(s.load);
         if (has(scope_, Scope::Procs)) readProcs(s);   // nhịp thưa: Sampler có thể bỏ qua lần này
         s.scope = scope_;

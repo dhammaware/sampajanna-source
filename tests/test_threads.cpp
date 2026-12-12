@@ -29,9 +29,12 @@ private:
 struct FakeReader : Reader {
     std::atomic<int>* reads; std::atomic<int>* inRead; std::atomic<int>* overlap;
     std::atomic<bool>* block; bool throws = false; double hot = 0;
+    std::atomic<int>* loadOnly = nullptr; std::atomic<int>* withProcs = nullptr;   // đếm theo phạm vi được đòi
     Snapshot read() override {
         if (++*inRead > 1) ++*overlap;
         ++*reads;
+        if (loadOnly && scope_ == Scope::Load) ++*loadOnly;
+        if (withProcs && has(scope_, Scope::Procs)) ++*withProcs;
         while (block && block->load()) std::this_thread::sleep_for(milliseconds(5));
         --*inRead;
         if (throws) throw 1;
@@ -131,6 +134,26 @@ static Sampler::Deps depsFor(FakeReader proto, const Clock* clk, int openMs, int
     d.makeReader = [proto] { auto r = std::unique_ptr<FakeReader>(new FakeReader(proto)); return std::unique_ptr<Reader>(std::move(r)); };
     d.clock = clk; d.openMsOverride = openMs; d.bgMsOverride = bgMs;
     return d;
+}
+
+// Cửa sổ thu gọn 1 giây: xen lần chỉ đọc tải, không đọc tiến trình dày, ẩn cửa sổ thì về đúng nhịp nền cũ.
+static void testCompactRhythm() {
+    static SystemClock clk;
+    std::atomic<int> reads{0}, inRead{0}, overlap{0}, loadOnly{0}, withProcs{0};
+    FakeReader proto; proto.reads = &reads; proto.inRead = &inRead; proto.overlap = &overlap; proto.block = nullptr;
+    proto.loadOnly = &loadOnly; proto.withProcs = &withProcs;
+    Sampler s(depsFor(proto, &clk, 0, 0), nullptr);
+    Config c; c.lightView = true; c.viewSec = 1;
+    s.start(c);
+    Command v; v.kind = Command::SetVisible; v.flag = true; s.post(v);
+    sleepMs(3600);
+    CHECK(s.currentIntervalMs() == 1000);
+    CHECK(reads >= 4 && loadOnly >= 1);
+    CHECK(withProcs <= 2);                        // lần đầu (lúc khởi động) và lần mở cửa sổ; 60 giây sau mới lại
+    v.flag = false; s.post(v);
+    sleepMs(200);
+    CHECK(s.currentIntervalMs() == sampleTimes("medium").bgSec * 1000);
+    CHECK(s.stop(milliseconds(2000)));
 }
 
 // S-1 và I-7 (phần lõi): nhịp, SetVisible đổi nhịp, không đọc chồng, thứ tự seq
@@ -329,7 +352,7 @@ static void testSamplerUpdate() {
 }
 
 int main() {
-    testMailBox(); testWriter(); testSamplerRhythm(); testSamplerStall(); testSamplerThrows(); testSamplerEngine(); testSamplerUpdate();
+    testMailBox(); testWriter(); testCompactRhythm(); testSamplerRhythm(); testSamplerStall(); testSamplerThrows(); testSamplerEngine(); testSamplerUpdate();
     std::printf("%d/%d kiểm đạt\n", total - fails, total);
     return fails ? 1 : 0;
 }

@@ -28,6 +28,7 @@
 #include <QTabBar>
 #include <QTimer>
 #include <QVBoxLayout>
+#include "../app/compactview.h"
 #include <cstdio>
 
 using namespace sj;
@@ -309,12 +310,39 @@ static void testUpdatePage() {
     CHECK(checks == 1);
 }
 
+// Cửa sổ thu gọn: mọi điều khiển có (i) ở cả hai ngôn ngữ; đổi mục, đổi nhịp, tạm dừng.
+static void testCompact() {
+    for (Lang l : {Lang::Vi, Lang::En}) {
+        setLang(l);
+        CompactView v; v.resize(470, 420); v.show();
+        v.setHardware("TEST-CPU", 8.0 * 1073741824.0);
+        CHECK(TipRegistry::interactiveWithoutTip(&v).empty());
+        CHECK(!v.controlsShown());
+        v.showControls(true); CHECK(v.controlsShown());
+        int got = -1, res = -1, expand = 0;
+        QObject::connect(&v, &CompactView::speedChanged, [&](int s) { got = s; });
+        QObject::connect(&v, &CompactView::resourceChanged, [&](int r) { res = r; });
+        QObject::connect(&v, &CompactView::expandRequested, [&] { ++expand; });
+        v.setSpeed(2); CHECK(v.speed() == 2 && got == -1);      // đặt từ ngoài không phát tín hiệu
+        auto* box = v.findChild<QComboBox*>();
+        box->setCurrentIndex(box->findData(0)); CHECK(got == 0 && v.speed() == 0);
+        v.addSample(1000, 5, 1e9, 8e9); CHECK(v.sampleCount() == 0);   // tạm dừng: đứng yên
+        box->setCurrentIndex(box->findData(1)); CHECK(got == 1);
+        for (int i = 0; i < 60; ++i) v.addSample(1000 + i * 1000, 5 + i % 7, 4e9, 8e9);
+        CHECK(v.sampleCount() > 30 && v.sampleCount() <= 37);   // chỉ giữ khoảng 30 giây
+        key(&v, Qt::Key_Right); CHECK(v.resource() == CompactView::Ram && res == CompactView::Ram);
+        key(&v, Qt::Key_Left); CHECK(v.resource() == CompactView::Cpu);
+        key(&v, Qt::Key_Escape); CHECK(expand == 1);
+    }
+    setLang(Lang::Vi);
+}
+
 int main(int argc, char** argv) {
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QApplication app(argc, argv);
     testKeys(); testQuotes(); testSecurityParse(); testMaintParse(); testInfoButton();
     std::printf("%d/%d dat\n", total - fails, total);
-    testSkins(); testBanner(); testAlerts(); testUpdatePage();
+    testSkins(); testBanner(); testAlerts(); testUpdatePage(); testCompact();
     std::printf("%d/%d dat (sau Cảnh báo)\n", total - fails, total);
     return fails ? 1 : 0;
 }

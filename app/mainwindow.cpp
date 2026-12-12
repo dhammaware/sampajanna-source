@@ -11,6 +11,7 @@
 #include "noisepage.h"
 #include "alertspage.h"
 #include "updatepage.h"
+#include "compactview.h"
 #include <functional>
 #include "i18n.h"
 #include "banner.h"
@@ -219,6 +220,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), history_(History:
     notify_ = st.value("notify", true).toBool();
     updateAuto_ = st.value("updateAuto", true).toBool();
     meditating_ = st.value("meditating", false).toBool();
+    compactTop_ = st.value("compactTop", false).toBool();
+    compactSpeed_ = st.value("compactSpeed", 1).toInt();
+    if (compactSpeed_ != 0 && compactSpeed_ != 2 && compactSpeed_ != 5) compactSpeed_ = 1;
+    compactRes_ = st.value("compactRes", 0).toInt() == 1 ? 1 : 0;
     scheduled_ = st.value("medScheduled", false).toBool();
     scheduleStartMin_ = st.value("medStart", 22 * 60).toInt();
     scheduleEndMin_ = st.value("medEnd", 7 * 60).toInt();
@@ -279,7 +284,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), history_(History:
     connect(qApp, &QApplication::aboutToQuit, this, [this] { service_->markCleanExit(); service_->stop(); });
 }
 
-MainWindow::~MainWindow() = default;
+MainWindow::~MainWindow() { delete fullUi_; }   // đang thu gọn thì giao diện đầy đủ không có cha
 
 void MainWindow::markCleanExit() { throttleRestore(); if (service_) service_->markCleanExit(); }
 
@@ -469,6 +474,9 @@ QWidget* MainWindow::pageOverview() {
     quote_ = new QLabel; quote_->setProperty("sub", true); quote_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     quote_->setStyleSheet("font-family:'Source Serif 4','Georgia',serif; font-style:italic; font-size:13px;");
     head->addWidget(stateTitle_); head->addWidget(quote_, 1);
+    auto* shrink = new QPushButton(T("compact.shrink"));
+    connect(shrink, &QPushButton::clicked, this, [this] { enterCompact(); }, Qt::QueuedConnection);
+    head->addWidget(withInfo(shrink, "compactshrink"));
     v->addLayout(head);
 
     // Ngũ Uẩn: năm thẻ ngang, bấm để mở chi tiết
@@ -1345,6 +1353,10 @@ QWidget* MainWindow::pageConfig() {
         skin_ = i == 1 ? Skin::Temple : Skin::Default; QSettings().setValue("skin", i); applyTheme(); refresh();
     });
 
+    auto* onTop = new QCheckBox(T("cfg.compacttop")); onTop->setChecked(compactTop_);
+    connect(onTop, &QCheckBox::toggled, this, [this](bool on) { compactTop_ = on; QSettings().setValue("compactTop", on); });
+    b->addWidget(withInfo(onTop, "compacttop"));
+
     QFrame* cNotice = box(T("cfg.g.notice"), &b);
     auto* nt = new QCheckBox(T("cfg.notify")); nt->setChecked(notify_);
     connect(nt, &QCheckBox::toggled, this, [this](bool on) {
@@ -1476,6 +1488,7 @@ Config MainWindow::currentConfig() const {
     c.notifyEnabled = notify_;
     c.lang = lang() == Lang::En ? "en" : "vi";
     c.updateEnabled = updateAuto_;
+    if (compact_) { c.lightView = true; c.viewSec = compactSpeed_; }
     return c;
 }
 
@@ -1494,7 +1507,79 @@ void MainWindow::openPage(const QString& name) {
     case PageId::Alerts: page = 5; break;
     case PageId::Settings: page = 6; break;
     }
+    leaveCompact();
     goTo(page);
+}
+
+// ---------- Cửa sổ thu gọn ----------
+void MainWindow::enterCompact(int resource) {
+    if (compact_) return;
+    if (noise_) noise_->stopLive(NoisePage::LiveEnd::Hidden);
+    if (resource >= 0) compactRes_ = resource;
+    fullWasMaximized_ = isMaximized();
+    if (fullWasMaximized_ || isFullScreen()) showNormal();
+    fullGeometry_ = geometry();
+    fullMinimum_ = minimumSize();
+    compact_ = new CompactView;
+    compact_->setResource(compactRes_);
+    if (view_ && view_->info) compact_->setHardware(QString::fromStdString(view_->info->cpuName.valueOr(std::string())), 0);
+    if (haveSnap_ && snap_.load.ramUsed && snap_.load.ramTotal)
+        compact_->addSample(view_->at, snap_.load.cpuPercent ? *snap_.load.cpuPercent : -1.0, double(*snap_.load.ramUsed), double(*snap_.load.ramTotal));
+    compact_->setSpeed(compactSpeed_);   // đặt sau số đo đầu: đang chọn Tạm dừng thì đồ thị vẫn có điểm mở đầu
+    connect(compact_, &CompactView::expandRequested, this, &MainWindow::leaveCompact, Qt::QueuedConnection);
+    connect(compact_, &CompactView::speedChanged, this, [this](int s) {
+        compactSpeed_ = s; QSettings().setValue("compactSpeed", s);
+        if (service_) service_->applyConfig(currentConfig());
+    });
+    connect(compact_, &CompactView::resourceChanged, this, [this](int r) { compactRes_ = r; QSettings().setValue("compactRes", r); });
+    fullUi_ = takeCentralWidget();
+    fullUi_->hide();
+    setCentralWidget(compact_);
+    setMinimumSize(360, 300);
+    if (compactGeometry_.isValid()) setGeometry(compactGeometry_);
+    else resize(470, 420);
+    compact_->setFocus();
+    applyOnTop();
+    if (service_) service_->applyConfig(currentConfig());
+}
+
+void MainWindow::leaveCompact() {
+    if (!compact_) return;
+    compactGeometry_ = geometry();
+    CompactView* old = compact_;
+    compact_ = nullptr;
+    takeCentralWidget();
+    old->hide();
+    old->deleteLater();
+    setCentralWidget(fullUi_);
+    fullUi_->show();
+    fullUi_ = nullptr;
+    applyOnTop();
+    setMinimumSize(fullMinimum_);
+    setGeometry(fullGeometry_);
+    if (fullWasMaximized_) showMaximized();
+    applyNarrow();
+    if (service_) service_->applyConfig(currentConfig());
+    refresh();
+}
+
+void MainWindow::applyOnTop() {
+    const bool on = compact_ && compactTop_;
+    if (bool(windowFlags() & Qt::WindowStaysOnTopHint) == on) return;
+    const bool shown = isVisible();
+    setWindowFlag(Qt::WindowStaysOnTopHint, on);   // đổi cờ làm Qt ẩn cửa sổ: hiện lại
+    if (shown) show();
+}
+
+void MainWindow::mouseDoubleClickEvent(QMouseEvent* e) {
+    if (e->button() != Qt::LeftButton) { QMainWindow::mouseDoubleClickEvent(e); return; }
+    dragArmed_ = false;
+    e->accept();
+    if (compact_) { leaveCompact(); return; }
+    // Bấm đúp trên thẻ RAM thì mở đúng mục RAM; chỗ khác thì mở mục đã chọn lần trước.
+    const QWidget* at = childAt(e->pos());
+    const bool onRam = at && tileBox_[2] && (at == tileBox_[2] || tileBox_[2]->isAncestorOf(at));
+    enterCompact(onRam ? CompactView::Ram : -1);
 }
 
 // ---------- Đọc số liệu ----------
@@ -1519,7 +1604,14 @@ void MainWindow::onView() {
     watchHot();
     watchLoad();
     record();
-    if (onScreen()) refresh();
+    if (!onScreen()) return;
+    if (compact_) {
+        if (v->info) compact_->setHardware(QString::fromStdString(v->info->cpuName.valueOr(std::string())), snap_.load.ramTotal ? double(*snap_.load.ramTotal) : 0);
+        compact_->addSample(v->at, snap_.load.cpuPercent ? *snap_.load.cpuPercent : -1.0,
+                            snap_.load.ramUsed ? double(*snap_.load.ramUsed) : -1.0, snap_.load.ramTotal ? double(*snap_.load.ramTotal) : 0);
+        return;
+    }
+    refresh();
 }
 
 // Hộp xác nhận bật hoặc tắt ngủ đông (mẫu Sư duyệt 08/12/2026). true khi người dùng bấm đồng ý.
@@ -1767,7 +1859,7 @@ void MainWindow::record() {
     }
 }
 
-void MainWindow::resizeEvent(QResizeEvent* e) { QMainWindow::resizeEvent(e); applyNarrow(); }
+void MainWindow::resizeEvent(QResizeEvent* e) { QMainWindow::resizeEvent(e); if (!compact_) applyNarrow(); }
 
 // Cửa sổ hẹp (mẫu duyệt 08/12/2026): menu chỉ biểu tượng, năm uẩn và thẻ hai cột, đồ thị xuống dưới (cho phép cuộn).
 void MainWindow::applyNarrow() {
@@ -2010,7 +2102,7 @@ void MainWindow::updateGraphs() {
 }
 
 void MainWindow::refresh() {
-    if (!stateTitle_) return;
+    if (!stateTitle_ || compact_) return;   // đang thu gọn: không vẽ giao diện đầy đủ
     // Lịch sử sức chứa chỉ thêm một điểm mỗi ngày: đọc tệp lại tối đa mỗi phút, không phải mỗi lần đọc số (chỉ tiêu ổ đĩa gần 0).
     const qint64 nowS = QDateTime::currentSecsSinceEpoch();
     if (chart_ && nowS - histAt_ >= 60) {
@@ -2188,15 +2280,26 @@ void MainWindow::refreshCalibration() {
 }
 
 // ---------- Sự kiện cửa sổ ----------
-// Bấm chuột trái vào chỗ trống (mọi nút, ô nhập, bảng đã nhận lần bấm nên không tới đây) thì nhờ hệ điều hành
-// kéo cửa sổ. Dùng khi thanh tiêu đề bị che. Đã phóng to hoặc toàn màn hình thì không kéo.
+// Giữ chuột trái ở chỗ trống (mọi nút, ô nhập, bảng đã nhận lần bấm nên không tới đây) rồi rê thì nhờ hệ điều hành
+// kéo cửa sổ. Dùng khi thanh tiêu đề bị che. Đã phóng to hoặc toàn màn hình thì không kéo. Chỉ kéo khi đã rê:
+// kéo ngay lúc nhấn thì lần bấm đúp không tới được ứng dụng.
 void MainWindow::mousePressEvent(QMouseEvent* e) {
-    if (e->button() == Qt::LeftButton && !isMaximized() && !isFullScreen() && windowHandle()) {
-        windowHandle()->startSystemMove();
+    if (e->button() == Qt::LeftButton && !isMaximized() && !isFullScreen()) {
+        dragArmed_ = true; pressPos_ = e->pos();
         e->accept();
         return;
     }
     QMainWindow::mousePressEvent(e);
+}
+
+void MainWindow::mouseMoveEvent(QMouseEvent* e) {
+    if (dragArmed_ && (e->buttons() & Qt::LeftButton) && (e->pos() - pressPos_).manhattanLength() >= QApplication::startDragDistance()) {
+        dragArmed_ = false;
+        if (windowHandle()) windowHandle()->startSystemMove();
+        e->accept();
+        return;
+    }
+    QMainWindow::mouseMoveEvent(e);
 }
 
 // Đưa cửa sổ về chỗ thanh tiêu đề còn bấm được: không nằm trên mép trên của vùng làm việc (phần không bị thanh
