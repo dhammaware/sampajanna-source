@@ -342,6 +342,11 @@ static void testCompact() {
 int main(int argc, char** argv) {
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QApplication app(argc, argv);
+    if (argc > 1 && QByteArray(argv[1]) == "speed") {   // chỉ thử đo tốc độ (CI chạy trên Windows, macOS)
+        testSpeed(total, fails);
+        std::printf("%d/%d dat (đo tốc độ)\n", total - fails, total);
+        return fails ? 1 : 0;
+    }
     testKeys(); testQuotes(); testSecurityParse(); testMaintParse(); testInfoButton();
     std::printf("%d/%d dat\n", total - fails, total);
     testSkins(); testBanner(); testAlerts(); testUpdatePage(); testCompact(); testSpeed(total, fails);

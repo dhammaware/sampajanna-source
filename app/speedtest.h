@@ -5,7 +5,7 @@
 // Đo tốc độ mạng (tab Bảo trì, Sư chốt 12/12/2026): máy đo tự viết; địa chỉ máy chủ đặt lúc dựng, mặc định rỗng (tắt).
 // Chỉ chạy khi người dùng bấm; không tự lặp, không chạy nền. Trần dữ liệu cứng 300 MB một lần (200 xuống, 100 lên).
 // Dữ liệu gửi đi là byte ngẫu nhiên; không gửi tệp hay thông tin nào của máy.
-// Phần đường truyền tách riêng: Windows dùng WinHTTP (bản Qt 5.15 không kèm OpenSSL), hệ khác dùng Qt Network.
+// Phần đường truyền tách riêng, dùng thư viện của hệ điều hành: Windows WinHTTP, macOS NSURLSession.
 #pragma once
 #include <QByteArray>
 #include <QElapsedTimer>

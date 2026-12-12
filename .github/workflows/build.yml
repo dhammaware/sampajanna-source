@@ -103,6 +103,13 @@ jobs:
       - name: Thử giao diện offscreen (I-2, I-5)
         if: runner.os == 'Linux'
         run: QT_QPA_PLATFORM=offscreen build/sj_ui_tests
+      - name: Thử đo tốc độ với máy chủ giả trên máy CI (đường truyền của Windows, macOS)
+        if: runner.os != 'Linux'
+        shell: bash
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          if [ -f build/Release/sj_ui_tests.exe ]; then build/Release/sj_ui_tests.exe speed; else build/sj_ui_tests speed; fi
       - name: In số liệu đọc được (sj_probe)
         shell: bash
         run: |

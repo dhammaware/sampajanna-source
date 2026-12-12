@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright (C) 2026 Ujudhammo. See LICENSE.
 //
-// Đường truyền của máy đo tốc độ cho macOS và Linux (Qt Network; macOS dùng SecureTransport của hệ điều hành).
-#include "speedtest.h"
+// Đường truyền chỉ dùng để THỬ trên Linux (CI), với máy chủ giả trên 127.0.0.1. Ứng dụng không dùng tệp này
+// (quy tắc C2 cấm lớp mạng này trong mã ứng dụng).
+#include "../app/speedtest.h"
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
