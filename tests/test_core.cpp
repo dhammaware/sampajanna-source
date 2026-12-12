@@ -1,13 +1,25 @@
 // SPDX-FileCopyrightText: 2026 Ujudhammo
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright (C) 2026 Ujudhammo. See LICENSE.
+#include "sampajanna/adapt.h"
 #include "sampajanna/calibration.h"
 #include "sampajanna/health.h"
 #include "sampajanna/history.h"
 #include "sampajanna/reader.h"
 #include "sampajanna/top.h"
+#include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <thread>
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
+#include <unistd.h>
+#endif
 #include "sampajanna/fsutil.h"
 #include <fstream>
 #include <sstream>
@@ -141,6 +153,55 @@ static void testReaderRuns() {
                 double(s2.load.ramTotal.valueOr(0)) / 1e9, s2.battery.present ? "có" : "không có");
 }
 
+// Sampler đọc tải nhiều lần giữa hai lần đọc tiến trình. % CPU của một tiến trình phải chia cho đúng khoảng giữa
+// hai lần đọc TIẾN TRÌNH; chia cho khoảng đọc tải gần nhất thì số bị thổi lên nhiều lần (ảnh Surface 12/12/2026).
+static void testProcCpuInterval() {
+#if defined(_WIN32)
+    const uint32_t me = uint32_t(GetCurrentProcessId());
+#else
+    const uint32_t me = uint32_t(getpid());
+#endif
+    auto r = makeReader();
+    auto busy = [](int ms) {   // một luồng chạy hết công suất: tối đa đúng một nhân
+        const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
+        volatile double x = 0;
+        while (std::chrono::steady_clock::now() < end) x = x + 1.0;
+    };
+    r->setScope(Scope::All);
+    r->read();
+    busy(1500);
+    r->setScope(Scope::All & ~(Scope::Procs | Scope::Gpu));
+    r->read();   // nhịp dày: chỉ đọc tải
+    busy(300);
+    r->setScope(Scope::All);
+    const auto s = r->read();
+    double pct = -1;
+    for (const auto& p : s.procs) if (p.pid == me) pct = p.cpuPercent;
+    const unsigned n = std::max(1u, std::thread::hardware_concurrency());
+    const double oneCore = 100.0 / n;   // % của cả máy
+    std::printf("CPU của bộ thử: %.1f%% (một nhân = %.1f%%)\n", pct, oneCore);
+    CHECK(pct >= 0);
+    CHECK(pct <= oneCore * 1.5);
+}
+
+// Chỉ in số đo (không đặt ngưỡng): thời gian CPU cho một lần đọc, để tính chi phí của mỗi nhịp đọc trên từng hệ.
+static void printReadCost() {
+    auto r = makeReader();
+    r->read();
+    auto cost = [&](Scope scope) {
+        constexpr int kReads = 100;
+        r->setScope(scope);
+        SelfUsage a, b;
+        if (!readSelfUsage(a)) return -1.0;
+        for (int i = 0; i < kReads; ++i) r->read();
+        if (!readSelfUsage(b)) return -1.0;
+        return (b.cpuSec - a.cpuSec) * 1000.0 / kReads;
+    };
+    const double loadMs = cost(Scope::All & ~(Scope::Procs | Scope::Gpu));
+    const double allMs = cost(Scope::All);
+    std::printf("chi phí đọc (ms CPU mỗi lần): chỉ tải %.2f; kèm tiến trình %.2f\n", loadMs, allMs);
+}
+
 int main() {
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // in ngay để biết ca nào dừng nếu chương trình đổ
     std::printf("health\n"); testHealth();
@@ -149,6 +210,8 @@ int main() {
     std::printf("history\n");
     try { testHistory(); } catch (const std::exception& e) { ++fails; std::printf("FAIL history: ngoại lệ %s\n", e.what()); }
     std::printf("reader\n"); testReaderRuns();
+    testProcCpuInterval();
+    printReadCost();
     std::printf("%d/%d ca đạt\n", total - fails, total);
     return fails ? 1 : 0;
 }

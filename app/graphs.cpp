@@ -235,7 +235,7 @@ void PerfChart::paintEvent(QPaintEvent*) {
         const int h = std::max(18, avail * weights[k] / wsum);
         const QRectF r(labelW, y + 1, width() - labelW - 4, h - 3);
         // Nhãn: số mới nhất đậm, tên, ghi chú nhỏ
-        QString val = last_[k] < 0 ? QString::fromUtf8("—") : (k == 4 ? QString::number(last_[k], 'f', 1) : QString::number(int(std::lround(last_[k])))) + units[k];
+        QString val = last_[k] < 0 ? QString::fromUtf8("—") : (k == 4 ? num(last_[k], 1) : QString::number(int(std::lround(last_[k])))) + units[k];
         QFont bf = base; bf.setBold(true); g.setFont(bf); g.setPen(text);
         const QString head = val + "  ";
         g.drawText(QRectF(0, y, labelW, 16), Qt::AlignLeft | Qt::AlignVCenter, head);

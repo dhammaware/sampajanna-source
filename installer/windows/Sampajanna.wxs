@@ -35,6 +35,15 @@
     <Property Id="INSTALLPAWNIO" Secure="yes" />
     <Property Id="AUTOSTART" Value="1" Secure="yes" />
 
+    <!-- Nâng cấp: bản cũ đã có dịch vụ đọc nhiệt thì ô PawnIO chọn sẵn. Không nhớ thì cài bản mới đè lên là mất
+         dịch vụ, ứng dụng hết đọc được nhiệt CPU. Người dùng vẫn bỏ chọn được trong bộ cài; dòng lệnh
+         INSTALLPAWNIO=0 vẫn được tôn trọng. -->
+    <Property Id="SJ_HAD_SENSOR" Secure="yes">
+      <RegistrySearch Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\SampajannaSensor" Name="ImagePath" Type="raw" Bitness="always64" />
+    </Property>
+    <SetProperty Id="INSTALLPAWNIO" Value="1" After="AppSearch" Sequence="first"
+                 Condition="SJ_HAD_SENSOR AND NOT INSTALLPAWNIO AND NOT Installed" />
+
     <!-- Windows 10 trở lên mới có khoá này; PawnIO cần chữ ký trình điều khiển của Windows 10. -->
     <Property Id="WIN10MAJOR">
       <RegistrySearch Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion" Name="CurrentMajorVersionNumber" Type="raw" Bitness="always64" />

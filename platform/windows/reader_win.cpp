@@ -192,13 +192,18 @@ public:
         if (PdhOpenQueryW(nullptr, 0, &q_) == ERROR_SUCCESS) {
             PdhAddEnglishCounterW(q_, L"\\Thermal Zone Information(*)\\Temperature", 0, &zone_);
             PdhAddEnglishCounterW(q_, L"\\Processor Information(_Total)\\% Processor Performance", 0, &perf_);
-            // GPU theo tiến trình: chỉ có từ Windows 10 (1709). Máy cũ hơn thì bộ đếm không có, gpu_ để trống.
-            if (PdhAddEnglishCounterW(q_, L"\\GPU Engine(*)\\Utilization Percentage", 0, &gpu_) != ERROR_SUCCESS) gpu_ = nullptr;
             PdhCollectQueryData(q_);
+        }
+        // GPU theo tiến trình: truy vấn riêng, chỉ thu khi đọc danh sách tiến trình (bộ đếm này có rất nhiều
+        // thể hiện, thu theo nhịp dày thì tốn CPU vô ích). Chỉ có từ Windows 10 (1709); máy cũ hơn gpu_ để trống.
+        if (PdhOpenQueryW(nullptr, 0, &gq_) == ERROR_SUCCESS) {
+            if (PdhAddEnglishCounterW(gq_, L"\\GPU Engine(*)\\Utilization Percentage", 0, &gpu_) != ERROR_SUCCESS) gpu_ = nullptr;
+            else PdhCollectQueryData(gq_);
         }
     }
     ~WinReader() override {
         if (q_) PdhCloseQuery(q_);
+        if (gq_) PdhCloseQuery(gq_);
         if (shm_) UnmapViewOfFile(const_cast<SensorShm*>(shm_));
     }
 
@@ -307,7 +312,6 @@ private:
         if (GetSystemTimes(&idle, &kern, &user)) {
             const uint64_t i = ft64(idle), total = ft64(kern) + ft64(user);   // kern đã gồm idle
             if (prevTotal_ && total > prevTotal_) l.cpuPercent = Reading<double>::measured(100.0 * (1.0 - double(i - prevIdle_) / double(total - prevTotal_)), Source::OsCounters);
-            sysDelta_ = total - prevTotal_;
             prevIdle_ = i; prevTotal_ = total;
         }
         MEMORYSTATUSEX m{sizeof m};
@@ -330,7 +334,7 @@ private:
     // của một tiến trình, rồi lấy loại cao nhất. Tên mẫu: "pid_1234_luid_…_engtype_3D".
     std::map<DWORD, double> gpuByPid() {
         std::map<DWORD, double> out;
-        if (!gpu_) return out;
+        if (!gpu_ || PdhCollectQueryData(gq_) != ERROR_SUCCESS) return out;   // số trung bình từ lần thu trước
         DWORD size = 0, count = 0;
         PdhGetFormattedCounterArrayW(gpu_, PDH_FMT_DOUBLE | PDH_FMT_NOCAP100, &size, &count, nullptr);
         if (!size) return out;
@@ -361,6 +365,9 @@ private:
         PROCESSENTRY32W pe{sizeof pe};
         std::map<DWORD, Prev> now;
         const double secs = double(GetTickCount64() - prevTick_) / 1000.0;
+        // Thời gian CPU cả máy từ lần đọc TIẾN TRÌNH trước, không phải từ lần đọc tải gần nhất (nhịp đọc tải dày hơn).
+        const uint64_t sysDelta = procPrevTotal_ && prevTotal_ > procPrevTotal_ ? prevTotal_ - procPrevTotal_ : 0;
+        procPrevTotal_ = prevTotal_;
         for (BOOL ok = Process32FirstW(snap, &pe); ok; ok = Process32NextW(snap, &pe)) {
             if (pe.th32ProcessID == 0) continue;
             HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pe.th32ProcessID);
@@ -377,8 +384,9 @@ private:
             PROCESS_MEMORY_COUNTERS pmc{sizeof pmc};
             if (K32GetProcessMemoryInfo(p, &pmc, sizeof pmc)) ps.ramBytes = pmc.WorkingSetSize;
             if (auto it = prev_.find(ps.pid); it != prev_.end()) {
-                if (sysDelta_) ps.cpuPercent = 100.0 * double(cur.cpu - it->second.cpu) / double(sysDelta_);
-                if (secs > 0) ps.ioBytesPerSec = double(cur.io - it->second.io) / secs;
+                // Số nhỏ hơn lần trước (pid đã cấp cho tiến trình khác, hoặc đọc lỗi) thì bỏ, tránh tràn số không dấu.
+                if (sysDelta && cur.cpu >= it->second.cpu) ps.cpuPercent = 100.0 * double(cur.cpu - it->second.cpu) / double(sysDelta);
+                if (secs > 0 && cur.io >= it->second.io) ps.ioBytesPerSec = double(cur.io - it->second.io) / secs;
             }
             if (auto g = gpu.find(ps.pid); g != gpu.end()) ps.gpuPercent = g->second;
             now[ps.pid] = cur;
@@ -391,10 +399,10 @@ private:
     }
 
     struct Prev { uint64_t cpu = 0, io = 0; };
-    PDH_HQUERY q_ = nullptr;
+    PDH_HQUERY q_ = nullptr, gq_ = nullptr;
     PDH_HCOUNTER zone_ = nullptr, perf_ = nullptr, gpu_ = nullptr;
     const volatile SensorShm* shm_ = nullptr;
-    uint64_t prevIdle_ = 0, prevTotal_ = 0, sysDelta_ = 0, prevTick_ = 0;
+    uint64_t prevIdle_ = 0, prevTotal_ = 0, procPrevTotal_ = 0, prevTick_ = 0;
     std::map<DWORD, Prev> prev_;
 };
 
