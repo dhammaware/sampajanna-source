@@ -29,6 +29,8 @@
 #include <QTimer>
 #include <QVBoxLayout>
 #include "../app/compactview.h"
+#include "../app/deskwidget.h"
+#include <QToolButton>
 #include <cstdio>
 
 using namespace sj;
@@ -337,12 +339,49 @@ static void testCompact() {
     setLang(Lang::Vi);
 }
 
+static void testWidget() {
+    for (Lang l : {Lang::Vi, Lang::En}) {
+        setLang(l);
+        DeskWidget d(QPixmap(14, 14)); d.setSkin(palette(true)); d.setInterval(5); d.show();
+        CHECK(TipRegistry::interactiveWithoutTip(&d).empty());
+        CHECK(d.windowFlags() & Qt::FramelessWindowHint);
+        CHECK(d.windowFlags() & Qt::WindowStaysOnTopHint);
+        d.setOnTop(false); CHECK(!(d.windowFlags() & Qt::WindowStaysOnTopHint) && d.isVisible());
+        NetRate n; n.ok = true; n.kind = NetKind::Wifi; n.hasRate = true; n.down = 327680; n.up = 24576;
+        auto has = [&](const QString& t) { for (auto* x : d.findChildren<QLabel*>()) if (x->text().contains(t)) return true; return false; };
+        d.addReading(1000, 7, 62, n);
+        CHECK(has("Wi-Fi") && has("320 KB/s") && has("7%") && has("62%"));
+        d.addReading(2000, 9, 62, n); CHECK(d.readingCount() == 1);   // đến sớm hơn nhịp 5 giây: bỏ qua
+        n.kind = NetKind::Lan; d.addReading(6000, 9, 62, n); CHECK(d.readingCount() == 2 && has("LAN"));
+        NetRate off; off.ok = true; d.addReading(11000, -1, 62, off);
+        CHECK(has(T("widget.offline")) && has(T("widget.net")));
+        for (int i = 0; i < 40; ++i) d.addReading(20000 + i * 5000, 5, 50, n);
+        CHECK(d.readingCount() == MiniGraph::kPoints);
+        int closed = 0;
+        QObject::connect(&d, &DeskWidget::closeRequested, [&] { ++closed; });
+        for (auto* b : d.findChildren<QToolButton*>()) if (b->accessibleName() == T("widget.close")) b->click();
+        CHECK(closed == 1);
+        d.placeAt(QPoint(99999, 99999));
+        CHECK(QGuiApplication::primaryScreen()->availableGeometry().contains(d.geometry()));
+
+        CompactView v; v.resize(470, 450); v.show(); v.showControls(true);
+        int mins = 0, closes = 0;
+        QObject::connect(&v, &CompactView::minimizeRequested, [&] { ++mins; });
+        QObject::connect(&v, &CompactView::closeRequested, [&] { ++closes; });
+        v.findChild<QPushButton*>("compactMin")->click();
+        v.findChild<QPushButton*>("compactClose")->click();
+        CHECK(mins == 1 && closes == 1);
+        CHECK(v.minimumSizeHint().width() <= 360);
+    }
+    setLang(Lang::Vi);
+}
+
 int main(int argc, char** argv) {
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QApplication app(argc, argv);
     testKeys(); testQuotes(); testSecurityParse(); testMaintParse(); testInfoButton();
     std::printf("%d/%d dat\n", total - fails, total);
-    testSkins(); testBanner(); testAlerts(); testUpdatePage(); testCompact();
+    testSkins(); testBanner(); testAlerts(); testUpdatePage(); testCompact(); testWidget();
     std::printf("%d/%d dat (sau Cảnh báo)\n", total - fails, total);
     return fails ? 1 : 0;
 }

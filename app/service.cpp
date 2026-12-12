@@ -23,6 +23,7 @@ void Service::start(const Config& cfg) {
     Sampler::Deps d;
     d.makeReader = [] { return makeReader(); };
     d.clock = &clock();
+    d.readNet = [] { return readNetCounters(); };
     d.writer = writer_.get();
     d.engine = true;
     d.paths.alerts = fsx::join(dataDir(), "canh-bao.csv");
