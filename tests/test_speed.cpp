@@ -1,19 +1,24 @@
 // SPDX-FileCopyrightText: 2026 Ujudhammo
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright (C) 2026 Ujudhammo. See LICENSE.
-// Đo tốc độ: máy chủ giả trên 127.0.0.1 (không ra mạng). Kiểm trần dữ liệu, dừng, lỗi, ẩn thẻ, (i).
+// Đo tốc độ: Locate và máy chủ ndt7 giả trên 127.0.0.1 (không ra mạng, không gọi M-Lab). Kiểm đồng ý, trần dữ liệu,
+// giới hạn số lần, dừng, lỗi, ẩn thẻ, (i).
 #include "../app/speedcard.h"
 #include "../app/i18n.h"
 #include "../app/infobutton.h"
-#include <QCoreApplication>
+#include <QCryptographicHash>
+#include <QDateTime>
+#include <QDir>
 #include <QEventLoop>
-#include <QLabel>
+#include <QPointer>
 #include <QPushButton>
 #include <QTcpServer>
 #include <QTcpSocket>
+#include <QTemporaryDir>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <QWidget>
+#include <chrono>
 #include <cstdio>
 #include <functional>
 #include <memory>
@@ -24,53 +29,108 @@ static int* gTotal; static int* gFails;
 #define CHECK(c) do { ++*gTotal; if (!(c)) { ++*gFails; std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); } } while (0)
 
 namespace {
+QByteArray serverFrame(int opcode, const QByteArray& d) {
+    QByteArray f;
+    f.append(char(0x80 | opcode));
+    const quint64 n = quint64(d.size());
+    if (n < 126) f.append(char(n));
+    else if (n < 65536) { f.append(char(126)); f.append(char(n >> 8)); f.append(char(n)); }
+    else { f.append(char(127)); for (int i = 7; i >= 0; --i) f.append(char(n >> (8 * i))); }
+    return f + d;
+}
+
+struct Peer { QByteArray buf; int kind = 0; qint64 got = 0, t0 = 0; bool closed = false; };   // kind: 0 HTTP, 1 xuống, 2 lên
+
 struct FakeServer {
     QTcpServer s;
-    int status = 200, downs = 0, ups = 0, headerOk = 0;
+    int status = 200, connections = 0, chunks = 200, badFirst = 0;
     bool mute = false;
-    qint64 downBytes = 0, upBytes = 0;
+    qint64 upBytes = 0;
+    QByteArray firstRequest, protocol;
     FakeServer() {
         s.listen(QHostAddress::LocalHost, 0);
         QObject::connect(&s, &QTcpServer::newConnection, [this] {
             while (QTcpSocket* c = s.nextPendingConnection()) {
-                auto buf = std::make_shared<QByteArray>();
-                QObject::connect(c, &QTcpSocket::readyRead, c, [this, c, buf] { buf->append(c->readAll()); serve(c, *buf); });
+                ++connections;
+                auto p = std::make_shared<Peer>();
+                QObject::connect(c, &QTcpSocket::readyRead, c, [this, c, p] { p->buf += c->readAll(); serve(c, *p); });
                 QObject::connect(c, &QTcpSocket::disconnected, c, &QObject::deleteLater);
             }
         });
     }
-    void serve(QTcpSocket* c, QByteArray& b) {
-        for (;;) {
-            const int end = b.indexOf("\r\n\r\n");
+    QByteArray base(const char* scheme) const { return QByteArray(scheme) + "://127.0.0.1:" + QByteArray::number(s.serverPort()); }
+    QUrl url() const { return QUrl(QString::fromLatin1(base("http") + "/v2/nearest/ndt/ndt7")); }
+    void serve(QTcpSocket* c, Peer& p) {
+        if (p.kind == 0) {
+            const int end = p.buf.indexOf("\r\n\r\n");
             if (end < 0) return;
-            const QByteArray head = b.left(end).toLower();
-            qint64 len = 0;
-            const int cl = head.indexOf("content-length:");
-            if (cl >= 0) len = head.mid(cl + 15, head.indexOf('\r', cl) < 0 ? -1 : head.indexOf('\r', cl) - cl - 15).trimmed().toLongLong();
-            if (b.size() < end + 4 + len) return;
-            b.remove(0, int(end + 4 + len));
-            if (mute) continue;
-            if (head.contains("x-sampajanna-speed: 1")) ++headerOk;
-            qint64 n = 0;
-            if (head.startsWith("get")) { n = head.mid(head.indexOf("bytes=") + 6).split(' ').first().toLongLong(); ++downs; downBytes += n; }
-            else { ++ups; upBytes += len; }
-            c->write("HTTP/1.1 " + QByteArray::number(status) + " X\r\nContent-Length: " + QByteArray::number(n) +
-                     "\r\nX-Speed-Colo: HAN\r\nConnection: keep-alive\r\n\r\n");
-            if (n) c->write(QByteArray(int(n), 'x'));
+            const QByteArray head = p.buf.left(end);
+            p.buf.remove(0, end + 4);
+            if (firstRequest.isEmpty()) firstRequest = head;
+            if (mute) return;
+            if (head.contains("/v2/nearest/")) {
+                QByteArray results;
+                auto entry = [](const QByteArray& down, const QByteArray& up) {
+                    return "{\"location\":{\"city\":\"Singapore\",\"country\":\"SG\"},\"urls\":{\"ws:///ndt/v7/download\":\"" + down +
+                           "\",\"ws:///ndt/v7/upload\":\"" + up + "\"}}";
+                };
+                if (badFirst) results = entry("ws://127.0.0.1:1/x", "ws://127.0.0.1:1/x") + ",";   // máy chủ đầu hỏng
+                results += entry(base("ws") + "/ndt/v7/download?access_token=t", base("ws") + "/ndt/v7/upload?access_token=t");
+                const QByteArray body = "{\"results\":[" + results + "]}";
+                c->write("HTTP/1.1 " + QByteArray::number(status) + " X\r\nContent-Length: " + QByteArray::number(body.size()) + "\r\n\r\n" + body);
+                return;
+            }
+            const int k = head.indexOf("Sec-WebSocket-Key: ");
+            const QByteArray key = head.mid(k + 19, head.indexOf('\r', k) - k - 19);
+            const int pr = head.indexOf("Sec-WebSocket-Protocol: ");
+            if (pr >= 0) protocol = head.mid(pr + 24).split('\r').first();
+            const QByteArray accept = QCryptographicHash::hash(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11", QCryptographicHash::Sha1).toBase64();
+            c->write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + accept +
+                     "\r\nSec-WebSocket-Protocol: net.measurementlab.ndt.v7\r\n\r\n");
+            p.kind = head.contains("/download") ? 1 : 2;
+            p.t0 = speedNowMs();
+            if (p.kind == 1) {   // gửi từng đợt, như đường truyền có giới hạn
+                QPointer<QTcpSocket> sp(c);
+                auto left = std::make_shared<int>(chunks);
+                auto* timer = new QTimer(c);
+                QObject::connect(timer, &QTimer::timeout, c, [sp, left, timer] {
+                    if (!sp) return;
+                    if (sp->bytesToWrite() > 1000000) return;
+                    sp->write(serverFrame(2, QByteArray(65536, 'x')));
+                    if (*left % 20 == 0) sp->write(serverFrame(1, "{\"TCPInfo\":{\"MinRTT\":23000,\"ElapsedTime\":500000}}"));
+                    if (--*left <= 0) { sp->write(serverFrame(8, QByteArray("\x03\xe8", 2))); timer->stop(); }
+                });
+                timer->start(2);
+            }
+        }
+        while (p.kind == 2 && p.buf.size() >= 2) {
+            const int op = p.buf[0] & 0x0f;
+            quint64 n = quint64(p.buf[1] & 0x7f);
+            int h = 2;
+            const int extra = n == 126 ? 2 : n == 127 ? 8 : 0;
+            if (p.buf.size() < 2 + extra) return;
+            if (extra) { n = 0; for (int i = 0; i < extra; ++i) n = (n << 8) | quint8(p.buf[h++]); }
+            if (quint64(p.buf.size()) < quint64(h) + 4 + n) return;
+            p.buf.remove(0, h + 4 + int(n));
+            if (op == 8) { if (!p.closed) { p.closed = true; report(c, p); c->write(serverFrame(8, QByteArray("\x03\xe8", 2))); c->disconnectFromHost(); } return; }
+            p.got += qint64(n); upBytes += qint64(n);
+            if (p.got % (1 << 16) < qint64(n)) report(c, p);
         }
     }
-    QUrl url() const { return QUrl(QString("http://127.0.0.1:%1/api/speed").arg(s.serverPort())); }
+    void report(QTcpSocket* c, Peer& p) {
+        const qint64 us = std::max<qint64>(1, speedNowMs() - p.t0) * 1000;
+        c->write(serverFrame(1, "{\"TCPInfo\":{\"BytesReceived\":" + QByteArray::number(p.got) + ",\"ElapsedTime\":" + QByteArray::number(us) + "}}"));
+    }
 };
 
 void waitFor(const std::function<bool()>& done, int ms) {
     for (int t = 0; t < ms && !done(); t += 20) { QEventLoop l; QTimer::singleShot(20, &l, &QEventLoop::quit); l.exec(); }
 }
 
-SpeedConfig small(const QUrl& u) {
+SpeedConfig small(const FakeServer& srv, const QString& file) {
     SpeedConfig c;
-    c.base = u;
-    c.downCap = 3000000; c.upCap = 1500000; c.downChunk = 500000; c.upChunkMax = 250000;
-    c.phaseMs = 3000; c.warmMs = 100; c.stallMs = 1500;
+    c.locate = srv.url(); c.clientVersion = "0.0.0-test"; c.stateFile = file;
+    c.downCap = 3000000; c.upCap = 1500000; c.upMs = 3000; c.stallMs = 1500; c.cooldownSecs = 0;
     return c;
 }
 
@@ -82,66 +142,121 @@ QPushButton* byText(QWidget& w, const char* key) {
 
 void testSpeed(int& total, int& fails) {
     gTotal = &total; gFails = &fails;
-    CHECK(!SpeedTest::allowedBase(QUrl()));
-    CHECK(SpeedTest::allowedBase(QUrl("https://dhammaware.org/api/speed")));
-    CHECK(!SpeedTest::allowedBase(QUrl("http://dhammaware.org/api/speed")));
-    CHECK(!SpeedTest::allowedBase(QUrl("https://a@dhammaware.org/api/speed")));
-    CHECK(!SpeedTest::allowedBase(QUrl("file:///etc/passwd")));
-    {   // Đo trọn một lần: không vượt trần, có đủ ba số, xong thì tắt hẹn giờ
-        FakeServer srv;
-        SpeedTest t(small(srv.url()));
-        CHECK(!t.timerActive());
-        t.start();
-        waitFor([&] { return !t.running(); }, 15000);
-        CHECK(t.state() == SpeedTest::Done);
-        CHECK(t.pingMs() >= 0 && t.downMbps() > 0 && t.upMbps() > 0);
-        CHECK(srv.downBytes <= 3000000 && srv.upBytes <= 1500000 && srv.downBytes > 0 && srv.upBytes > 0);
-        CHECK(t.transferred() <= 4500000);
-        CHECK(t.colo() == "HAN" && srv.headerOk == srv.downs + srv.ups);
-        CHECK(!t.timerActive());
-        std::printf("speed: %d GET, %d POST, %lld B xuong, %lld B len\n", srv.downs, srv.ups, (long long)srv.downBytes, (long long)srv.upBytes);
+    if (!speedSupported()) { std::printf("speed: he nay khong co WebSocket, bo qua\n"); return; }
+    QTemporaryDir dir;
+    CHECK(SpeedTest::allowedLocate(QUrl("https://locate.measurementlab.net/v2/nearest/ndt/ndt7")));
+    CHECK(!SpeedTest::allowedLocate(QUrl("http://locate.measurementlab.net/v2/nearest/ndt/ndt7")));
+    {   // Kế hoạch tải lên: gói 8 KB, lớn dần tới 1 MB, đúng trần, hết giờ thì thôi
+        UploadPlan plan(50000000, 1000);
+        qint64 sum = 0; int first = 0, biggest = 0;
+        for (;;) { const QByteArray m = plan.next(0); if (m.isEmpty()) break; if (!first) first = m.size(); biggest = std::max(biggest, int(m.size())); sum += m.size(); }
+        CHECK(first == 8192 && biggest == 1048576 && sum == 50000000);
+        UploadPlan late(1000000, 1000);
+        CHECK(!late.next(0).isEmpty() && late.next(1000).isEmpty());
     }
-    {   // Dừng giữa chừng
+    {   // Đồng ý và giới hạn 40 lần trong 24 giờ
+        SpeedStore st(dir.filePath("a/state.ini"));
+        CHECK(!st.consented());
+        st.setConsent(true); CHECK(st.consented());
+        for (int i = 0; i < SpeedStore::kPerDay; ++i) { CHECK(st.mayRun(1000 + i)); st.recordRun(1000 + i); }
+        CHECK(!st.mayRun(2000) && st.consented());
+        CHECK(st.mayRun(1000 + 86400));
+        st.setConsent(false); CHECK(!st.consented() && !st.mayRun(2000));
+    }
+    {   // Chưa đồng ý thì không có kết nối nào
+        FakeServer srv;
+        SpeedTest t(small(srv, dir.filePath("b.ini")));
+        t.start();
+        waitFor([] { return false; }, 200);
+        CHECK(t.state() == SpeedTest::Idle && srv.connections == 0 && !t.timerActive());
+    }
+    {   // Đo trọn một lần; máy chủ đầu hỏng thì sang máy kế
+        FakeServer srv; srv.badFirst = 1;
+        SpeedTest t(small(srv, dir.filePath("c.ini")));
+        t.store().setConsent(true);
+        t.start();
+        waitFor([&] { return !t.running(); }, 20000);
+        CHECK(t.state() == SpeedTest::Done);
+        CHECK(t.pingMs() == 23 && t.downMbps() > 0 && t.upMbps() > 0);
+        CHECK(t.transferred() >= 4500000 && t.transferred() < 4500000 + 2000000);   // tải xuống cắt ở trần (cộng phần đang trên đường)
+        CHECK(srv.upBytes <= 1500000 && srv.upBytes > 0);
+        CHECK(srv.firstRequest.contains("client_name=sampajanna") && srv.firstRequest.contains("client_version=0.0.0-test"));
+        CHECK(srv.protocol == "net.measurementlab.ndt.v7");
+        CHECK(t.place() == "Singapore, SG" && !t.timerActive());
+        std::printf("speed: xuong %.0f Mbps, len %.0f Mbps, %lld B\n", t.downMbps(), t.upMbps(), (long long)t.transferred());
+    }
+    for (int status : {204, 429, 503, 500}) {   // bận hoặc quá số lần; lỗi máy chủ
+        FakeServer srv; srv.status = status;
+        SpeedTest t(small(srv, dir.filePath("d.ini")));
+        t.store().setConsent(true);
+        t.start();
+        waitFor([&] { return !t.running(); }, 8000);
+        CHECK(t.state() == (status == 500 ? SpeedTest::Failed : SpeedTest::Busy) && !t.timerActive());
+    }
+    {   // Nghỉ 30 giây giữa hai lần đo; bận liên tiếp thì chờ gấp đôi
+        FakeServer srv; srv.status = 503;
+        SpeedConfig c = small(srv, dir.filePath("h.ini"));
+        c.cooldownSecs = 30;
+        SpeedTest t(c);
+        t.store().setConsent(true);
+        t.start();
+        waitFor([&] { return !t.running(); }, 8000);
+        CHECK(t.state() == SpeedTest::Busy && t.waitSecs() > 28 && t.waitSecs() <= 30);
+        const int seen = srv.connections;
+        t.start();
+        waitFor([] { return false; }, 100);
+        CHECK(!t.running() && srv.connections == seen);
+        t.store().setWaitUntil(0);
+        t.start();
+        waitFor([&] { return !t.running(); }, 8000);
+        CHECK(t.waitSecs() > 58 && t.waitSecs() <= 60);
+    }
+    {   // Im lặng rồi dừng tay
         FakeServer srv; srv.mute = true;
-        SpeedTest t(small(srv.url()));
+        SpeedTest t(small(srv, dir.filePath("e.ini")));
+        t.store().setConsent(true);
+        t.start();
+        waitFor([&] { return !t.running(); }, 8000);
+        CHECK(t.state() == SpeedTest::Failed);
         t.start();
         t.cancel();
         CHECK(t.state() == SpeedTest::Cancelled && !t.timerActive());
     }
-    {   // Máy chủ bận
-        FakeServer srv; srv.status = 429;
-        SpeedTest t(small(srv.url()));
-        t.start();
-        waitFor([&] { return !t.running(); }, 5000);
-        CHECK(t.state() == SpeedTest::Failed && !t.timerActive());
-    }
-    {   // Máy chủ im lặng: hết thời gian chờ
-        FakeServer srv; srv.mute = true;
-        SpeedTest t(small(srv.url()));
-        t.start();
-        waitFor([&] { return !t.running(); }, 5000);
-        CHECK(t.state() == SpeedTest::Failed && !t.timerActive());
-    }
-    for (Lang l : {Lang::Vi, Lang::En}) {   // Thẻ: bấm mới đo, có (i), ẩn thì dừng
+    for (Lang l : {Lang::Vi, Lang::En}) {   // Thẻ: xin đồng ý, nhớ, rút lại, ẩn thì dừng, đủ (i)
         setLang(l);
         FakeServer srv; srv.mute = true;
+        const QString file = dir.filePath(l == Lang::Vi ? "f.ini" : "g.ini");
         QWidget page;
         auto* v = new QVBoxLayout(&page);
-        auto* card = new SpeedCard(small(srv.url()), palette(false));
+        auto* card = new SpeedCard(small(srv, file), palette(false));
         v->addWidget(card);
         page.show();
         CHECK(TipRegistry::interactiveWithoutTip(&page).empty());
         auto* go = byText(page, "speed.go");
         CHECK(go);
         go->click();
-        CHECK(!card->test()->running() && srv.downs == 0);       // mới hiện lời báo
+        CHECK(byText(page, "speed.agree") && !byText(page, "speed.policy")->isHidden());
         byText(page, "speed.no")->click();
-        CHECK(!card->test()->running());
+        waitFor([] { return false; }, 200);
+        CHECK(!card->test()->running() && srv.connections == 0 && !SpeedStore(file).consented());
         go->click();
-        byText(page, "speed.yes")->click();
-        CHECK(card->test()->running());
+        byText(page, "speed.agree")->click();
+        CHECK(card->test()->running() && SpeedStore(file).consented());
         page.hide();
         CHECK(card->test()->state() == SpeedTest::Cancelled && !card->test()->timerActive());
+        page.show();
+        byText(page, "speed.again")->click();
+        CHECK(byText(page, "speed.yes") && byText(page, "speed.policy")->parentWidget()->parentWidget()->isHidden());
+        byText(page, "speed.no")->click();
+        card->test()->store().setWaitUntil(QDateTime::currentSecsSinceEpoch() + 30);
+        page.hide(); page.show();
+        bool locked = false;
+        for (auto* b : page.findChildren<QPushButton*>())
+            locked = locked || (!b->isEnabled() && b->text().contains(l == Lang::Vi ? "Chờ" : "Wait"));
+        CHECK(locked);
+        CHECK(TipRegistry::interactiveWithoutTip(&page).empty());
+        byText(page, "speed.revoke")->click();
+        CHECK(!SpeedStore(file).consented());
     }
     setLang(Lang::Vi);
 }

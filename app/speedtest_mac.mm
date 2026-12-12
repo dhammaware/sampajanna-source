@@ -2,113 +2,148 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright (C) 2026 Ujudhammo. See LICENSE.
 //
-// Đường truyền của máy đo tốc độ cho macOS: NSURLSession của hệ điều hành (như kiểm bản mới), không cookie, không bộ nhớ đệm.
-// Hệ điều hành gọi lại ở hàng đợi riêng; chỉ ghi sự kiện vào hàng đợi chung, không gọi thẳng sang giao diện.
-#include "speedtest.h"
+// Đường truyền cho macOS: NSURLSession của hệ điều hành; WebSocket (NSURLSessionWebSocketTask) có từ macOS 10.15.
+// Không cookie, không bộ nhớ đệm, không theo chuyển hướng. Hàm gọi lại chỉ ghi sự kiện vào hàng đợi chung.
+#include "speednet.h"
 #import <Foundation/Foundation.h>
-#include <map>
 #include <mutex>
 
 namespace {
 
-struct Task { int id; qint64 max; qint64 got; bool isPost; };
-
 struct Shared {
     std::mutex m;
-    std::map<NSUInteger, Task> tasks;       // theo taskIdentifier; bỏ khỏi đây là bỏ mọi sự kiện của nó
     std::vector<sj::NetEvent> events;
-    void push(int id, sj::NetEvent::Type t, qint64 n, const QString& colo = QString()) { events.push_back({id, t, n, sj::speedNowMs(), colo}); }
+    unsigned gen = 0;      // tăng khi bỏ mọi kết nối
+    unsigned current() { std::lock_guard<std::mutex> l(m); return gen; }
+    void push(unsigned g, int id, sj::NetEvent::Type t, qint64 n = 0, int status = 0, const QByteArray& body = QByteArray()) {
+        std::lock_guard<std::mutex> l(m);
+        if (g == gen) events.push_back({id, t, n, sj::speedNowMs(), status, body});
+    }
 };
 
 } // namespace
 
-@interface SJSpeedDelegate : NSObject <NSURLSessionDataDelegate>
+API_AVAILABLE(macos(10.15))
+@interface SJNdtDelegate : NSObject <NSURLSessionWebSocketDelegate>
 - (instancetype)initWithState:(std::shared_ptr<Shared>)state;
 @end
 
-@implementation SJSpeedDelegate {
+@implementation SJNdtDelegate {
     std::shared_ptr<Shared> _s;
 }
 - (instancetype)initWithState:(std::shared_ptr<Shared>)state {
     if ((self = [super init])) _s = state;
     return self;
 }
-- (void)URLSession:(NSURLSession*)session dataTask:(NSURLSessionDataTask*)task didReceiveData:(NSData*)data {
-    std::lock_guard<std::mutex> l(_s->m);
-    auto it = _s->tasks.find(task.taskIdentifier);
-    if (it == _s->tasks.end() || it->second.isPost) return;   // thân trả lời của POST không tính
-    it->second.got += qint64(data.length);
-    if (it->second.got > it->second.max) {                    // máy chủ gửi quá phần đã xin: ngắt
-        _s->push(it->second.id, sj::NetEvent::Fail, 0);
-        _s->tasks.erase(it);
-        [task cancel];
-        return;
-    }
-    _s->push(it->second.id, sj::NetEvent::Data, qint64(data.length));
+// Thẻ của từng việc ghi "lượt:số hiệu" ở taskDescription.
+static void tagOf(NSURLSessionTask* t, unsigned& g, int& id) {
+    NSArray<NSString*>* p = [t.taskDescription componentsSeparatedByString:@":"];
+    g = p.count == 2 ? unsigned(p[0].intValue) : 0;
+    id = p.count == 2 ? p[1].intValue : -1;
 }
-- (void)URLSession:(NSURLSession*)session task:(NSURLSessionTask*)task didSendBodyData:(int64_t)sent totalBytesSent:(int64_t)total totalBytesExpectedToSend:(int64_t)expected {
-    std::lock_guard<std::mutex> l(_s->m);
-    auto it = _s->tasks.find(task.taskIdentifier);
-    if (it != _s->tasks.end()) _s->push(it->second.id, sj::NetEvent::Data, qint64(sent));
+- (void)URLSession:(NSURLSession*)session webSocketTask:(NSURLSessionWebSocketTask*)task didOpenWithProtocol:(NSString*)protocol {
+    unsigned g; int id; tagOf(task, g, id);
+    _s->push(g, id, sj::NetEvent::Open);
 }
-- (void)URLSession:(NSURLSession*)session task:(NSURLSessionTask*)task willPerformHTTPRedirection:(NSHTTPURLResponse*)response newRequest:(NSURLRequest*)request completionHandler:(void (^)(NSURLRequest*))handler {
-    handler(nil);   // không theo chuyển hướng
+- (void)URLSession:(NSURLSession*)session webSocketTask:(NSURLSessionWebSocketTask*)task didCloseWithCode:(NSURLSessionWebSocketCloseCode)code reason:(NSData*)reason {
+    unsigned g; int id; tagOf(task, g, id);
+    _s->push(g, id, sj::NetEvent::Closed);
 }
 - (void)URLSession:(NSURLSession*)session task:(NSURLSessionTask*)task didCompleteWithError:(NSError*)error {
-    std::lock_guard<std::mutex> l(_s->m);
-    auto it = _s->tasks.find(task.taskIdentifier);
-    if (it == _s->tasks.end()) return;
-    NSHTTPURLResponse* http = [task.response isKindOfClass:[NSHTTPURLResponse class]] ? (NSHTTPURLResponse*)task.response : nil;
-    QString colo;
-    for (NSString* key in http.allHeaderFields)
-        if ([key caseInsensitiveCompare:@"X-Speed-Colo"] == NSOrderedSame) colo = QString::fromNSString(http.allHeaderFields[key]).left(8);
-    const bool ok = !error && http.statusCode == 200;
-    _s->push(it->second.id, ok ? sj::NetEvent::Done : sj::NetEvent::Fail, 0, colo);
-    _s->tasks.erase(it);
+    if (!error || ![task isKindOfClass:[NSURLSessionWebSocketTask class]]) return;
+    unsigned g; int id; tagOf(task, g, id);
+    _s->push(g, id, sj::NetEvent::Fail);
+}
+- (void)URLSession:(NSURLSession*)session task:(NSURLSessionTask*)task willPerformHTTPRedirection:(NSHTTPURLResponse*)response newRequest:(NSURLRequest*)request completionHandler:(void (^)(NSURLRequest*))handler {
+    handler(nil);
 }
 @end
+
+namespace {
+
+API_AVAILABLE(macos(10.15))
+void receiveNext(NSURLSessionWebSocketTask* task, std::shared_ptr<Shared> s, unsigned g, int id) {
+    [task receiveMessageWithCompletionHandler:^(NSURLSessionWebSocketMessage* m, NSError* error) {
+        if (error || s->current() != g) return;   // đóng hay lỗi: delegate báo
+        if (m.type == NSURLSessionWebSocketMessageTypeString) {
+            const QByteArray text = QString::fromNSString(m.string).toUtf8();
+            s->push(g, id, sj::NetEvent::Text, text.size(), 0, text);
+        } else {
+            s->push(g, id, sj::NetEvent::Binary, qint64(m.data.length));
+        }
+        receiveNext(task, s, g, id);
+    }];
+}
+
+API_AVAILABLE(macos(10.15))
+void sendNext(NSURLSessionWebSocketTask* task, std::shared_ptr<Shared> s, unsigned g, int id, std::shared_ptr<sj::UploadPlan> plan) {
+    if (s->current() != g) return;
+    const QByteArray bytes = plan->next(sj::speedNowMs());
+    if (bytes.isEmpty()) {
+        [task cancelWithCloseCode:NSURLSessionWebSocketCloseCodeNormalClosure reason:nil];
+        return;
+    }
+    const qint64 n = bytes.size();
+    NSURLSessionWebSocketMessage* m = [[NSURLSessionWebSocketMessage alloc] initWithData:bytes.toNSData()];
+    [task sendMessage:m completionHandler:^(NSError* error) {
+        if (error) return;
+        s->push(g, id, sj::NetEvent::Sent, n);
+        sendNext(task, s, g, id, plan);
+    }];
+}
+
+} // namespace
 
 namespace sj {
 namespace {
 
-class MacSpeedTransport : public SpeedTransport {
+class API_AVAILABLE(macos(10.15)) MacSpeedTransport : public SpeedTransport {
 public:
-    MacSpeedTransport() {
+    explicit MacSpeedTransport(const QString& userAgent) {
         NSURLSessionConfiguration* c = [NSURLSessionConfiguration ephemeralSessionConfiguration];
         c.HTTPShouldSetCookies = NO;
         c.URLCache = nil;
         c.requestCachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
-        c.timeoutIntervalForRequest = 8;
-        c.HTTPMaximumConnectionsPerHost = 6;
-        session_ = [NSURLSession sessionWithConfiguration:c delegate:[[SJSpeedDelegate alloc] initWithState:s_] delegateQueue:nil];
+        c.timeoutIntervalForRequest = 10;
+        c.HTTPAdditionalHeaders = @{ @"User-Agent" : userAgent.toNSString() };
+        session_ = [NSURLSession sessionWithConfiguration:c delegate:[[SJNdtDelegate alloc] initWithState:s_] delegateQueue:nil];
     }
     ~MacSpeedTransport() override {
         abortAll();
         [session_ invalidateAndCancel];
     }
-    void get(int id, const QUrl& url, qint64 maxBytes) override {
+    void httpGet(int id, const QUrl& url) override {
         @autoreleasepool {
-            NSMutableURLRequest* rq = request(url);
-            add([session_ dataTaskWithRequest:rq], {id, maxBytes, 0, false});
+            std::shared_ptr<Shared> s = s_;
+            const unsigned g = s->current();
+            NSURLSessionDataTask* t = [session_ dataTaskWithURL:url.toNSURL() completionHandler:^(NSData* data, NSURLResponse* r, NSError* error) {
+                if (error || ![r isKindOfClass:[NSHTTPURLResponse class]] || data.length > 262144) { s->push(g, id, NetEvent::Fail); return; }
+                s->push(g, id, NetEvent::Response, 0, int(((NSHTTPURLResponse*)r).statusCode), QByteArray::fromNSData(data));
+            }];
+            [t resume];
         }
     }
-    void post(int id, const QUrl& url, const QByteArray& body) override {
+    void wsOpen(int id, const QUrl& url) override {
         @autoreleasepool {
-            NSMutableURLRequest* rq = request(url);
-            rq.HTTPMethod = @"POST";
-            [rq setValue:@"application/octet-stream" forHTTPHeaderField:@"Content-Type"];
-            add([session_ uploadTaskWithRequest:rq fromData:body.toNSData()], {id, 0, 0, true});
+            const unsigned g = s_->current();
+            socket_ = [session_ webSocketTaskWithURL:url.toNSURL() protocols:@[ @(kNdtProtocol) ]];
+            socket_.maximumMessageSize = 1 << 24;   // đặc tả ndt7
+            socket_.taskDescription = [NSString stringWithFormat:@"%u:%d", g, id];
+            [socket_ resume];
+            receiveNext(socket_, s_, g, id);
         }
+    }
+    void wsUpload(int id, std::shared_ptr<UploadPlan> plan) override {
+        if (socket_) sendNext(socket_, s_, s_->current(), id, plan);
     }
     void abortAll() override {
         {
             std::lock_guard<std::mutex> l(s_->m);
-            s_->tasks.clear();
+            ++s_->gen;
             s_->events.clear();
         }
-        [session_ getAllTasksWithCompletionHandler:^(NSArray<NSURLSessionTask*>* all) {
-            for (NSURLSessionTask* t in all) [t cancel];
-        }];
+        [socket_ cancel];
+        socket_ = nil;
     }
     std::vector<NetEvent> take() override {
         std::lock_guard<std::mutex> l(s_->m);
@@ -118,26 +153,20 @@ public:
     }
 
 private:
-    static NSMutableURLRequest* request(const QUrl& url) {
-        NSMutableURLRequest* rq = [NSMutableURLRequest requestWithURL:url.toNSURL()];
-        [rq setValue:@"Sampajanna" forHTTPHeaderField:@"User-Agent"];
-        [rq setValue:@"identity" forHTTPHeaderField:@"Accept-Encoding"];
-        [rq setValue:@"1" forHTTPHeaderField:@"X-Sampajanna-Speed"];
-        return rq;
-    }
-    void add(NSURLSessionTask* task, const Task& t) {
-        {
-            std::lock_guard<std::mutex> l(s_->m);
-            s_->tasks[task.taskIdentifier] = t;
-        }
-        [task resume];
-    }
     std::shared_ptr<Shared> s_ = std::make_shared<Shared>();
     NSURLSession* session_ = nil;
+    NSURLSessionWebSocketTask* socket_ = nil;
 };
 
 } // namespace
 
-std::unique_ptr<SpeedTransport> makeSpeedTransport() { return std::unique_ptr<SpeedTransport>(new MacSpeedTransport()); }
+bool speedSupported() {
+    if (@available(macOS 10.15, *)) return true;
+    return false;
+}
+std::unique_ptr<SpeedTransport> makeSpeedTransport(const QString& userAgent) {
+    if (@available(macOS 10.15, *)) return std::unique_ptr<SpeedTransport>(new MacSpeedTransport(userAgent));
+    return nullptr;
+}
 
 } // namespace sj

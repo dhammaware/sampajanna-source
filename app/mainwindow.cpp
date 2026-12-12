@@ -995,11 +995,14 @@ QWidget* MainWindow::pageCare() {
     }
     v->addLayout(cards);
 
-    // Đo tốc độ mạng: chỉ dựng thẻ khi bản này có địa chỉ máy chủ đo hợp lệ
-    {
+    // Đo tốc độ mạng (M-Lab): chỉ khi bản này bật và hệ điều hành đủ mới
+    if (SJ_SPEEDTEST && speedSupported()) {
         SpeedConfig sc;
-        sc.base = QUrl(QStringLiteral(SJ_SPEEDTEST_URL));
-        if (SpeedTest::allowedBase(sc.base)) { speed_ = new SpeedCard(sc, g_pal); v->addWidget(speed_); }
+        sc.locate = QUrl(QStringLiteral("https://locate.measurementlab.net/v2/nearest/ndt/ndt7"));
+        sc.clientVersion = QStringLiteral(SJ_VERSION);
+        sc.stateFile = QString::fromStdString(sj::dataDir() + "/speedtest.ini");
+        speed_ = new SpeedCard(sc, g_pal);
+        v->addWidget(speed_);
     }
 
     // Giải phóng bộ nhớ: Windows có nút thu gọn; hệ khác chỉ cho xem (hệ điều hành tự quản lý)

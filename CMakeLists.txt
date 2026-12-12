@@ -276,29 +276,24 @@ if(SJ_HAVE_QT)
   set(CMAKE_AUTOMOC ON)
   set(CMAKE_AUTORCC ON)
   set(SJ_APP_SRC res/skin.qrc app/banner.cpp app/banner.h app/main.cpp app/mainwindow.cpp app/mainwindow.h app/service.cpp app/service.h app/i18n.cpp app/theme.cpp app/infobutton.cpp app/infobutton.h app/throttle.cpp app/throttle.h app/widgets.cpp app/widgets.h app/graphs.cpp app/graphs.h app/security.cpp app/security.h app/maintenance.cpp app/maintenance.h app/memtrim.cpp app/memtrim.h app/noisepage.cpp app/noisepage.h app/noisepage.h app/alertspage.cpp app/alertspage.h app/updatepage.cpp app/updatepage.h app/compactview.cpp app/compactview.h)
-  # Đo tốc độ mạng: đường truyền riêng theo hệ (Windows: WinHTTP; macOS: NSURLSession; Linux chưa có).
-  set(SJ_SPEED_SRC app/speedtest.cpp app/speedtest.h app/speedcard.cpp app/speedcard.h)
+  # Đo tốc độ mạng (ndt7 của M-Lab): đường truyền riêng theo hệ (Windows: WinHTTP; macOS: NSURLSession; Linux chưa có).
+  set(SJ_SPEED_SRC app/speedtest.cpp app/speedtest.h app/speednet.h app/speedcard.cpp app/speedcard.h)
+  set(SJ_SPEED_TEST_SRC)
   if(WIN32)
     list(APPEND SJ_SPEED_SRC app/speedtest_win.cpp)
-    set(SJ_SPEED_TEST_SRC)
   elseif(APPLE)
     list(APPEND SJ_SPEED_SRC app/speedtest_mac.mm)
     set_source_files_properties(app/speedtest_mac.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
-    set(SJ_SPEED_TEST_SRC)
   else()
-    # Linux: ứng dụng dùng bản rỗng; bản thử dùng đường truyền Qt để chạy với máy chủ giả.
+    # Linux: ứng dụng dùng bản rỗng; bản thử có đường truyền riêng để chạy với máy chủ giả.
     set(SJ_SPEED_TEST_SRC tests/speed_transport_qt.cpp)
   endif()
   list(APPEND SJ_APP_SRC ${SJ_SPEED_SRC})
   if(NOT WIN32 AND NOT APPLE)
     list(APPEND SJ_APP_SRC app/speedtest_none.cpp)
   endif()
-  # Máy chủ đo: MẶC ĐỊNH RỖNG (bản phát hành không có thẻ) cho tới khi Sư duyệt máy chủ và trang Chính sách đã sửa.
-  # Để thử: -DSJ_SPEEDTEST_URL=http://127.0.0.1:<cổng>
-  set(SJ_SPEEDTEST_URL "" CACHE STRING "Địa chỉ máy chủ đo tốc độ (rỗng: tắt)")
-  if(SJ_SPEEDTEST_URL AND NOT SJ_SPEEDTEST_URL MATCHES "^http://127\\.0\\.0\\.1:[0-9]+(/[a-z/]*)?$")
-    message(WARNING "SJ_SPEEDTEST_URL khác máy này: chỉ dùng khi máy chủ đo đã được duyệt: ${SJ_SPEEDTEST_URL}")
-  endif()
+  # MẶC ĐỊNH TẮT (bản phát hành không có thẻ) cho tới khi trang Chính sách đã sửa và Sư cho phát hành.
+  option(SJ_SPEEDTEST "Bật thẻ đo tốc độ (M-Lab)" OFF)
   if(WIN32)
     list(APPEND SJ_APP_SRC app/sampajanna.rc)
   elseif(APPLE)
@@ -311,7 +306,7 @@ if(SJ_HAVE_QT)
   if(WIN32)
     target_link_libraries(sampajanna PRIVATE advapi32 winhttp)
   endif()
-  target_compile_definitions(sampajanna PRIVATE SJ_VERSION="${PROJECT_VERSION}" SJ_SPEEDTEST_URL="${SJ_SPEEDTEST_URL}")
+  target_compile_definitions(sampajanna PRIVATE SJ_VERSION="${PROJECT_VERSION}" SJ_SPEEDTEST=$<BOOL:${SJ_SPEEDTEST}>)
   set_target_properties(sampajanna PROPERTIES
     OUTPUT_NAME Sampajanna
     MACOSX_BUNDLE_BUNDLE_NAME "Sampajañña"
