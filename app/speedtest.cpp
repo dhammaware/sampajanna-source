@@ -42,18 +42,20 @@ static qint64 wallSecs() {
     return qint64(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count());
 }
 
-SpeedStore::Data SpeedStore::load() const {
-    Data d;
+const SpeedStore::Data& SpeedStore::load() const {
+    if (loaded_) return data_;
+    loaded_ = true;
     QFile f(path_);
-    if (!f.open(QIODevice::ReadOnly)) return d;
+    if (!f.open(QIODevice::ReadOnly)) return data_;
     for (const QByteArray& line : f.read(8192).split('\n')) {
-        if (line.startsWith("consent=")) d.consent = line.mid(8).trimmed().toInt();
-        else if (line.startsWith("until=")) d.until = line.mid(6).trimmed().toLongLong();
-        else if (line.startsWith("run=")) d.runs.push_back(line.mid(4).trimmed().toLongLong());
+        if (line.startsWith("consent=")) data_.consent = line.mid(8).trimmed().toInt();
+        else if (line.startsWith("until=")) data_.until = line.mid(6).trimmed().toLongLong();
+        else if (line.startsWith("run=")) data_.runs.push_back(line.mid(4).trimmed().toLongLong());
     }
-    return d;
+    return data_;
 }
-void SpeedStore::save(const Data& d) const {
+void SpeedStore::save(const Data& d) {
+    data_ = d; loaded_ = true;
     if (path_.isEmpty()) return;
     QDir().mkpath(QFileInfo(path_).absolutePath());
     QSaveFile f(path_);
@@ -66,9 +68,17 @@ bool SpeedStore::consented() const { return load().consent == kConsentVersion; }
 void SpeedStore::setConsent(bool on) { Data d = load(); d.consent = on ? kConsentVersion : 0; save(d); }
 qint64 SpeedStore::waitUntil() const { return load().until; }
 void SpeedStore::setWaitUntil(qint64 secs) { Data d = load(); d.until = secs; save(d); }
-bool SpeedStore::mayRun(qint64 now) const {
-    const Data d = load();
-    return std::count_if(d.runs.begin(), d.runs.end(), [now](qint64 t) { return now - t < 86400; }) < kPerDay;
+int SpeedStore::used(qint64 now) const {
+    const auto& r = load().runs;
+    return int(std::count_if(r.begin(), r.end(), [now](qint64 t) { return now - t < 86400; }));
+}
+bool SpeedStore::mayRun(qint64 now) const { return used(now) < kPerDay; }
+qint64 SpeedStore::nextAllowed(qint64 now) const {
+    std::vector<qint64> r;
+    for (qint64 t : load().runs) if (now - t < 86400) r.push_back(t);
+    if (int(r.size()) < kPerDay) return 0;
+    std::sort(r.begin(), r.end());
+    return r[r.size() - kPerDay] + 86400;
 }
 void SpeedStore::recordRun(qint64 now) {
     Data d = load();
@@ -118,7 +128,6 @@ void SpeedTest::start() {
     const qint64 nowSecs = wallSecs();
     if (!store_.mayRun(nowSecs)) { state_ = Limited; emit changed(); return; }
     if (!loopbackHost(cfg_.locate.host()) && !online()) { state_ = Offline; emit changed(); return; }
-    store_.recordRun(nowSecs);
     net_ = makeSpeedTransport(cfg_.clientName + "/" + cfg_.clientVersion);
     state_ = Locating;
     lastData_ = speedNowMs();
@@ -222,6 +231,8 @@ void SpeedTest::onEvent(const NetEvent& e) {
     switch (e.type) {
     case NetEvent::Open:
         opened_ = true;
+        // Tính một lần đo khi đã nối được máy chủ đo; bị báo bận hay không nối được thì không tính.
+        if (state_ == Download) store_.recordRun(wallSecs());
         phaseStart_ = lastData_ = sampleAt_ = e.t;
         if (state_ == Upload) net_->wsUpload(id_, std::make_shared<UploadPlan>(cfg_.upCap, cfg_.upMs));
         break;

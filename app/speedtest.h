@@ -4,7 +4,7 @@
 //
 // Đo tốc độ mạng (tab Bảo trì, Sư cho phép 12/12/2026): giao thức ndt7 của Measurement Lab (M-Lab), máy chủ công cộng.
 // M-Lab CÔNG BỐ địa chỉ IP công cộng và kết quả đo, giữ vô thời hạn: chỉ đo sau khi người dùng đồng ý, không gửi gì
-// trước đó. Chỉ chạy khi bấm, một phép đo mỗi lúc, không tự lặp; tối đa 40 lần một ngày; trần 300 MB một lần.
+// trước đó. Chỉ chạy khi bấm, một phép đo mỗi lúc, không tự lặp; tối đa 5 lần trong 24 giờ; trần 300 MB một lần.
 #pragma once
 #include "speednet.h"
 #include <QObject>
@@ -27,19 +27,24 @@ struct SpeedConfig {
 class SpeedStore {
 public:
     static constexpr int kConsentVersion = 1;    // đổi lời xin đồng ý thì tăng số này
-    static constexpr int kPerDay = 40;           // chính sách sử dụng của M-Lab cho người bấm tay
+    static constexpr int kPerDay = 5;            // Sư chốt 12/12/2026 (M-Lab cho người bấm tay tối đa 40)
+    static constexpr int kRemindAt = 3;          // từ lần này thì nhắc nhẹ, không chặn
     explicit SpeedStore(const QString& path) : path_(path) {}
     bool consented() const;
     void setConsent(bool on);
     bool mayRun(qint64 nowSecs) const;
     void recordRun(qint64 nowSecs);
+    int used(qint64 nowSecs) const;           // số lần đo trong 24 giờ qua
+    qint64 nextAllowed(qint64 nowSecs) const; // 0: đo được ngay; khác 0: giây (giờ hệ thống) đo lại được
     qint64 waitUntil() const;                 // giây (giờ hệ thống); trước mốc này không đo
     void setWaitUntil(qint64 secs);
 private:
     struct Data { int consent = 0; qint64 until = 0; std::vector<qint64> runs; };
-    Data load() const;
-    void save(const Data& d) const;
+    const Data& load() const;                 // đọc tệp một lần, sau đó dùng bản trong bộ nhớ
+    void save(const Data& d);
     QString path_;
+    mutable Data data_;
+    mutable bool loaded_ = false;
 };
 
 class SpeedTest : public QObject {

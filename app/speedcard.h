@@ -50,6 +50,7 @@ private:
 
     SpeedTest* test_;
     QTimer cool_;                       // đếm lùi thời gian nghỉ; chỉ chạy khi thẻ đang hiện
+    QFrame* quotaBox_; QLabel* quota_;  // nhắc số lần đo trong 24 giờ
     QPushButton* go_; QPushButton* retry_; QPushButton* again_;
     bool confirm_ = false, hiddenStop_ = false, consented_ = false;
     QWidget* revokeRow_; QLabel* warnTitle_; QLabel* warnBody_; QWidget* policyRow_; QPushButton* yes_;

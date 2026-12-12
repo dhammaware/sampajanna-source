@@ -10,6 +10,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QEventLoop>
+#include <QLabel>
 #include <QPointer>
 #include <QPushButton>
 #include <QTcpServer>
@@ -161,6 +162,8 @@ void testSpeed(int& total, int& fails) {
         for (int i = 0; i < SpeedStore::kPerDay; ++i) { CHECK(st.mayRun(1000 + i)); st.recordRun(1000 + i); }
         CHECK(!st.mayRun(2000) && st.consented());
         CHECK(st.mayRun(1000 + 86400));
+        CHECK(SpeedStore::kPerDay == 5 && st.used(2000) == 5 && st.nextAllowed(2000) == 1000 + 86400);
+        CHECK(st.nextAllowed(1000 + 86400) == 0 && SpeedStore(dir.filePath("a/state.ini")).used(2000) == 5);
         st.setConsent(false); CHECK(!st.consented() && !st.mayRun(2000));
     }
     {   // Chưa đồng ý thì không có kết nối nào
@@ -177,6 +180,7 @@ void testSpeed(int& total, int& fails) {
         t.start();
         waitFor([&] { return !t.running(); }, 20000);
         CHECK(t.state() == SpeedTest::Done);
+        CHECK(t.store().used(QDateTime::currentSecsSinceEpoch()) == 1);
         CHECK(t.pingMs() == 23 && t.downMbps() > 0 && t.upMbps() > 0);
         CHECK(t.transferred() >= 4500000 && t.transferred() < 4500000 + 2000000);   // tải xuống cắt ở trần (cộng phần đang trên đường)
         CHECK(srv.upBytes <= 1500000 && srv.upBytes > 0);
@@ -192,6 +196,7 @@ void testSpeed(int& total, int& fails) {
         t.start();
         waitFor([&] { return !t.running(); }, 8000);
         CHECK(t.state() == (status == 500 ? SpeedTest::Failed : SpeedTest::Busy) && !t.timerActive());
+        CHECK(t.store().used(QDateTime::currentSecsSinceEpoch()) == 0);   // bận hay lỗi trước khi nối thì không tính
     }
     {   // Nghỉ 30 giây giữa hai lần đo; bận liên tiếp thì chờ gấp đôi
         FakeServer srv; srv.status = 503;
@@ -257,6 +262,51 @@ void testSpeed(int& total, int& fails) {
         CHECK(TipRegistry::interactiveWithoutTip(&page).empty());
         byText(page, "speed.revoke")->click();
         CHECK(!SpeedStore(file).consented());
+    }
+    for (Lang l : {Lang::Vi, Lang::En}) {   // Nhắc ở lần thứ 3, đủ 5 lần thì khóa và ghi giờ đo lại
+        setLang(l);
+        FakeServer srv; srv.status = 503;
+        const QString file = dir.filePath(l == Lang::Vi ? "q.ini" : "r.ini");
+        const qint64 now = QDateTime::currentSecsSinceEpoch();
+        QWidget page;
+        auto* v = new QVBoxLayout(&page);
+        SpeedConfig c = small(srv, file);
+        c.cooldownSecs = 30;
+        auto* card = new SpeedCard(c, palette(false));
+        v->addWidget(card);
+        SpeedStore& st = card->test()->store();
+        st.setConsent(true);
+        auto* box = page.findChild<QFrame*>("speedQuota");
+        CHECK(box);
+        auto said = [&] { return box->findChild<QLabel*>()->text(); };
+        st.recordRun(now - 300); st.recordRun(now - 200);
+        page.show();
+        CHECK(box->isHidden());
+        st.recordRun(now - 100);
+        page.hide(); page.show();
+        CHECK(!box->isHidden() && said().contains("3") && said().contains("2") && said().contains(T("speed.quota.enough")));
+        CHECK(byText(page, "speed.go")->isEnabled());                     // chỉ nhắc, không chặn
+        CHECK(TipRegistry::interactiveWithoutTip(&page).empty());
+        byText(page, "speed.go")->click();                                // máy chủ bận: nút "Thử lại" khóa ngay
+        byText(page, "speed.yes")->click();
+        waitFor([&] { return !card->test()->running(); }, 8000);
+        bool locked = false;
+        for (auto* b : page.findChildren<QPushButton*>())
+            locked = locked || (!b->isEnabled() && b->text().contains(l == Lang::Vi ? "Chờ" : "Wait"));
+        CHECK(card->test()->state() == SpeedTest::Busy && locked);
+        st.setWaitUntil(0);
+        st.recordRun(now - 50);
+        page.hide(); page.show();
+        CHECK(said().contains("4") && !said().contains(T("speed.quota.enough")));
+        st.recordRun(now);
+        page.hide(); page.show();
+        const QString when = QDateTime::fromMSecsSinceEpoch((now - 300 + 86400 + 59) / 60 * 60000).toString("HH:mm, dd/MM");
+        CHECK(said().contains(when));
+        CHECK(!byText(page, "speed.retry")->isEnabled());
+    }
+    for (const char* key : {"speed.sub", "speed.consent.body", "speed.stopped.hidden", "tip.speed.card.body", "tip.speed.yes.body", "tip.speed.policy.body"}) {
+        setLang(Lang::Vi);
+        CHECK(!T(key).contains(QString::fromUtf8("bạn"), Qt::CaseInsensitive));
     }
     setLang(Lang::Vi);
 }

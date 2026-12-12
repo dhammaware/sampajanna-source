@@ -155,6 +155,12 @@ SpeedCard::SpeedCard(const SpeedConfig& c, const Palette& p, QWidget* parent) : 
     again_ = again;
     againRow_ = row({withInfo(again, "speed.again")});
     v->addWidget(againRow_);
+    // Nhắc nhẹ từ lần thứ 3; đủ số lần thì ghi giờ đo lại được
+    quotaBox_ = new QFrame; quotaBox_->setObjectName("speedQuota");
+    auto* qh = new QHBoxLayout(quotaBox_); qh->setContentsMargins(10, 6, 8, 6); qh->setSpacing(6);
+    quota_ = text(QString()); quota_->setWordWrap(true);
+    qh->addWidget(quota_, 1); qh->addWidget(new InfoButton("speed.quota"));
+    v->addWidget(quotaBox_);
 
     // Mọi lối bắt đầu đều qua lời báo; lần đầu là lời xin đồng ý. Trước khi bấm đồng ý không có kết nối nào.
     auto toNotice = [this] { ask(); };
@@ -181,15 +187,27 @@ SpeedCard::SpeedCard(const SpeedConfig& c, const Palette& p, QWidget* parent) : 
     setSkin(p);
 }
 
-// Trong thời gian nghỉ, các nút bắt đầu bị khóa và ghi rõ vì sao.
+// Trong thời gian nghỉ hoặc đã đủ số lần, các nút bắt đầu bị khóa; lời nhắc ghi rõ vì sao.
 void SpeedCard::cooldown() {
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+    const int used = test_->store().used(now);
+    const qint64 next = test_->running() ? 0 : test_->store().nextAllowed(now);
     const int left = test_->running() ? 0 : test_->waitSecs();
     const struct { QPushButton* b; const char* key; } all[] = {{go_, "speed.go"}, {retry_, "speed.retry"}, {again_, "speed.again"}};
     for (const auto& x : all) {
-        x.b->setEnabled(left == 0);
-        x.b->setText(left == 0 ? T(x.key) : T("speed.wait").arg(left));
+        x.b->setEnabled(left == 0 && next == 0);
+        x.b->setText(left == 0 || next != 0 ? T(x.key) : T("speed.wait").arg(left));
     }
-    if (left > 0 && isVisible()) cool_.start(); else cool_.stop();
+    quotaBox_->setVisible(used >= SpeedStore::kRemindAt);
+    if (next != 0) {
+        const QString when = QDateTime::fromMSecsSinceEpoch((next + 59) / 60 * 60000).toString("HH:mm, dd/MM");
+        quota_->setText(T("speed.quota.full").arg(SpeedStore::kPerDay).arg(when));
+    } else if (used >= SpeedStore::kRemindAt) {
+        QString t = T("speed.quota.nth").arg(used).arg(std::max(0, SpeedStore::kPerDay - used));
+        if (used == SpeedStore::kRemindAt) t += " " + T("speed.quota.enough");
+        quota_->setText(t);
+    }
+    if ((left > 0 || next != 0) && isVisible()) cool_.start(); else cool_.stop();
 }
 
 void SpeedCard::showEvent(QShowEvent* e) {
@@ -208,6 +226,7 @@ void SpeedCard::setSkin(const Palette& p) {
     warnBox_->setStyleSheet(QString("QFrame#speedWarn{border:1px solid %1;border-radius:8px;background:%2;}").arg(p.wn.name(), p.wnbg.name()));
     errBox_->setStyleSheet(QString("QFrame#speedErr{border:1px solid %1;border-radius:8px;background:%2;}").arg(p.bad.name(), p.badbg.name()));
     graph_->setColors(p.ac, p.bd);
+    quotaBox_->setStyleSheet(QString("QFrame#speedQuota{border:1px solid %1;border-radius:8px;background:%2;}").arg(p.ac.name(), p.acbg.name()));
     refresh();
 }
 
@@ -224,7 +243,7 @@ static QString speedText(double mbps) { return mbps < 0 ? QString::fromUtf8("–
 
 void SpeedCard::refresh() {
     const auto s = test_->state();
-    const bool running = test_->running(), error = s == SpeedTest::Offline || s == SpeedTest::Failed || s == SpeedTest::Busy || s == SpeedTest::Limited;
+    const bool running = test_->running(), error = s == SpeedTest::Offline || s == SpeedTest::Failed || s == SpeedTest::Busy;
     const bool shown = running || s == SpeedTest::Done || s == SpeedTest::Cancelled;
     sub_->setVisible(!shown);
     idleRow_->setVisible(!confirm_ && s == SpeedTest::Idle);
@@ -234,15 +253,16 @@ void SpeedCard::refresh() {
     yes_->setText(T(consented_ ? "speed.yes" : "speed.agree"));
     policyRow_->setVisible(!consented_);
     warn_->setVisible(confirm_); warnRow_->setVisible(confirm_);
-    err_->setVisible(!confirm_ && error); errRow_->setVisible(!confirm_ && error && s != SpeedTest::Limited);
+    err_->setVisible(!confirm_ && error); errRow_->setVisible(!confirm_ && error);
     result_->setVisible(!confirm_ && shown);
     stopRow_->setVisible(running);
     againRow_->setVisible(!confirm_ && shown && !running);
     head_->setVisible(!confirm_ && shown);
     if (error) {
-        errTitle_->setText(T(s == SpeedTest::Offline ? "speed.offline.title" : s == SpeedTest::Busy ? "speed.busy.title" : s == SpeedTest::Limited ? "speed.limit.title" : "speed.failed.title"));
-        errText_->setText(T(s == SpeedTest::Offline ? "speed.offline.body" : s == SpeedTest::Busy ? "speed.busy.body" : s == SpeedTest::Limited ? "speed.limit.body" : "speed.failed.body"));
+        errTitle_->setText(T(s == SpeedTest::Offline ? "speed.offline.title" : s == SpeedTest::Busy ? "speed.busy.title" : "speed.failed.title"));
+        errText_->setText(T(s == SpeedTest::Offline ? "speed.offline.body" : s == SpeedTest::Busy ? "speed.busy.body" : "speed.failed.body"));
     }
+    cooldown();   // cả khi đang chờ hay báo lỗi: nút "Thử lại" cũng phải khóa
     if (!shown) return;
     head_->setText(s == SpeedTest::Locating ? T("speed.run.locate") : s == SpeedTest::Download ? T("speed.run.down")
                    : s == SpeedTest::Upload ? T("speed.run.up") : s == SpeedTest::Done ? T("speed.done").arg(doneAt_)
@@ -262,7 +282,6 @@ void SpeedCard::refresh() {
     moved_->setText(T("speed.moved").arg(num(double(test_->transferred()) / 1e6, 0)));
     const QString place = test_->place();
     server_->setText(T("speed.server").arg(place.isEmpty() ? QString::fromUtf8("–") : place));
-    cooldown();
 }
 
 } // namespace sj
