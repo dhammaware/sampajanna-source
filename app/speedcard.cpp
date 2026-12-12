@@ -9,8 +9,6 @@
 #include <QDesktopServices>
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QPainter>
-#include <QPainterPath>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QVBoxLayout>
@@ -18,32 +16,6 @@
 #include <algorithm>
 
 namespace sj {
-
-SpeedGraph::SpeedGraph(QWidget* parent) : QWidget(parent) { setFixedHeight(64); }
-
-void SpeedGraph::paintEvent(QPaintEvent*) {
-    QPainter g(this);
-    g.setRenderHint(QPainter::Antialiasing);
-    const QRectF r = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
-    g.setPen(grid_);
-    g.drawRoundedRect(r, 6, 6);
-    for (int i = 1; i < 6; ++i) g.drawLine(QPointF(r.width() * i / 6, r.top()), QPointF(r.width() * i / 6, r.bottom()));
-    if (v_.size() < 2) return;
-    const double top = std::max(1.0, *std::max_element(v_.begin(), v_.end()) * 1.15);
-    const size_t cells = std::max<size_t>(40, v_.size());   // 40 điểm = 10 giây của một chiều
-    QPainterPath line;
-    for (size_t i = 0; i < v_.size(); ++i) {
-        const QPointF p(r.left() + r.width() * double(i) / double(cells - 1), r.bottom() - r.height() * std::max(0.0, v_[i]) / top);
-        if (i == 0) line.moveTo(p); else line.lineTo(p);
-    }
-    QPainterPath area = line;
-    area.lineTo(line.currentPosition().x(), r.bottom());
-    area.lineTo(r.left(), r.bottom());
-    QColor fill = line_; fill.setAlpha(45);
-    g.fillPath(area, fill);
-    g.setPen(QPen(line_, 2));
-    g.drawPath(line);
-}
 
 static QLabel* text(const QString& s, bool sub = false, int px = 0, bool bold = false) {
     auto* l = new QLabel(s);
@@ -80,15 +52,6 @@ SpeedCard::SpeedCard(const SpeedConfig& c, const Palette& p, QWidget* parent) : 
     sub_ = text(T("speed.sub"), true); v->addWidget(sub_);
     head_ = text(QString(), false, 15, true); v->addWidget(head_);
 
-    // Chờ
-    auto* go = button("speed.go", true);
-    go_ = go;
-    idleRow_ = row({withInfo(go, "speed.go"), withInfo(text(T("speed.cost"), true), "speed.data")});
-    v->addWidget(idleRow_);
-    auto* revoke = button("speed.revoke");
-    revokeRow_ = row({withInfo(revoke, "speed.revoke")});
-    v->addWidget(revokeRow_);
-
     // Lời báo trước khi đo
     warnBox_ = new QFrame; warnBox_->setObjectName("speedWarn");
     auto* wv = new QVBoxLayout(warnBox_); wv->setContentsMargins(10, 8, 10, 8); wv->setSpacing(2);
@@ -118,9 +81,13 @@ SpeedCard::SpeedCard(const SpeedConfig& c, const Palette& p, QWidget* parent) : 
     errRow_ = row({withInfo(retry, "speed.again")});
     v->addWidget(errRow_);
 
-    // Kết quả
+    // Đồng hồ và kết quả: luôn hiện
     result_ = new QWidget;
     auto* rv = new QVBoxLayout(result_); rv->setContentsMargins(0, 2, 0, 0); rv->setSpacing(4);
+    gauge_ = new SpeedGauge(p);
+    auto* gh = new QHBoxLayout; gh->setSpacing(4);
+    gh->addStretch(); gh->addSpacing(24); gh->addWidget(gauge_); gh->addWidget(new InfoButton("speed.gauge"), 0, Qt::AlignTop); gh->addStretch();
+    rv->addLayout(gh);
     auto* nums = new QHBoxLayout; nums->setSpacing(8);
     const char* names[3] = {"speed.down", "speed.up", "speed.ping"};
     for (int i = 0; i < 3; ++i) {
@@ -134,27 +101,35 @@ SpeedCard::SpeedCard(const SpeedConfig& c, const Palette& p, QWidget* parent) : 
         nums->addWidget(numBox_[i], 1);
     }
     rv->addLayout(nums);
-    auto* gh = new QHBoxLayout;
-    graphTitle_ = text(QString(), true);
-    gh->addWidget(graphTitle_); gh->addStretch(); gh->addWidget(new InfoButton("speed.graph"));
-    rv->addLayout(gh);
-    graph_ = new SpeedGraph; rv->addWidget(graph_);
+    progress_ = new QWidget;
+    auto* pv = new QVBoxLayout(progress_); pv->setContentsMargins(0, 0, 0, 0); pv->setSpacing(4);
     bar_ = new QProgressBar; bar_->setRange(0, 1000); bar_->setTextVisible(false); bar_->setFixedHeight(8);
-    rv->addWidget(bar_);
+    pv->addWidget(bar_);
     auto* fh = new QHBoxLayout; fh->setSpacing(6);
     moved_ = text(QString(), true);
     server_ = text(QString(), true);
     fh->addWidget(moved_); fh->addWidget(new InfoButton("speed.moved")); fh->addStretch();
     fh->addWidget(server_); fh->addWidget(new InfoButton("speed.server"));
-    rv->addLayout(fh);
+    pv->addLayout(fh);
+    rv->addWidget(progress_);
     v->addWidget(result_);
+
+    // Nút: chờ, đang đo, đo xong; rút lại đồng ý ở bên phải
+    auto* go = button("speed.go", true);
+    go_ = go;
+    idleRow_ = row({withInfo(go, "speed.go"), withInfo(text(T("speed.cost"), true), "speed.data")});
+    v->addWidget(idleRow_);
     auto* stop = button("speed.stop");
     stopRow_ = row({withInfo(stop, "speed.stop")});
     v->addWidget(stopRow_);
     auto* again = button("speed.again");
     again_ = again;
     againRow_ = row({withInfo(again, "speed.again")});
-    v->addWidget(againRow_);
+    auto* revoke = button("speed.revoke");
+    revokeRow_ = row({withInfo(revoke, "speed.revoke")});
+    auto* bottom = new QHBoxLayout;
+    bottom->addWidget(againRow_); bottom->addStretch(); bottom->addWidget(revokeRow_);
+    v->addLayout(bottom);
     // Nhắc nhẹ từ lần thứ 3; đủ số lần thì ghi giờ đo lại được
     quotaBox_ = new QFrame; quotaBox_->setObjectName("speedQuota");
     auto* qh = new QHBoxLayout(quotaBox_); qh->setContentsMargins(10, 6, 8, 6); qh->setSpacing(6);
@@ -225,7 +200,7 @@ void SpeedCard::setSkin(const Palette& p) {
     pal_ = p;
     warnBox_->setStyleSheet(QString("QFrame#speedWarn{border:1px solid %1;border-radius:8px;background:%2;}").arg(p.wn.name(), p.wnbg.name()));
     errBox_->setStyleSheet(QString("QFrame#speedErr{border:1px solid %1;border-radius:8px;background:%2;}").arg(p.bad.name(), p.badbg.name()));
-    graph_->setColors(p.ac, p.bd);
+    gauge_->setSkin(p);
     quotaBox_->setStyleSheet(QString("QFrame#speedQuota{border:1px solid %1;border-radius:8px;background:%2;}").arg(p.ac.name(), p.acbg.name()));
     refresh();
 }
@@ -254,7 +229,7 @@ void SpeedCard::refresh() {
     policyRow_->setVisible(!consented_);
     warn_->setVisible(confirm_); warnRow_->setVisible(confirm_);
     err_->setVisible(!confirm_ && error); errRow_->setVisible(!confirm_ && error);
-    result_->setVisible(!confirm_ && shown);
+    progress_->setVisible(shown);
     stopRow_->setVisible(running);
     againRow_->setVisible(!confirm_ && shown && !running);
     head_->setVisible(!confirm_ && shown);
@@ -263,21 +238,24 @@ void SpeedCard::refresh() {
         errText_->setText(T(s == SpeedTest::Offline ? "speed.offline.body" : s == SpeedTest::Busy ? "speed.busy.body" : "speed.failed.body"));
     }
     cooldown();   // cả khi đang chờ hay báo lỗi: nút "Thử lại" cũng phải khóa
-    if (!shown) return;
-    head_->setText(s == SpeedTest::Locating ? T("speed.run.locate") : s == SpeedTest::Download ? T("speed.run.down")
-                   : s == SpeedTest::Upload ? T("speed.run.up") : s == SpeedTest::Done ? T("speed.done").arg(doneAt_)
-                   : T(hiddenStop_ ? "speed.stopped.hidden" : "speed.stopped"));
-    const double ping = test_->pingMs();
-    numVal_[0]->setText(speedText(test_->downMbps()) + " Mbps");
-    numVal_[1]->setText(speedText(test_->upMbps()) + " Mbps");
+    // Đồng hồ: đang đo thì kim theo chiều đang đo; đo xong thì kim chỉ tải xuống, dấu nhỏ chỉ tải lên.
+    const double down = shown ? test_->downMbps() : -1, up = shown ? test_->upMbps() : -1;
+    if (s == SpeedTest::Download) gauge_->setReading(down, SpeedGauge::Down, -1);
+    else if (s == SpeedTest::Upload) gauge_->setReading(up, SpeedGauge::Up, -1);
+    else gauge_->setReading(down, SpeedGauge::None, up);
+    const double ping = shown ? test_->pingMs() : -1;
+    numVal_[0]->setText(speedText(down) + " Mbps");
+    numVal_[1]->setText(speedText(up) + " Mbps");
     numVal_[2]->setText((ping < 0 ? QString::fromUtf8("–") : num(ping, 0)) + " ms");
     for (int i = 0; i < 3; ++i) {
         const bool on = (i == 0 && s == SpeedTest::Download) || (i == 1 && s == SpeedTest::Upload);
         const QString css = QString("QFrame#speedNum{border:1px solid %1;border-radius:8px;}").arg((on ? pal_.ac : pal_.bd).name());
         if (numBox_[i]->styleSheet() != css) numBox_[i]->setStyleSheet(css);
     }
-    graphTitle_->setText(T(test_->sampleIsUpload() ? "speed.graph.up" : "speed.graph.down"));
-    graph_->setData(test_->samples());
+    if (!shown) return;
+    head_->setText(s == SpeedTest::Locating ? T("speed.run.locate") : s == SpeedTest::Download ? T("speed.run.down")
+                   : s == SpeedTest::Upload ? T("speed.run.up") : s == SpeedTest::Done ? T("speed.done").arg(doneAt_)
+                   : T(hiddenStop_ ? "speed.stopped.hidden" : "speed.stopped"));
     bar_->setValue(int(test_->progress() * 1000));
     moved_->setText(T("speed.moved").arg(num(double(test_->transferred()) / 1e6, 0)));
     const QString place = test_->place();

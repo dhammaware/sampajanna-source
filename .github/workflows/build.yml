@@ -110,6 +110,22 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: |
           if [ -f build/Release/sj_ui_tests.exe ]; then build/Release/sj_ui_tests.exe speed; else build/sj_ui_tests speed; fi
+      - name: Chụp thẻ đo tốc độ (máy chủ giả, số đo không thật)
+        if: runner.os != 'Linux'
+        continue-on-error: true
+        timeout-minutes: 5
+        shell: bash
+        env:
+          SJ_SHOT_DIR: speed-screens
+        run: |
+          if [ -f build/Release/sj_ui_tests.exe ]; then build/Release/sj_ui_tests.exe speed; else build/sj_ui_tests speed; fi
+      - uses: actions/upload-artifact@v4
+        if: runner.os != 'Linux'
+        with:
+          name: speed-screens-${{ runner.os }}
+          path: speed-screens
+          retention-days: 14
+          if-no-files-found: ignore
       - name: In số liệu đọc được (sj_probe)
         shell: bash
         run: |

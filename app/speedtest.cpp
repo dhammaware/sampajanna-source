@@ -123,8 +123,8 @@ int SpeedTest::waitSecs() const {
 
 void SpeedTest::start() {
     if (running() || !speedSupported() || !allowedLocate(cfg_.locate) || !store_.consented() || waitSecs() > 0) return;
-    samples_.clear(); servers_.clear(); place_.clear(); server_ = 0;
-    down_ = up_ = ping_ = -1; downBytes_ = upSent_ = 0; sampleUp_ = false;
+    servers_.clear(); place_.clear(); server_ = 0;
+    down_ = up_ = ping_ = -1; downBytes_ = upSent_ = 0; upPhase_ = false;
     const qint64 nowSecs = wallSecs();
     if (!store_.mayRun(nowSecs)) { state_ = Limited; emit changed(); return; }
     if (!loopbackHost(cfg_.locate.host()) && !online()) { state_ = Offline; emit changed(); return; }
@@ -189,10 +189,8 @@ void SpeedTest::open(State s) {
     net_->abortAll();
     opened_ = false; serverUp_ = false;
     const qint64 now = speedNowMs();
-    phaseStart_ = lastData_ = sampleAt_ = now;
-    sampleBytes_ = 0;
-    samples_.clear();
-    sampleUp_ = s == Upload;
+    phaseStart_ = lastData_ = now;
+    upPhase_ = s == Upload;
     const Server& sv = servers_[server_];
     place_ = sv.place;
     net_->wsOpen(++id_, s == Download ? sv.down : sv.up);
@@ -233,7 +231,7 @@ void SpeedTest::onEvent(const NetEvent& e) {
         opened_ = true;
         // Tính một lần đo khi đã nối được máy chủ đo; bị báo bận hay không nối được thì không tính.
         if (state_ == Download) store_.recordRun(wallSecs());
-        phaseStart_ = lastData_ = sampleAt_ = e.t;
+        phaseStart_ = lastData_ = e.t;
         if (state_ == Upload) net_->wsUpload(id_, std::make_shared<UploadPlan>(cfg_.upCap, cfg_.upMs));
         break;
     case NetEvent::Binary:
@@ -278,10 +276,6 @@ void SpeedTest::onTick() {
     const bool up = state_ == Upload;
     if (now - phaseStart_ >= (up ? cfg_.upMs + 3000 : cfg_.downMs)) { phaseOver(true); return; }
     const qint64 total = up ? upSent_ : downBytes_;
-    if (now - sampleAt_ >= 250) {
-        samples_.push_back(double(total - sampleBytes_) * 8.0 / double(now - sampleAt_) / 1000.0);
-        sampleAt_ = now; sampleBytes_ = total;
-    }
     if (total > 0 && now - phaseStart_ >= 250) {
         const double live = double(total) * 8.0 / double(now - phaseStart_) / 1000.0;
         if (up) { if (!serverUp_) up_ = live; } else down_ = live;
@@ -292,7 +286,7 @@ void SpeedTest::onTick() {
 double SpeedTest::progress() const {
     if (state_ == Done) return 1;
     if (state_ == Locating) return 0.02;
-    const bool up = sampleUp_;
+    const bool up = upPhase_;
     const double byTime = running() && opened_ ? double(speedNowMs() - phaseStart_) / 10000.0 : 0;
     const double byBytes = up ? double(upSent_) / double(cfg_.upCap) : double(downBytes_) / double(cfg_.downCap);
     const double f = std::min(1.0, std::max(byTime, byBytes));

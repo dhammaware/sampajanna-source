@@ -9,6 +9,8 @@
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
+#include <QElapsedTimer>
+#include <QPixmap>
 #include <QEventLoop>
 #include <QLabel>
 #include <QPointer>
@@ -16,10 +18,12 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
+#include <QThread>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <QWidget>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <functional>
 #include <memory>
@@ -44,7 +48,7 @@ struct Peer { QByteArray buf; int kind = 0; qint64 got = 0, t0 = 0; bool closed 
 
 struct FakeServer {
     QTcpServer s;
-    int status = 200, connections = 0, chunks = 200, badFirst = 0;
+    int status = 200, connections = 0, chunks = 200, period = 2, upPause = 0, badFirst = 0;
     bool mute = false;
     qint64 upBytes = 0;
     QByteArray firstRequest, protocol;
@@ -101,9 +105,10 @@ struct FakeServer {
                     if (*left % 20 == 0) sp->write(serverFrame(1, "{\"TCPInfo\":{\"MinRTT\":23000,\"ElapsedTime\":500000}}"));
                     if (--*left <= 0) { sp->write(serverFrame(8, QByteArray("\x03\xe8", 2))); timer->stop(); }
                 });
-                timer->start(2);
+                timer->start(period);
             }
         }
+        if (p.kind == 2 && upPause) QThread::msleep(upPause);   // hãm chiều lên cho ảnh chụp giống đường thật
         while (p.kind == 2 && p.buf.size() >= 2) {
             const int op = p.buf[0] & 0x0f;
             quint64 n = quint64(p.buf[1] & 0x7f);
@@ -139,11 +144,51 @@ QPushButton* byText(QWidget& w, const char* key) {
     for (auto* b : w.findChildren<QPushButton*>()) if (b->text() == T(key)) return b;
     return nullptr;
 }
+// Ảnh của thẻ thật (máy chủ giả, số đo không thật) để Sư xem; chỉ chạy khi đặt SJ_SHOT_DIR.
+void shots(const QString& out) {
+    QDir().mkpath(out);
+    for (Lang l : {Lang::Vi, Lang::En}) for (bool dark : {false, true}) {
+        setLang(l);
+        const QString tag = QString(l == Lang::Vi ? "vi" : "en") + (dark ? "-dark" : "-light");
+        QTemporaryDir d;
+        FakeServer srv; srv.chunks = 700; srv.period = 6; srv.upPause = 25;
+        SpeedConfig c = small(srv, d.filePath("s.ini"));
+        c.downCap = 40000000; c.upCap = 100000000; c.upMs = 3000;
+        QWidget page;
+        page.setStyleSheet(styleSheet(palette(dark)));
+        auto* v = new QVBoxLayout(&page);
+        auto* card = new SpeedCard(c, palette(dark));
+        v->addWidget(card);
+        card->test()->store().setConsent(true);
+        card->test()->store().recordRun(QDateTime::currentSecsSinceEpoch() - 200);
+        card->test()->store().recordRun(QDateTime::currentSecsSinceEpoch() - 100);
+        page.resize(640, 100);
+        page.show();
+        auto grab = [&](const char* name) {
+            waitFor([] { return false; }, 80);
+            page.resize(640, page.sizeHint().height());
+            waitFor([] { return false; }, 80);
+            page.grab().save(out + "/speed-app-" + name + "-" + tag + ".png");
+        };
+        grab("idle");
+        byText(page, "speed.go")->click();
+        byText(page, "speed.yes")->click();
+        waitFor([&] { return card->test()->state() == SpeedTest::Download && card->test()->transferred() > 8000000; }, 8000);
+        grab("download");
+        waitFor([&] { return card->test()->state() == SpeedTest::Upload; }, 15000);
+        waitFor([] { return false; }, 800);
+        grab("upload");
+        waitFor([&] { return !card->test()->running(); }, 15000);
+        grab("done");
+    }
+    setLang(Lang::Vi);
+}
 } // namespace
 
 void testSpeed(int& total, int& fails) {
     gTotal = &total; gFails = &fails;
     if (!speedSupported()) { std::printf("speed: he nay khong co WebSocket, bo qua\n"); return; }
+    if (qEnvironmentVariableIsSet("SJ_SHOT_DIR")) { shots(qEnvironmentVariable("SJ_SHOT_DIR")); return; }
     QTemporaryDir dir;
     CHECK(SpeedTest::allowedLocate(QUrl("https://locate.measurementlab.net/v2/nearest/ndt/ndt7")));
     CHECK(!SpeedTest::allowedLocate(QUrl("http://locate.measurementlab.net/v2/nearest/ndt/ndt7")));
@@ -262,6 +307,40 @@ void testSpeed(int& total, int& fails) {
         CHECK(TipRegistry::interactiveWithoutTip(&page).empty());
         byText(page, "speed.revoke")->click();
         CHECK(!SpeedStore(file).consented());
+    }
+    {   // Đồng hồ: thang không đều, mặt vẽ một lần, kim theo số đo, giá một khung hình
+        CHECK(SpeedGauge::angleOf(-1) == 150 && SpeedGauge::angleOf(0) == 150 && SpeedGauge::angleOf(50) == 270);
+        CHECK(SpeedGauge::angleOf(1000) == 390 && SpeedGauge::angleOf(5000) == 390);
+        CHECK(SpeedGauge::angleOf(5) - SpeedGauge::angleOf(0) > 40 && SpeedGauge::angleOf(500) - SpeedGauge::angleOf(300) > 20);
+        for (bool dark : {false, true}) {
+            SpeedGauge g(palette(dark));
+            QPixmap out(g.size());
+            QElapsedTimer clock;
+            g.render(&out);
+            clock.start();
+            for (int i = 0; i < 500; ++i) { g.setReading(i * 0.7, SpeedGauge::Down, -1); g.render(&out); }
+            std::printf("speed: dong ho ve lai %.3f ms/khung (%s)\n", double(clock.nsecsElapsed()) / 5e8, dark ? "toi" : "sang");
+            CHECK(g.faceRenders() == 1);
+            g.setSkin(palette(!dark));
+            g.render(&out);
+            CHECK(g.faceRenders() == 2);
+        }
+    }
+    {   // Đo trọn trên thẻ: kim chỉ tải xuống, dấu chỉ tải lên, không còn hẹn giờ
+        FakeServer srv;
+        QWidget page;
+        auto* v = new QVBoxLayout(&page);
+        auto* card = new SpeedCard(small(srv, dir.filePath("k.ini")), palette(false));
+        v->addWidget(card);
+        card->test()->store().setConsent(true);
+        page.show();
+        CHECK(card->gauge()->value() == 0 && card->gauge()->mark() < 0 && card->gauge()->lamp() == SpeedGauge::None);
+        byText(page, "speed.go")->click();
+        byText(page, "speed.yes")->click();
+        waitFor([&] { return !card->test()->running(); }, 20000);
+        CHECK(card->test()->state() == SpeedTest::Done && card->gauge()->lamp() == SpeedGauge::None);
+        CHECK(std::abs(card->gauge()->value() - card->test()->downMbps()) <= 0.05 && std::abs(card->gauge()->mark() - card->test()->upMbps()) <= 0.05);
+        CHECK(!card->test()->timerActive() && card->gauge()->findChildren<QTimer*>().isEmpty());
     }
     for (Lang l : {Lang::Vi, Lang::En}) {   // Nhắc ở lần thứ 3, đủ 5 lần thì khóa và ghi giờ đo lại
         setLang(l);

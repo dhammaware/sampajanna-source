@@ -277,7 +277,7 @@ if(SJ_HAVE_QT)
   set(CMAKE_AUTORCC ON)
   set(SJ_APP_SRC res/skin.qrc app/banner.cpp app/banner.h app/main.cpp app/mainwindow.cpp app/mainwindow.h app/service.cpp app/service.h app/i18n.cpp app/theme.cpp app/infobutton.cpp app/infobutton.h app/throttle.cpp app/throttle.h app/widgets.cpp app/widgets.h app/graphs.cpp app/graphs.h app/security.cpp app/security.h app/maintenance.cpp app/maintenance.h app/memtrim.cpp app/memtrim.h app/noisepage.cpp app/noisepage.h app/noisepage.h app/alertspage.cpp app/alertspage.h app/updatepage.cpp app/updatepage.h app/compactview.cpp app/compactview.h)
   # Đo tốc độ mạng (ndt7 của M-Lab): đường truyền riêng theo hệ (Windows: WinHTTP; macOS: NSURLSession; Linux chưa có).
-  set(SJ_SPEED_SRC app/speedtest.cpp app/speedtest.h app/speednet.h app/speedcard.cpp app/speedcard.h)
+  set(SJ_SPEED_SRC app/speedtest.cpp app/speedtest.h app/speednet.h app/speedcard.cpp app/speedcard.h app/speedgauge.cpp app/speedgauge.h)
   set(SJ_SPEED_TEST_SRC)
   if(WIN32)
     list(APPEND SJ_SPEED_SRC app/speedtest_win.cpp)

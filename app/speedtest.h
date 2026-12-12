@@ -70,8 +70,6 @@ public:
     double pingMs() const { return ping_; }
     qint64 transferred() const { return downBytes_ + upSent_; }
     double progress() const;                           // 0..1
-    const std::vector<double>& samples() const { return samples_; }
-    bool sampleIsUpload() const { return sampleUp_; }
     QString place() const { return place_; }           // thành phố, nước của máy chủ đo
 
 signals:
@@ -96,9 +94,8 @@ private:
     size_t server_ = 0;
     int busyStreak_ = 0;
     int id_ = 0;
-    bool opened_ = false, sampleUp_ = false, serverUp_ = false;
-    std::vector<double> samples_;
-    qint64 downBytes_ = 0, upSent_ = 0, phaseStart_ = 0, lastData_ = 0, sampleAt_ = 0, sampleBytes_ = 0;
+    bool opened_ = false, upPhase_ = false, serverUp_ = false;
+    qint64 downBytes_ = 0, upSent_ = 0, phaseStart_ = 0, lastData_ = 0;
     double down_ = -1, up_ = -1, ping_ = -1;
     QString place_;
 };
