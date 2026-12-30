@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 // Thử pin.csv bản 2 và canh-bao.csv (S6): F-3 (phần đọc), F-4, F-5, F-6, F-7, F-10, F-11.
 #include "sampajanna/alerts.h"
 #include "sampajanna/fsutil.h"

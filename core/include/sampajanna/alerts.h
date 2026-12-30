@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Kho cảnh báo: canh-bao.csv, CSV chỉ nối, mỗi dòng là một sự kiện; trạng thái dựng bằng cách phát lại
 // (đặc tả 02 mục 3 và 6.4). Bằng chứng là mã, không phải câu, không có tên ứng dụng hay đường dẫn.

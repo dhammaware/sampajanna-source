@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Cửa sổ thu gọn (Sư dặn 12/12/2026): bấm đúp thì chỉ còn MỘT mục, đồ thị lớn 30 giây, như Task Manager.
 // Bản này có CPU và RAM, là hai mục ứng dụng đã đo. Không có hẹn giờ riêng: chỉ vẽ khi có số đo mới.

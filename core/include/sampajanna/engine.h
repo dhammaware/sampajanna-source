@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Engine: nhận Snapshot, trả hiệu ứng (đặc tả 01 mục 5). Không I/O, không Qt, không luồng; cùng chuỗi mẫu và
 // cùng đồng hồ cho cùng chuỗi hiệu ứng. Quy tắc cảnh báo có độ trễ, chính sách thông báo, giờ yên tĩnh,

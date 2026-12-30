@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Khi nào ứng dụng khởi động ở nền (chỉ khay, không mở cửa sổ).
 // Có tham số --nen thì luôn ở nền. Nhưng mục "Mở khi đăng nhập" do người dùng tự thêm (Mac: Login Items;

@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 // Thử khởi động cùng máy: LaunchAgent (Mac) và chế độ chỉ hiện khay.
 #include "sampajanna/fsutil.h"
 #include "sampajanna/launchagent.h"

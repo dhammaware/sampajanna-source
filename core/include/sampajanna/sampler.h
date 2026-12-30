@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Sampler: luồng đọc số đo (đặc tả 03 mục 3). Dựng Reader trong luồng, lặp đọc theo nhịp, công bố View bất biến.
 // Không chạm Qt, không ghi đĩa. Reader treo thì stop() trả false và tách luồng (không giữ ứng dụng).

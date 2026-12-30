@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-FileCopyrightText: 2026 Ujudhammo
+# SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 # Go Sampajanna tren macOS (dac ta 05 muc 6.4). Chi xoa dung cac duong dan duoi day, khong ky tu dai dien,
 # khong xoa thu muc cha (DhammaWare dung chung voi ung dung khac).

@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Vùng nhớ chung giữa dịch vụ đọc cảm biến (sj_sensor, chạy quyền hệ thống) và ứng dụng
 // (quyền người dùng thường). Dịch vụ chỉ ghi; ứng dụng chỉ đọc. Không có gì khác đi qua đây.

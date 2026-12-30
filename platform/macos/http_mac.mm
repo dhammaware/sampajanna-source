@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // macOS: HttpClient bằng NSURLSession (TLS của hệ điều hành; không OpenSSL). Phiên tạm (không cookie, không bộ nhớ
 // đệm trên đĩa); chuyển hướng chỉ được trong cùng máy chủ; thân quá giới hạn thì dừng ngay (đặc tả 04 mục 7.2).

@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Kiểu dữ liệu chung của Sampajañña. Mọi số đo kèm nguồn (Source) để giao diện ghi nhãn
 // "đọc từ đâu"; số nào máy không báo thì để trống (std::optional), không đoán.

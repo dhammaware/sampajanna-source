@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Bảo trì ổ đĩa (tab Bảo trì, mẫu Sư duyệt 08/12/2026): kiểm tra ổ chỉ đọc và tối ưu ổ.
 // Chỉ chạy khi người dùng bấm và đã xác nhận; không có hẹn giờ, không chạy nền. Không bao giờ tự sửa lỗi.

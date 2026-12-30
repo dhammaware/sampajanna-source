@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Cửa sổ chính theo khung Thiền viện Sư duyệt 06/12/2026: ảnh đầu, menu bên trái bảy mục, thanh trạng thái dưới cùng.
 // Đọc số liệu 2 giây một lần khi cửa sổ mở,

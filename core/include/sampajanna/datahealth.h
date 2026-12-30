@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Đếm lần ghi tệp dữ liệu thất bại liên tiếp (đặc tả 03 mục 6.3): từ 3 lần trở lên thì giao diện báo
 // "Không lưu được ...". Ứng dụng không dừng khi ghi lỗi.

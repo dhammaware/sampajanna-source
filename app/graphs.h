@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Đồ thị pin (kiểu điện tim, theo Activity Monitor) và hiệu suất (Sư duyệt mẫu 07/12/2026).
 // Số đo mới không nhảy cái một: đường cũ chuyển sang đường mới trong khoảng 300 ms.

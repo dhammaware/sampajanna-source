@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Hộp thư lệnh từ giao diện sang Sampler (đặc tả 03 mục 3.5). Tối đa 64 lệnh; đầy thì bỏ lệnh cũ cùng loại;
 // SetConfig hợp nhất; RefreshNow gộp; Shutdown luôn nhận.

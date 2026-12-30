@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 // Thử gói vá: SHA-256, base64, chữ ký Ed25519, bản kê, đường dẫn an toàn, phiên bản.
 // Khoá và chữ ký dưới đây là khoá THỬ (không phải khoá phát hành), sinh bằng tools/release/sj_patch.py.
 #include "sampajanna/patch.h"

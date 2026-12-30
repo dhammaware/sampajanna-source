@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 // Thử luồng (S7): S-1 nhịp và không đọc chồng, S-2 đọc treo, S-3 thoát, S-4 MailBox, S-5 Writer.
 #include "sampajanna/fsutil.h"
 #include "sampajanna/state.h"

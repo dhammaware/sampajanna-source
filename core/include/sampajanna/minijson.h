@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Bộ phân tích JSON tối thiểu cho latest.json (đặc tả 04 mục 7.4). Không Qt, không phụ thuộc ngoài.
 // Giới hạn chặt: sâu <= 8, <= 64 khoá mỗi đối tượng, chuỗi <= 4096 byte, từ chối \u0000, UTF-8 phải hợp lệ.

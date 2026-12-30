@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Gói vá nhỏ của Sampajañña: bản kê (JSON) + chữ ký Ed25519 + mã băm SHA-256 từng tệp.
 // Phần này chỉ KIỂM (bản kê, chữ ký, mã băm, đường dẫn, phiên bản); không tải, không ghi đĩa, không cài.

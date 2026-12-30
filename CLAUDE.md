@@ -1,6 +1,6 @@
 # Ghi chú cho Claude khi làm việc trên kho Sampajañña
 
-Kho CÔNG KHAI. Không ghi tên người hay thông tin cá nhân ở bất cứ đâu trong kho, trừ dòng "Copyright © 2026 Ujudhammo".
+Kho CÔNG KHAI. Không ghi tên người hay thông tin cá nhân ở bất cứ đâu trong kho, trừ dòng "Copyright © 2026 Devamanussānaṃ".
 
 - Trao đổi tiếng Việt, gọi "Sư", xưng "con".
 - Kế hoạch đã duyệt (03/12/2026): Claude Doc "Ứng dụng giám sát máy cho Hub: kế hoạch"; nhật ký ở kho `dhammaware/docs`.

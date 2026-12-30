@@ -1,8 +1,8 @@
-# SPDX-FileCopyrightText: 2026 Ujudhammo
+# SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 version = 1
 
 [[annotations]]
 path = ["**/*.md", "**/*.txt", "**/*.json", "**/*.png", "**/*.jpg", "**/*.svg", "**/*.ico", "**/*.icns", "**/*.bmp", "**/*.html", "**/*.strings", "**/*.plist.in", "**/*.qrc"]
-SPDX-FileCopyrightText = "2026 Ujudhammo"
+SPDX-FileCopyrightText = "2026 Devamanussānaṃ"
 SPDX-License-Identifier = "PolyForm-Noncommercial-1.0.0"

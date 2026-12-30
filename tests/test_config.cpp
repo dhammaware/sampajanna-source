@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 // Thử KvFile, Config, StateStore, di cư QSettings (S5): F-8, F-9 và nhịp ghi may.ini.
 #include "sampajanna/config.h"
 #include "sampajanna/fsutil.h"

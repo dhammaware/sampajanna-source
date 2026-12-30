@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // sj_probe: in số liệu đọc được trên máy này, để thử trước khi có giao diện.
 //   sj_probe            đọc 5 lần, mỗi lần cách 2 giây, rồi in Top 5 và tình trạng chung

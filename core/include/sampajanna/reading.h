@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Reading<T>: một số đo kèm nguồn, chất lượng, lý do thiếu và giới hạn (đặc tả 02 §1).
 // Không dùng optional::value() (macOS 10.13 không có): đọc bằng *r, valueOr, has().
