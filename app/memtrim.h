@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Thu gọn bộ nhớ: nhắc Windows lấy lại phần bộ nhớ ứng dụng đang giữ nhưng chưa dùng tới.
 // Không đóng ứng dụng, không ghi gì ra đĩa, không mở kết nối mạng. macOS và Linux không làm (hệ điều hành tự quản lý).

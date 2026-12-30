@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Mảnh giao diện của khung Thiền viện (Sư duyệt mẫu 06/12/2026): biểu tượng tô màu, đường nhỏ trong thẻ,
 // biểu đồ nhiệt CPU và RAM, bánh xe Pháp ở chân menu. Chỉ vẽ số đã đo; chưa đo thì để trống.

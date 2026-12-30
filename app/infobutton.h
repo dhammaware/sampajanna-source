@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Nút (i) và sổ đăng ký (đặc tả 01 mục 8.3; Sư dặn 04/12/2026: mọi chỗ người dùng thao tác có (i), song ngữ).
 // Không dùng QToolTip: bàn phím vào được (Tab), Enter/Space ghim, Esc đóng. Chữ hiển thị bằng PlainText.

@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 // Thử ghi tệp an toàn (S2): F-1, F-2, F-3 và P-1 (kill giữa chừng, 2000 lần).
 // Dựng cùng SJ_TESTING nên có móc thử lỗi. Tiến trình con chạy lại chính tệp này với "--writer <tệp>".
 #include "sampajanna/fsutil.h"

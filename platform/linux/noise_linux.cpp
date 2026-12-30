@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Micro trên Linux qua PulseAudio (cũng là cổng của PipeWire). Nạp libpulse-simple lúc chạy bằng dlopen,
 // nên máy thiếu thư viện này chỉ không có tính năng đo, ứng dụng vẫn chạy. Khai báo tối thiểu, không cần tệp đầu.

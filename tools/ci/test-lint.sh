@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-FileCopyrightText: 2026 Ujudhammo
+# SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 # Thử chính lint: cây sạch phải qua; mỗi vi phạm cố ý phải làm lint đỏ đúng mã quy tắc.
 set -u

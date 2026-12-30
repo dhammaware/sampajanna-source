@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // View: ảnh chụp bất biến mà Sampler công bố cho giao diện (đặc tả 01 mục 6). Bản S7 chỉ có số đo và sức khoẻ
 // của Sampler; Verdict, cảnh báo, hiệu chuẩn thêm khi có Engine (S8).

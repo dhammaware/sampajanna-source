@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Đồng hồ thử được (đặc tả 02 mục 3). Bản này chỉ có hai hàm cần cho S5; giờ địa phương và giờ khởi động
 // hệ điều hành thêm ở bước cần tới (S8). Thử dùng FakeClock trong tests.

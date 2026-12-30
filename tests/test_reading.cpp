@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 // Thử Reading<T> và hợp đồng Reader (S3): R-1, R-3, R-4, R-5.
 #include "sampajanna/reader.h"
 #include "sampajanna/snapshot.h"

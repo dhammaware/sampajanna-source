@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Tab Cảnh báo (mẫu Sư duyệt 08/12/2026): "Sổ ghi nhận sức khoẻ của máy". Chỉ đọc cảnh báo của Engine, không có nút
 // xoá, bỏ qua hay khắc phục: máy tự đóng khi mọi thứ trở lại bình thường. Số liệu là bằng chứng đo thật của cảnh báo.

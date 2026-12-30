@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Quyền quản trị (Sư quyết 07/12/2026): hỏi MỘT lần lúc khởi động; sau đó chỉ hỏi lại khi
 // người dùng dùng chức năng cần quyền mà chưa có quyền. Người dùng từ chối thì không làm việc đó,

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-FileCopyrightText: 2026 Ujudhammo
+# SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """Sampajañña - phạm vi dựng: chỉ dựng hệ có thay đổi, dùng lại kết quả của cùng mã nguồn.
 

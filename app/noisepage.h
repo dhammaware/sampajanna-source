@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Tab Độ ồn và mục "Micro và độ ồn" của Cài đặt (mẫu Sư duyệt 08/12/2026). Xin quyền và công tắc nằm ở Cài đặt,
 // tab Độ ồn chỉ có nút "Đo ngay". Micro chỉ mở khi bấm đo, khoảng 10 giây rồi tắt; không ghi âm.

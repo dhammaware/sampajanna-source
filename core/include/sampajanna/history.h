@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Lịch sử sức chứa pin: pin.csv bản 2 (đặc tả 02 mục 6.3). Thêm một ngày bằng appendLine; chỉ nén
 // (ghi lại nguyên tử cả tệp) khi tệp là bản 1, dòng cuối bị cắt, hoặc có dòng cũ hơn keepDays + 30 ngày.

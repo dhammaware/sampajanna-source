@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Đo độ ồn môi trường bằng micro (mẫu Sư duyệt 08/12/2026). Chỉ mở micro khi người dùng bấm đo, khoảng 10 giây
 // rồi tắt; không ghi âm, không lưu âm thanh: âm thanh chỉ đi qua LevelMeter để tính mức to nhỏ trong bộ nhớ.

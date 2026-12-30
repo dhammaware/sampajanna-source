@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Hiệu suất (Sư yêu cầu 07/12/2026): tóm tắt CPU, RAM, ổ đĩa, nhiệt trong một khoảng thời gian.
 // Thuần logic: bỏ mẫu thiếu, không đoán giá trị thiếu. Vẽ đồ thị nằm ở lớp app.

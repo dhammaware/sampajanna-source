@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Thanh trên cùng. Kiểu Mặc định: nền phẳng. Kiểu Thiền viện (Sư duyệt mẫu 06/12/2026): ảnh núi rừng và chùa
 // trong sương làm nền, cao 150 px. Bánh xe Pháp quay nằm ở chân menu (DhammaWheel trong widgets).

@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Micro trên Windows qua waveIn (winmm): có từ Windows 7, không cần COM. Windows 10 trở lên chặn micro của
 // ứng dụng máy tính bằng công tắc Quyền riêng tư > Micro: khi bị chặn, waveIn vẫn mở được nhưng chỉ trả toàn

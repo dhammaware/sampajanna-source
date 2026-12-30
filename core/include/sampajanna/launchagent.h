@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Chay khi dang nhap tren macOS (dac ta 05 muc 6.3): mot tep LaunchAgent, mac dinh TAT. Bat thi ghi tep,
 // tat thi xoa. Khong dung SMAppService (chi co tu macOS 13), khong goi launchctl: tep co hieu luc o lan dang nhap sau.

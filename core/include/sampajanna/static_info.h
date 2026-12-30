@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Thông tin máy đọc một lần lúc khởi động (đặc tả 02 mục 2). Chỉ hiện trên màn: không ghi đĩa, không gửi đi.
 // Không bao giờ có số sê-ri hay mã định danh máy; không đọc chúng ở bất kỳ nơi nào (lint C9).

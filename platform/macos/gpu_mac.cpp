@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // GPU theo ứng dụng trên macOS, quyền người dùng thường, chỉ đọc IORegistry:
 // dưới mỗi IOAccelerator có các "user client" của từng ứng dụng; mục IOUserClientCreator ghi

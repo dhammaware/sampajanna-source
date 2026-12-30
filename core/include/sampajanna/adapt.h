@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Nhịp lấy mẫu thích ứng theo nguồn điện (đặc tả hiệu quả tài nguyên 1.0 mục 4) và tự đo tài nguyên của chính
 // ứng dụng (mục 9). Hàm thuần, không chạm Qt, dễ thử.

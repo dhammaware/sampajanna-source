@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Đường biến thiên kiểu điện tim (Sư yêu cầu 07/12/2026): mỗi điểm mang độ thay đổi tức thì so
 // với điểm trước, và được đánh dấu khi thay đổi vượt ngưỡng. Thuần logic, không vẽ.

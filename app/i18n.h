@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Hai ngôn ngữ Anh và Việt (Sư dặn 03/12/2026). Mặc định theo ngôn ngữ của máy,
 // đổi được trong trang Cấu hình. Bảng câu chữ nằm ở i18n.cpp, mỗi khoá một cặp Việt/Anh.

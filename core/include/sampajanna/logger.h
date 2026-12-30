@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Nhật ký chẩn đoán cục bộ (đặc tả 03 mục 6.5, 02 mục 6.6): chan-doan.log, xoay vòng 2 x 256 KiB.
 // Không ghi email, tên người dùng, đường dẫn thật, tên ứng dụng, địa chỉ IP. Chỉ ở máy, không gửi đi.

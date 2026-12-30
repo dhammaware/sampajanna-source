@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-FileCopyrightText: 2026 Ujudhammo
+# SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 # Lint "điều cấm" của Sampajañña (docs: de-xuat/sampajanna/dac-ta-ky-thuat/06-kiem-thu.md mục 3.6).
 # Dùng: tools/ci/lint-dieu-cam.sh [thư mục gốc]   (mặc định: gốc kho)

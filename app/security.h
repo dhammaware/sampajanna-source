@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Tình trạng bảo mật của máy (tường lửa, mã hóa ổ, SIP) cho thẻ Hệ điều hành ở tab Máy.
 // Chỉ đọc, không cần quyền quản trị, không kết nối mạng. Đọc MỘT lần lúc mở và khi người dùng bấm làm mới,

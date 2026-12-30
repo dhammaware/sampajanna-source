@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-FileCopyrightText: 2026 Ujudhammo
+# SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 # Dựng bộ cài .pkg từ Sampajanna.app đã macdeployqt.
 #   installer/macos/lam-pkg.sh <Sampajanna.app> <phiên bản> <tệp .pkg ra>

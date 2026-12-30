@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Windows: HttpClient bằng WinHTTP (có sẵn từ Windows 7; không OpenSSL). Ép TLS 1.2. Không cookie, không bộ nhớ đệm
 // của ứng dụng, tự xử lý chuyển hướng để chỉ cho đi trong cùng máy chủ (đặc tả 04 mục 7.2, 05 mục 3).

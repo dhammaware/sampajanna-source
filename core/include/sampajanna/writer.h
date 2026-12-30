@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Luồng ghi đĩa duy nhất (đặc tả 03 mục 4). Hàng đợi, hợp nhất cùng đường dẫn, giới hạn tốc độ cho tệp ghi dày
 // (may.ini), mỗi tệp có DataHealth riêng. Việc lỗi không ném, không thử lại ngay.

@@ -24,4 +24,4 @@ ctest --test-dir build -C Release --output-on-failure
 build/sj_probe        # Windows: build\Release\sj_probe.exe
 ```
 
-Copyright © 2026 Ujudhammo. Giấy phép: PolyForm Noncommercial 1.0.0 (xem `LICENSE`).
+Copyright © 2026 Devamanussānaṃ. Giấy phép: PolyForm Noncommercial 1.0.0 (xem `LICENSE`).

@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Hàm tệp nhỏ, đường dẫn UTF-8. Không dùng std::filesystem vì sàn macOS 10.13 (std::filesystem
 // cần 10.15) và để tên người dùng có dấu trên Windows vẫn đúng (gọi hàm chữ rộng của Win32).

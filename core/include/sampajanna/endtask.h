@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Kết thúc tác vụ (Sư quyết 07/12/2026): chỉ đóng tiến trình của ứng dụng người dùng đã chọn,
 // sau khi người dùng xác nhận. Tiến trình hệ thống (pid 0, 1 và chính app) không bao giờ bị chọn.

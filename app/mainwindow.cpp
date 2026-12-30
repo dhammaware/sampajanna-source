@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 #include "mainwindow.h"
 #include "memtrim.h"
 #include <QGuiApplication>
@@ -415,7 +415,7 @@ QWidget* MainWindow::sideBar() {
     sideFoot_ = new QWidget;
     auto* fv = new QVBoxLayout(sideFoot_); fv->setContentsMargins(0, 0, 0, 0); fv->setSpacing(6);
     fv->addWidget(new DhammaWheel, 0, Qt::AlignHCenter);
-    auto* cr = label(QString::fromUtf8("DhammaWare\nCopyright © 2026 Ujudhammo."), "sub");
+    auto* cr = label(QString::fromUtf8("DhammaWare\nCopyright © 2026 Devamanussānaṃ."), "sub");
     cr->setAlignment(Qt::AlignHCenter);
     fv->addWidget(cr);
     v->addWidget(sideFoot_);

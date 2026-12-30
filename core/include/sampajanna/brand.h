@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Dấu hiệu một màu cho ứng dụng phổ biến (Sư yêu cầu 07/12/2026: symbol sắc nét, khoảng 30 hãng).
 // Đây là ô chữ cái đầu trong khung bo góc, không phải logo của hãng: không sao chép logo thương hiệu.

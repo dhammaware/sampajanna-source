@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Giao diện sáng và tối theo phong cách DhammaWare 1.0 (kiểu GitHub, Cloudflare);
 // màu nhấn cam theo logo (Sư duyệt 03/12/2026). Chỉ dùng stylesheet, không ảnh.

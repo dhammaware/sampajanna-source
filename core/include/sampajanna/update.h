@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Kiểm tra bản mới (đặc tả 04 mục 7). Kết nối mạng duy nhất của ứng dụng: một GET tới latest.json.
 // Chỉ báo có bản mới; không tự tải, không tự cài. Thất bại thì im (không báo người dùng).

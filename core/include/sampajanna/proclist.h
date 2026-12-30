@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Tiến trình: xếp nhiều tiêu chí và kế hoạch kết thúc tác vụ (Sư yêu cầu 07/12/2026).
 // Thuần logic, không đụng hệ điều hành. Giao diện và việc kết thúc tiến trình thật nằm ở lớp app.

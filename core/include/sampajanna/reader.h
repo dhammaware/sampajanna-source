@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Giao diện đọc số liệu của từng hệ. Mỗi hệ một tệp trong platform/<hệ>/.
 // Chỉ dùng quyền người dùng thường; riêng nhiệt độ CPU trên Windows cần PawnIO (tuỳ chọn khi cài).

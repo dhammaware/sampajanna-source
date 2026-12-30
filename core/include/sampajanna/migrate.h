@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Di cư một lần từ QSettings sang cau-hinh.ini và may.ini (đặc tả 02 mục 6.5). Không đụng QSettings gốc:
 // bên gọi (app) chỉ đọc các khoá của QSettings thành bảng chuỗi rồi đưa vào đây.

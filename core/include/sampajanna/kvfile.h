@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Tệp khoá=giá trị của ứng dụng (đặc tả 02 mục 6.2, 6.5): cau-hinh.ini và may.ini.
 // Dòng đầu "# sj-<tên> <số phiên bản>"; khoá [a-z0-9._]+; khoá lạ và chú thích được giữ khi ghi lại;

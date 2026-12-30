@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // Chế độ hành thiền và cách xử lý khi máy quá nóng hay quá tải (Sư duyệt mẫu 06/12/2026).
 // Chỉ là phần quyết định, thuần tuý, không gọi hệ điều hành: ứng dụng đọc kết quả rồi mới làm.

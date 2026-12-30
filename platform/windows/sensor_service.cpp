@@ -1,6 +1,6 @@
-// SPDX-FileCopyrightText: 2026 Ujudhammo
+// SPDX-FileCopyrightText: 2026 Devamanussānaṃ
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright (C) 2026 Ujudhammo. See LICENSE.
+// Copyright (C) 2026 Devamanussānaṃ. See LICENSE.
 //
 // sj_sensor: dịch vụ Windows nhỏ, chỉ cài khi người dùng chọn PawnIO trong bộ cài.
 // Trình điều khiển PawnIO chỉ cho quyền hệ thống và quản trị mở (SDDL "D:P(A;;GA;;;SY)(A;;GA;;;BA)"),
