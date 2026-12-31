@@ -23,6 +23,8 @@
 #include "theme.h"
 #include "security.h"
 #include "maintenance.h"
+#include "speedcard.h"
+#include <QPointer>
 #include "widgets.h"
 #include <QElapsedTimer>
 #include <vector>
@@ -237,6 +239,7 @@ private:
     QTableWidget* apps_ = nullptr;
     // Tab Bảo trì
     Maintenance* maint_ = nullptr;
+    QPointer<SpeedCard> speed_;      // chỉ có khi bản dựng có địa chỉ máy chủ đo
     QLabel* careRes_[2] = {};        // dòng kết quả (chấm màu + chữ)
     QLabel* careSub_[2] = {};        // lần cuối + mô tả
     QPushButton* careGo_[2] = {};
