@@ -12,6 +12,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPushButton>
+#include <QSizeGrip>
 #include <QVBoxLayout>
 #include <algorithm>
 
@@ -68,13 +69,28 @@ void CompactChart::paintEvent(QPaintEvent*) {
             }
             run.clear();
         };
+        auto xOf = [&](qint64 ms) { return r.right() - r.width() * double(now - ms) / double(kWindowMs); };
         qint64 prev = -1;
         for (const auto& s : *data_) {
             const double v = ram_ ? s.ram : s.cpu;
-            if (v < 0 || (prev >= 0 && s.ms - prev > kGapMs)) flush();
+            if (prev >= 0 && s.ms - prev > kGapMs) {
+                flush();
+                // Quãng không đo (thu xuống, ẩn, tạm dừng): tô mờ và ghi rõ, để không bị hiểu là đồ thị hỏng.
+                const double a = std::max(r.left(), xOf(prev)), b = xOf(s.ms);
+                if (b > a) {
+                    QColor band = color_; band.setAlpha(22);
+                    const QRectF gap(a, r.top(), b - a, r.height());
+                    g.fillRect(gap, band);
+                    const QString text = T("compact.nodata");
+                    if (gap.width() >= g.fontMetrics().horizontalAdvance(text) + 8) {
+                        g.setPen(palette().color(QPalette::WindowText));
+                        g.setOpacity(0.65); g.drawText(gap, Qt::AlignCenter, text); g.setOpacity(1.0);
+                    }
+                }
+            } else if (v < 0) flush();
             prev = s.ms;
             if (v < 0) continue;
-            run.push_back(QPointF(r.right() - r.width() * double(now - s.ms) / double(kWindowMs),
+            run.push_back(QPointF(xOf(s.ms),
                                   r.bottom() - r.height() * std::min(100.0, v) / 100.0));
         }
         flush();
@@ -121,7 +137,10 @@ CompactView::CompactView(QWidget* parent) : QWidget(parent) {
 
     // Thanh điều khiển: chỉ hiện khi rê chuột vào cửa sổ hoặc dùng bàn phím; luôn giữ chỗ để hình không nhảy.
     controls_ = new QWidget;
-    auto* cl = new QHBoxLayout(controls_); cl->setContentsMargins(0, 4, 0, 0); cl->setSpacing(4);
+    auto* rows = new QVBoxLayout(controls_); rows->setContentsMargins(0, 4, 0, 0); rows->setSpacing(4);
+    auto* cl = new QHBoxLayout; cl->setSpacing(4);
+    auto* wl = new QHBoxLayout; wl->setSpacing(4);
+    rows->addLayout(cl); rows->addLayout(wl);
     for (int i = 0; i < 2; ++i) {
         pick_[i] = new QPushButton(i == 0 ? "CPU" : "RAM"); pick_[i]->setCheckable(true); pick_[i]->setProperty("seg", true);
         TipRegistry::registerControl(pick_[i], "compactpick");
@@ -141,7 +160,20 @@ CompactView::CompactView(QWidget* parent) : QWidget(parent) {
     cl->addWidget(withInfo(speedBox_, "compactspeed"));
     auto* expand = new QPushButton(T("compact.expand"));
     connect(expand, &QPushButton::clicked, this, &CompactView::expandRequested);
-    cl->addWidget(withInfo(expand, "compactexpand"));
+    // Cửa sổ không có thanh tiêu đề (Sư dặn 12/12/2026): nút mở rộng, thu xuống, đóng và góc đổi cỡ nằm ở hàng này.
+    wl->addWidget(withInfo(expand, "compactexpand"));
+    wl->addStretch();
+    for (int i = 0; i < 2; ++i) {
+        auto* b = new QPushButton(QString::fromUtf8(i == 0 ? "–" : "×"));
+        b->setObjectName(i == 0 ? "compactMin" : "compactClose");
+        b->setAccessibleName(T(i == 0 ? "compact.minimize" : "compact.close"));
+        b->setMinimumWidth(34);
+        TipRegistry::registerControl(b, "compactwin");
+        connect(b, &QPushButton::clicked, this, i == 0 ? &CompactView::minimizeRequested : &CompactView::closeRequested);
+        wl->addWidget(b);
+    }
+    wl->addWidget(new InfoButton("compactwin"));
+    wl->addWidget(new QSizeGrip(controls_), 0, Qt::AlignBottom);
     auto sp = controls_->sizePolicy(); sp.setRetainSizeWhenHidden(true); controls_->setSizePolicy(sp);
     controls_->setVisible(false);
     v->addWidget(controls_);
@@ -203,6 +235,13 @@ bool CompactView::event(QEvent* e) {
         if (!f || !controls_->isAncestorOf(f) || !f->hasFocus()) showControls(false);
     }
     return QWidget::event(e);
+}
+
+void CompactView::paintEvent(QPaintEvent*) {
+    // Không có khung của hệ điều hành thì tự kẻ một đường viền để cửa sổ không lẫn vào nền.
+    QPainter g(this);
+    g.setPen(palette().color(QPalette::Mid));
+    g.drawRect(rect().adjusted(0, 0, -1, -1));
 }
 
 void CompactView::keyPressEvent(QKeyEvent* e) {

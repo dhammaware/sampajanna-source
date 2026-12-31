@@ -18,7 +18,7 @@ endif()
 # Lõi: không phụ thuộc Qt, dùng chung cho ba hệ.
 add_library(sj_core STATIC
   core/src/health.cpp core/src/top.cpp core/src/calibration.cpp core/src/history.cpp core/src/fsutil.cpp core/src/snapshot.cpp core/src/result.cpp core/src/logger.cpp
-  core/src/clock.cpp core/src/kvfile.cpp core/src/config.cpp core/src/state.cpp core/src/paths.cpp core/src/migrate.cpp core/src/quiet.cpp core/src/pages.cpp core/src/engine.cpp core/src/alerts.cpp core/src/mailbox.cpp core/src/writer.cpp core/src/sampler.cpp core/src/minijson.cpp core/src/update.cpp core/src/launchagent.cpp core/src/meditation.cpp core/src/elevation.cpp core/src/proclist.cpp core/src/trace.cpp core/src/perf.cpp core/src/endtask.cpp core/src/brand.cpp core/src/series.cpp core/src/exepath.cpp core/src/adapt.cpp core/src/noise.cpp core/src/battery_view.cpp core/src/patch.cpp
+  core/src/clock.cpp core/src/kvfile.cpp core/src/config.cpp core/src/state.cpp core/src/paths.cpp core/src/migrate.cpp core/src/quiet.cpp core/src/pages.cpp core/src/engine.cpp core/src/alerts.cpp core/src/mailbox.cpp core/src/writer.cpp core/src/sampler.cpp core/src/minijson.cpp core/src/update.cpp core/src/launchagent.cpp core/src/meditation.cpp core/src/elevation.cpp core/src/proclist.cpp core/src/trace.cpp core/src/perf.cpp core/src/endtask.cpp core/src/brand.cpp core/src/series.cpp core/src/exepath.cpp core/src/adapt.cpp core/src/noise.cpp core/src/battery_view.cpp core/src/patch.cpp core/src/netusage.cpp
   third_party/monocypher/monocypher.c third_party/monocypher/monocypher-ed25519.c)
 target_include_directories(sj_core PUBLIC core/include)
 target_include_directories(sj_core PRIVATE third_party/monocypher)   # Monocypher: kiểm chữ ký Ed25519 của gói vá
@@ -29,16 +29,16 @@ find_package(Threads REQUIRED)
 target_link_libraries(sj_core PUBLIC Threads::Threads)
 
 if(WIN32)
-  add_library(sj_reader STATIC platform/windows/reader_win.cpp platform/windows/http_win.cpp platform/windows/power_win.cpp platform/windows/noise_win.cpp)
+  add_library(sj_reader STATIC platform/windows/reader_win.cpp platform/windows/http_win.cpp platform/windows/power_win.cpp platform/windows/noise_win.cpp platform/windows/net_win.cpp)
   target_compile_definitions(sj_reader PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN)
-  target_link_libraries(sj_reader PUBLIC sj_core setupapi pdh psapi winhttp powrprof advapi32 shell32 winmm)
+  target_link_libraries(sj_reader PUBLIC sj_core setupapi pdh psapi winhttp powrprof advapi32 shell32 winmm iphlpapi)
 elseif(APPLE)
   enable_language(OBJCXX)
-  add_library(sj_reader STATIC platform/macos/reader_mac.cpp platform/macos/cpu_temp_mac.cpp platform/macos/gpu_mac.cpp platform/macos/http_mac.mm platform/macos/power_mac.cpp platform/macos/noise_mac.mm)
+  add_library(sj_reader STATIC platform/macos/reader_mac.cpp platform/macos/cpu_temp_mac.cpp platform/macos/gpu_mac.cpp platform/macos/http_mac.mm platform/macos/power_mac.cpp platform/macos/noise_mac.mm platform/macos/net_mac.cpp)
   set_source_files_properties(platform/macos/http_mac.mm platform/macos/noise_mac.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
-  target_link_libraries(sj_reader PUBLIC sj_core "-framework CoreFoundation" "-framework IOKit" "-framework Foundation" "-framework AVFoundation" "-framework AudioToolbox")
+  target_link_libraries(sj_reader PUBLIC sj_core "-framework CoreFoundation" "-framework IOKit" "-framework Foundation" "-framework AVFoundation" "-framework AudioToolbox" "-framework SystemConfiguration")
 else()
-  add_library(sj_reader STATIC platform/linux/reader_linux.cpp platform/linux/http_linux.cpp platform/linux/power_linux.cpp platform/linux/noise_linux.cpp)
+  add_library(sj_reader STATIC platform/linux/reader_linux.cpp platform/linux/http_linux.cpp platform/linux/power_linux.cpp platform/linux/noise_linux.cpp platform/linux/net_linux.cpp)
   target_link_libraries(sj_reader PUBLIC sj_core ${CMAKE_DL_LIBS})
 endif()
 
@@ -275,7 +275,7 @@ endif()
 if(SJ_HAVE_QT)
   set(CMAKE_AUTOMOC ON)
   set(CMAKE_AUTORCC ON)
-  set(SJ_APP_SRC res/skin.qrc app/banner.cpp app/banner.h app/main.cpp app/mainwindow.cpp app/mainwindow.h app/service.cpp app/service.h app/i18n.cpp app/theme.cpp app/infobutton.cpp app/infobutton.h app/throttle.cpp app/throttle.h app/widgets.cpp app/widgets.h app/graphs.cpp app/graphs.h app/security.cpp app/security.h app/maintenance.cpp app/maintenance.h app/memtrim.cpp app/memtrim.h app/noisepage.cpp app/noisepage.h app/noisepage.h app/alertspage.cpp app/alertspage.h app/updatepage.cpp app/updatepage.h app/compactview.cpp app/compactview.h)
+  set(SJ_APP_SRC res/skin.qrc app/banner.cpp app/banner.h app/main.cpp app/mainwindow.cpp app/mainwindow.h app/service.cpp app/service.h app/i18n.cpp app/theme.cpp app/infobutton.cpp app/infobutton.h app/throttle.cpp app/throttle.h app/widgets.cpp app/widgets.h app/graphs.cpp app/graphs.h app/security.cpp app/security.h app/maintenance.cpp app/maintenance.h app/memtrim.cpp app/memtrim.h app/noisepage.cpp app/noisepage.h app/noisepage.h app/alertspage.cpp app/alertspage.h app/updatepage.cpp app/updatepage.h app/compactview.cpp app/compactview.h app/deskwidget.cpp app/deskwidget.h)
   if(WIN32)
     list(APPEND SJ_APP_SRC app/sampajanna.rc)
   elseif(APPLE)
@@ -301,7 +301,7 @@ if(SJ_HAVE_QT)
     target_compile_options(sampajanna PRIVATE /utf-8)
   endif()
   # Thử giao diện offscreen (I-2, I-5): chạy bằng ctest trên máy có Qt; CI Linux chạy riêng.
-  add_executable(sj_ui_tests tests/test_ui.cpp res/skin.qrc app/banner.cpp app/banner.h app/i18n.cpp app/infobutton.cpp app/infobutton.h app/theme.cpp app/theme.h app/security.cpp app/security.h app/maintenance.cpp app/maintenance.h app/memtrim.cpp app/memtrim.h app/alertspage.cpp app/alertspage.h app/updatepage.cpp app/updatepage.h app/compactview.cpp app/compactview.h)
+  add_executable(sj_ui_tests tests/test_ui.cpp res/skin.qrc app/banner.cpp app/banner.h app/i18n.cpp app/infobutton.cpp app/infobutton.h app/theme.cpp app/theme.h app/security.cpp app/security.h app/maintenance.cpp app/maintenance.h app/memtrim.cpp app/memtrim.h app/alertspage.cpp app/alertspage.h app/updatepage.cpp app/updatepage.h app/compactview.cpp app/compactview.h app/deskwidget.cpp app/deskwidget.h)
   target_compile_definitions(sj_ui_tests PRIVATE SJ_VERSION="${PROJECT_VERSION}")
   target_link_libraries(sj_ui_tests PRIVATE sj_core Qt::Widgets)
   if(WIN32)

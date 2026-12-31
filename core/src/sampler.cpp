@@ -168,16 +168,22 @@ void Sampler::start(const Config& cfg0) {
             return true;
         };
 
-        auto interval = [&]() -> int {
+        NetMeter meter;
+        NetRate net;
+        bool partial = false;
+        // withWidget = false: nhịp đọc đủ (pin, nhiệt, tiến trình) như khi không có ô nhỏ.
+        auto interval = [&](bool withWidget = true) -> int {
             const SampleTimes st = sampleTimes(cfg.sampleLevel);
+            const bool widget = withWidget && cfg.widgetSec > 0;
             int ms = (visible ? st.openSec : st.bgSec) * 1000;
             if (visible && cfg.viewSec > 0) ms = cfg.viewSec * 1000;
+            if (widget) ms = std::min(ms, cfg.widgetSec * 1000);
             if (visible && d.openMsOverride > 0) ms = d.openMsOverride;
             if (!visible && d.bgMsOverride > 0) ms = d.bgMsOverride;
             // Thích ứng nguồn điện (đặc tả hiệu quả tài nguyên mục 4): chỉ kéo dài nhịp khi đang xả pin.
             // Không áp khi đang thử với nhịp ép sẵn.
             const bool forced = (visible && d.openMsOverride > 0) || (!visible && d.bgMsOverride > 0);
-            if (!forced && haveSnap) ms = adaptedIntervalMs(ms, visible, lastSnap.battery);
+            if (!forced && haveSnap) ms = adaptedIntervalMs(ms, visible || widget, lastSnap.battery);   // ô nhỏ cũng là đang xem
             return ms;
         };
         auto publishInterval = [&] { std::lock_guard<std::mutex> lk(sh->m); sh->intervalMs = interval(); };
@@ -186,6 +192,7 @@ void Sampler::start(const Config& cfg0) {
         auto publish = [&](const Snapshot& snap, const Effects* e) {
             auto v = std::make_shared<View>();
             v->seq = ++seq; v->at = clock.steadyMs(); v->snap = snap; v->health = health;
+            v->partial = partial; v->net = net;
             if (!infoFrozen && snap.status != ReadStatus::Failed) {
                 infoDraft.hasBattery = snap.battery.present;
                 info = std::make_shared<StaticInfo>(infoDraft);
@@ -222,6 +229,8 @@ void Sampler::start(const Config& cfg0) {
             for (const Command& c : sh->box.drain()) {
                 switch (c.kind) {
                 case Command::SetConfig:
+                    if (c.config.widgetSec > 0 && cfg.widgetSec <= 0) { nextAt = clock.steadyMs(); lastFullAt = -1; }   // vừa bật ô nhỏ: đọc ngay
+                    if (c.config.widgetSec <= 0) { meter.reset(); net = NetRate(); }
                     cfg = c.config; publishInterval();
                     if (engine) { applyEffects(engine->setConfig(cfg)); changed = true; }
                     break;
@@ -297,7 +306,10 @@ void Sampler::start(const Config& cfg0) {
                 // Cửa sổ thu gọn đọc nhanh hơn mức thường: lần xen giữa chỉ đọc tải (CPU, RAM, ổ đĩa), không đọc pin,
                 // nhiệt, tiến trình. Số xen giữa không đưa vào Engine nên cảnh báo và lịch sử giữ nhịp cũ.
                 const bool fast = visible && cfg.lightView && cfg.viewSec > 0 && cfg.viewSec < stp.openSec;
-                const bool loadOnly = fast && haveSnap && lastFullAt >= 0 && t0 - lastFullAt < int64_t(stp.openSec) * 1000 - 200;
+                // Ô nhỏ cũng vậy: nhịp riêng của nó chỉ đọc tải, phần còn lại giữ nhịp cũ.
+                const int64_t fullMs = fast ? int64_t(stp.openSec) * 1000 : interval(false);
+                const bool widgetFast = cfg.widgetSec > 0 && int64_t(cfg.widgetSec) * 1000 < fullMs;
+                const bool loadOnly = (fast || widgetFast) && haveSnap && lastFullAt >= 0 && t0 - lastFullAt < fullMs - 200;
                 reader->setScope(loadOnly ? Scope::Load : wantProcs ? Scope::All : (Scope::All & ~(Scope::Procs | Scope::Gpu)));
                 try { snap = reader->read(); if (wantProcs && !loadOnly) lastProcsAt = t0; if (!loadOnly) lastFullAt = t0; }
                 catch (...) { ok = false; }
@@ -305,6 +317,8 @@ void Sampler::start(const Config& cfg0) {
                 const int64_t t1 = clock.steadyMs();
                 if (t1 - t0 > 2000) ++health.slowReads;
                 if (ok) {
+                    partial = loadOnly;
+                    if (cfg.widgetSec > 0 && d.readNet) net = meter.update(d.readNet(), t0);
                     consecutiveFails = 0;
                     health.lastReadMs = t1;
                     if (loadOnly) {   // giữ pin, nhiệt, tiến trình của lần đọc đủ gần nhất, chỉ thay phần tải

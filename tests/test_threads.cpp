@@ -156,6 +156,45 @@ static void testCompactRhythm() {
     CHECK(s.stop(milliseconds(2000)));
 }
 
+// Tốc độ mạng: cần hai lần đọc cùng một card; đổi card, bộ đếm lùi hay chưa nối thì không đoán.
+static void testNetMeter() {
+    NetMeter m;
+    NetCounters c; c.ok = true; c.kind = NetKind::Wifi; c.id = "a"; c.rx = 1000; c.tx = 500;
+    NetRate r = m.update(c, 1000); CHECK(r.ok && r.kind == NetKind::Wifi && !r.hasRate);
+    c.rx += 4000; c.tx += 2000; r = m.update(c, 3000); CHECK(r.hasRate && r.down == 2000 && r.up == 1000);
+    c.id = "b"; c.kind = NetKind::Lan; r = m.update(c, 4000); CHECK(r.kind == NetKind::Lan && !r.hasRate);
+    c.rx = 0; r = m.update(c, 5000); CHECK(!r.hasRate);
+    NetCounters off; off.ok = true; r = m.update(off, 6000); CHECK(r.ok && r.kind == NetKind::None && !r.hasRate);
+    r = m.update(c, 7000); CHECK(!r.hasRate);
+    CHECK(!m.update(NetCounters(), 8000).ok);
+}
+
+// Ô nhỏ bật, cửa sổ chính đã ẩn: đọc theo nhịp của ô, xen giữa chỉ đọc tải, không đọc tiến trình dày; tắt thì về nhịp nền.
+static void testWidgetRhythm() {
+    static SystemClock clk;
+    std::atomic<int> reads{0}, inRead{0}, overlap{0}, loadOnly{0}, withProcs{0}, netReads{0}, partials{0}, rates{0};
+    FakeReader proto; proto.reads = &reads; proto.inRead = &inRead; proto.overlap = &overlap; proto.block = nullptr;
+    proto.loadOnly = &loadOnly; proto.withProcs = &withProcs;
+    Sampler::Deps d = depsFor(proto, &clk, 0, 0);
+    d.readNet = [&netReads] { NetCounters n; n.ok = true; n.kind = NetKind::Lan; n.id = "e"; n.rx = uint64_t(++netReads) * 1000; return n; };
+    Sampler s(d, [&](std::shared_ptr<const View> v) { if (v->partial) ++partials; if (v->net.hasRate) ++rates; });
+    Config c; c.widgetSec = 1;
+    s.start(c);
+    Command v; v.kind = Command::SetVisible; v.flag = false; s.post(v);
+    sleepMs(3600);
+    CHECK(s.currentIntervalMs() == 1000);
+    CHECK(reads >= 4 && loadOnly >= 2 && partials >= 2);
+    CHECK(withProcs <= 2);
+    CHECK(netReads >= 3 && rates >= 2);
+    Command off; off.kind = Command::SetConfig; off.config = Config(); s.post(off);
+    sleepMs(200);
+    CHECK(s.currentIntervalMs() == sampleTimes("medium").bgSec * 1000);
+    const int before = netReads;
+    sleepMs(1300);
+    CHECK(netReads - before <= 1);
+    CHECK(s.stop(milliseconds(2000)));
+}
+
 // S-1 và I-7 (phần lõi): nhịp, SetVisible đổi nhịp, không đọc chồng, thứ tự seq
 static void testSamplerRhythm() {
     static SystemClock clk;
@@ -352,7 +391,7 @@ static void testSamplerUpdate() {
 }
 
 int main() {
-    testMailBox(); testWriter(); testCompactRhythm(); testSamplerRhythm(); testSamplerStall(); testSamplerThrows(); testSamplerEngine(); testSamplerUpdate();
+    testMailBox(); testWriter(); testCompactRhythm(); testNetMeter(); testWidgetRhythm(); testSamplerRhythm(); testSamplerStall(); testSamplerThrows(); testSamplerEngine(); testSamplerUpdate();
     std::printf("%d/%d kiểm đạt\n", total - fails, total);
     return fails ? 1 : 0;
 }

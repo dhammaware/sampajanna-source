@@ -136,7 +136,7 @@ int main(int argc, char** argv) {
     // Chờ 2 giây mới nghe, để lúc khởi động cùng máy (--nen) không tự mở cửa sổ.
     QTimer::singleShot(2000, &w, [&app, &w] {
         QObject::connect(&app, &QGuiApplication::applicationStateChanged, &w, [&w](Qt::ApplicationState st) {
-            if (st == Qt::ApplicationActive && !w.isVisible()) { w.showNormal(); w.raise(); w.activateWindow(); }
+            if (st == Qt::ApplicationActive && !w.isVisible() && !w.cursorOnWidget()) { w.showNormal(); w.raise(); w.activateWindow(); }
         });
     });
 #endif

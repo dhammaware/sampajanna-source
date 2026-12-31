@@ -27,8 +27,10 @@
 #include <QElapsedTimer>
 #include <vector>
 #include <QMainWindow>
+#include <QPointer>
 #include <memory>
 
+class QCheckBox;
 class QDialog;
 class QLabel;
 class QStackedWidget;
@@ -56,6 +58,7 @@ class AlertsPage;
 class UpdatePage;
 class UpdatePage;
 class CompactView;
+class DeskWidget;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -68,6 +71,7 @@ public:
     bool compact() const { return compact_ != nullptr; }
     void enterCompact(int resource = -1);   // -1: mục đã chọn lần trước
     void leaveCompact();
+    bool cursorOnWidget() const;   // con trỏ đang ở trên ô nhỏ (macOS: bấm ô nhỏ không được bật cửa sổ chính)
 
 protected:
     void showEvent(QShowEvent*) override;
@@ -129,10 +133,17 @@ private:
     void refreshCare();
     void runMaintenance(MaintKind k);
 
-    void applyOnTop();                  // "Luôn ở trên" chỉ cho cửa sổ thu gọn
+    void applyCompactFlags(const QRect& geometry);   // cửa sổ thu gọn: bỏ thanh tiêu đề, "Luôn ở trên"; đầy đủ: khung như cũ
+    void setWidgetOn(bool on);          // ô nhỏ trên màn hình: tạo hay bỏ, nhớ lựa chọn
 
     Service* service_ = nullptr;
     CompactView* compact_ = nullptr;    // khác rỗng: đang ở cửa sổ thu gọn
+    Qt::WindowFlags fullFlags_;         // cờ cửa sổ lúc đầy đủ, trả lại nguyên khi mở rộng
+    DeskWidget* desk_ = nullptr;        // khác rỗng: ô nhỏ đang bật
+    bool widgetOn_ = false;
+    bool widgetTop_ = true;
+    int widgetSec_ = 5;                 // 2, 5, 10 giây
+    QPointer<QCheckBox> widgetCheck_;
     QWidget* fullUi_ = nullptr;         // giao diện đầy đủ, cất tạm khi thu gọn
     QRect fullGeometry_, compactGeometry_;
     QSize fullMinimum_;
@@ -142,6 +153,7 @@ private:
     int compactRes_ = 0;
     QPoint pressPos_;
     bool dragArmed_ = false;
+    bool dragManual_ = false;
     bool stale_ = false;
     History history_;
     Snapshot snap_;

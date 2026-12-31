@@ -28,6 +28,7 @@ public:
         const Clock* clock = nullptr;       // phải sống đến hết đời tiến trình (luồng bị tách vẫn dùng)
         Writer* writer = nullptr;           // chưa dùng ở S7; Engine (S8) sẽ ghi qua đây
         Logger* log = nullptr;
+        std::function<NetCounters()> readNet;   // bộ đếm mạng; chỉ gọi khi Config::widgetSec > 0
         int openMsOverride = 0, bgMsOverride = 0;   // 0: theo Config (chỉ để thử)
         // Engine: bật khi engine = true. Mọi lần ghi đi qua writer.
         bool engine = false;
