@@ -1,6 +1,9 @@
 # Sampajañña
 
-Ứng dụng giám sát sức khoẻ máy của hệ sinh thái DhammaWare, của DhammaWare. Đang dựng khung.
+Ứng dụng giám sát sức khoẻ máy, thành viên của DhammaWare.
+
+- Giới thiệu / About: https://dhammaware.org/sampajanna/
+- Tải về / Download: https://dhammaware.org/#software
 
 *Sampajañña*: biết rõ việc mình đang làm. Ứng dụng giúp máy "tự biết" tình trạng của mình: pin (mức sạc, độ chai, chu kỳ, hiệu chuẩn), nhiệt độ, CPU, RAM, ổ đĩa, và năm ứng dụng đang làm máy nặng nhất. Mục đích: giúp người học pháp bớt lo máy học tập hỏng.
 
